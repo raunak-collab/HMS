@@ -1,0 +1,55 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hotel Management System - REST API",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "nodemon server.js",
+    "start": "node server.js",
+    "migrate": "node scripts/migrate.js up",
+    "migrate:status": "node scripts/migrate.js status",
+    "seed": "node scripts/seed.js",
+    "db:test": "node test-db.js",
+    "test:api": "node test-api.js",
+    "test:bookings": "node test-bookings.js",
+    "test:auth": "node test-auth.js",
+    "test:fixes": "node test-fixes.js",
+    "test:all": "node test-schema.js && node test-api.js && node test-guests.js && node test-bookings.js && node test-auth.js && node test-fixes.js && node test-authz.js && node test-security.js && node test-menu.js && node test-calendar.js && node test-reports.js && node test-final-fixes.js && node test-housekeeping.js && node test-payment-tenant.js && node test-invoice-tenant.js && node test-room-tenant.js && node test-inventory.js",
+    "test:authz": "node test-authz.js",
+    "test:security": "node test-security.js",
+    "test:schema": "node test-schema.js",
+    "test:guests": "node test-guests.js",
+    "set-password": "node scripts/set-password.js",
+    "test:menu": "node test-menu.js",
+    "test:calendar": "node test-calendar.js",
+    "test:reports": "node test-reports.js",
+    "test:final": "node test-final-fixes.js",
+    "test:housekeeping": "node test-housekeeping.js",
+    "test:payement": "node test-payment-tenant.js",
+    "test:invoice": "node test-invoice-tenant.js",
+    "test:room": "node test-room-tenant.js",
+    "test:inventory": "node test-inventory.js"
+  },
+  "keywords": [
+    "hotel",
+    "express",
+    "postgres"
+  ],
+  "author": "Dhruv Kumar Rao",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.7.0",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.23.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

@@ -1,0 +1,202 @@
+
+/**
+ * HMS — Hotel Management System
+ * Global design foundation
+ *
+ * Tailwind CSS v4 is configured through @tailwindcss/vite.
+ * Keep this as the single Tailwind import.
+ */
+
+@import "tailwindcss";
+
+/* ---------------------------------------
+   1. Design tokens
+---------------------------------------- */
+
+@theme {
+  /* Primary brand — premium hospitality */
+  --color-brand-50: #edf7f6;
+  --color-brand-100: #d6eeeb;
+  --color-brand-200: #b1dfdb;
+  --color-brand-300: #82c9c4;
+  --color-brand-400: #50aaa7;
+  --color-brand-500: #358d8c;
+  --color-brand-600: #287577;
+  --color-brand-700: #245f62;
+  --color-brand-800: #214e51;
+  --color-brand-900: #1d4144;
+
+  /* Typography */
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system,
+    BlinkMacSystemFont, sans-serif;
+}
+
+/* ---------------------------------------
+   2. Global variables
+---------------------------------------- */
+
+:root {
+  color-scheme: light;
+
+  --app-bg: #f6f8fa;
+  --surface: #ffffff;
+  --surface-muted: #f8fafb;
+
+  --text-primary: #18252f;
+  --text-secondary: #64748b;
+  --text-muted: #94a3b8;
+
+  --border: #e5eaf0;
+  --border-strong: #d7e0e8;
+
+  --focus-ring: rgba(53, 141, 140, 0.25);
+
+  --radius-card: 14px;
+  --radius-control: 9px;
+
+  --shadow-card:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 4px 14px rgba(15, 23, 42, 0.035);
+
+  --shadow-dropdown:
+    0 10px 30px rgba(15, 23, 42, 0.10);
+}
+
+/* ---------------------------------------
+   3. Document defaults
+---------------------------------------- */
+
+html,
+body,
+#root {
+  min-height: 100%;
+  height: 100%;
+}
+
+html {
+  scroll-behavior: smooth;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  background: var(--app-bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  @apply antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------
+   4. Accessible focus states
+---------------------------------------- */
+
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+/* ---------------------------------------
+   5. Selection
+---------------------------------------- */
+
+::selection {
+  background: #d6eeeb;
+  color: #1d4144;
+}
+
+/* ---------------------------------------
+   6. Scrollbars
+---------------------------------------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* ---------------------------------------
+   7. Reusable visual helpers
+---------------------------------------- */
+
+.hms-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.hms-transition {
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+/* ---------------------------------------
+   8. Motion accessibility
+---------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------------------------------------
+   9. Small-screen defaults
+---------------------------------------- */
+
+@media (max-width: 640px) {
+  body {
+    font-size: 13px;
+  }
+}

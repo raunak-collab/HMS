@@ -1,0 +1,528 @@
+/**
+ * §28 / §29 / §30  One stay, everything about it.
+ *
+ * This panel is where the receptionist actually works: the state of the
+ * booking, what it costs, what has been paid, and the one or two actions that
+ * are legal right now.
+ *
+ * TWO RULES IT FOLLOWS THROUGHOUT:
+ *
+ *  1. Only legal actions are offered. The buttons come from the booking's
+ *     current status, matching the server's state machine - so the screen
+ *     never invites someone to do something that will be refused.
+ *
+ *  2. Every figure is the server's. Nothing here adds, multiplies or rounds
+ *     money. React formats what the API sends; duplicating the billing rules
+ *     in a component is how two parts of a system start disagreeing about what
+ *     a guest owes.
+ */
+import { useState } from "react";
+import { useResource, useMutation } from "../hooks/useResource.js";
+import { useAuth } from "../context/useAuth.js";
+import { date, dateTime, money } from "../lib/format.js";
+import Spinner from "./Spinner.jsx";
+import ErrorBanner from "./ErrorBanner.jsx";
+import {
+  Badge, Button, Card, Detail, Field, Input, Modal, Select, Table, EmptyState,
+} from "./ui.jsx";
+
+const PAYMENT_METHODS = ["Cash", "Card", "UPI", "NetBanking", "Wallet"];
+
+export default function BookingDetail({ bookingId, onClose, onChanged }) {
+  const { role } = useAuth();
+  const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);
+  const money_roles = ["Admin", "Manager", "Accountant", "Receptionist"];
+  const canTakeMoney = money_roles.includes(role);
+  // Refunding is the reversal of money already taken - the same bar the
+  // server enforces on PATCH /payments/:id/status (Manager, Accountant, and
+  // Admin implicitly). A receptionist who can take a payment cannot also
+  // reverse it.
+  const canRefund = ["Admin", "Manager", "Accountant"].includes(role);
+
+  const booking = useResource(`/bookings/${bookingId}`);
+  const { run, busy, error, setError } = useMutation();
+
+  const [paying, setPaying] = useState(false);
+  const [refunding, setRefunding] = useState(null);
+  const [invoicing, setInvoicing] = useState(false);
+
+  function refresh() {
+    booking.reload();
+    onChanged?.();
+  }
+
+  /** POST to a named action, then reload so the screen shows what is now true. */
+  async function action(path, confirmText) {
+    if (confirmText && !window.confirm(confirmText)) return;
+    setError("");
+    const result = await run((api) => api.post(`/bookings/${bookingId}/${path}`));
+    if (result.ok) refresh();
+  }
+
+  if (booking.loading) {
+    return (
+      <Modal open title="Booking" onClose={onClose}>
+        <div className="flex min-h-64 items-center justify-center rounded-2xl bg-slate-50/80">
+          <Spinner label="Loading booking..." />
+        </div>
+      </Modal>
+    );
+  }
+
+  const b = booking.data;
+  if (!b) {
+    return (
+      <Modal open title="Booking" onClose={onClose}
+        footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+        <ErrorBanner message={booking.error || "Not found."} onRetry={booking.reload} />
+      </Modal>
+    );
+  }
+
+  const status = b.booking_status;
+  const owes = Number(b.balance) > 0;
+
+  return (
+    <Modal
+      open
+      wide
+      onClose={onClose}
+      title={`Booking #${b.booking_id} · ${b.guest_name}`}
+      footer={
+        <div className="flex w-full flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Only the transitions the server allows from this status. */}
+            {frontDesk && status === "Confirmed" && (
+              <>
+                <Button onClick={() => action("check-in")} disabled={busy}>
+                  <span className="inline-flex items-center gap-2">
+                    <span aria-hidden="true">↗</span> Check in
+                  </span>
+                </Button>
+                <Button
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => action("cancel", "Cancel this booking? The room goes back on sale.")}
+                >
+                  Cancel booking
+                </Button>
+              </>
+            )}
+            {frontDesk && status === "CheckedIn" && (
+              <Button
+                onClick={() => action(
+                  "check-out",
+                  owes ? `This stay still owes ${money(b.balance)}. Check out anyway?` : null
+                )}
+                disabled={busy}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <span aria-hidden="true">↙</span> Check out
+                </span>
+              </Button>
+            )}
+            {(status === "CheckedOut" || status === "Cancelled") && (
+              <span className="text-sm text-slate-500">
+                This stay is closed. Nothing further can change.
+              </span>
+            )}
+          </div>
+          <Button variant="secondary" onClick={onClose}>Close</Button>
+        </div>
+      }
+    >
+      <div className="space-y-5">
+        <ErrorBanner message={error} />
+
+        {/* Stay overview and account summary are the two primary work areas. */}
+        <div className="grid gap-4 xl:grid-cols-[1.05fr_0.95fr]">
+          <Card title="Stay details">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  Booking status
+                </p>
+                <div className="mt-1"><Badge status={status} /></div>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-slate-500">Booking ID</p>
+                <p className="font-semibold tabular-nums text-slate-900">#{b.booking_id}</p>
+              </div>
+            </div>
+
+            <div className="grid gap-x-5 gap-y-1 sm:grid-cols-2">
+              <Detail label="Guest">{b.guest_name}</Detail>
+              <Detail label="Phone">{b.guest_phone || "—"}</Detail>
+              <Detail label="Room">{b.room_number} · {b.room_type}</Detail>
+              <Detail label="Nights">{b.nights}</Detail>
+              <Detail label="Check in">{date(b.check_in)}</Detail>
+              <Detail label="Check out">{date(b.check_out)}</Detail>
+              <Detail label="Guests">
+                {b.adults} adult{b.adults === 1 ? "" : "s"}
+                {b.children > 0
+                  ? `, ${b.children} child${b.children === 1 ? "" : "ren"}`
+                  : ""}
+              </Detail>
+            </div>
+            {b.special_request && (
+              <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Special request
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                  {b.special_request}
+                </p>
+              </div>
+            )}
+          </Card>
+
+          {/* §30 - every number below comes from the server. */}
+          <Card
+            title="Account summary"
+            actions={
+              canTakeMoney && status !== "Cancelled" ? (
+                <div className="flex flex-wrap gap-2">
+                  {!b.invoice && (
+                    <Button size="sm" variant="secondary" onClick={() => setInvoicing(true)}>
+                      Raise invoice
+                    </Button>
+                  )}
+                  {owes && (
+                    <Button
+                      size="sm"
+                      variant={b.invoice_stale ? "secondary" : "primary"}
+                      onClick={() => setPaying(true)}
+                    >
+                      {b.invoice_stale ? "Take payment (check total first)" : "Take payment"}
+                    </Button>
+                  )}
+                </div>
+              ) : null
+            }
+          >
+            <div className="space-y-1">
+              <Detail label={`Room · ${b.nights} night${b.nights === 1 ? "" : "s"}`}>
+                {money(b.room_charge)}
+              </Detail>
+              <Detail label="Food and extras">{money(b.food_total)}</Detail>
+
+              {b.invoice ? (
+                <>
+                  <div className="my-3 border-t border-dashed border-slate-200" />
+                  <Detail label="Subtotal">{money(b.invoice.subtotal)}</Detail>
+                  <Detail label={`GST at ${b.invoice.gst_percent}%`}>{money(b.invoice.gst)}</Detail>
+                  {Number(b.invoice.discount) > 0 && (
+                    <Detail label="Discount">− {money(b.invoice.discount)}</Detail>
+                  )}
+                  <Detail label="Invoice total" strong>{money(b.invoice.grand_total)}</Detail>
+                  {b.invoice_stale && (
+                    <p className="my-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
+                      A food order was placed after this invoice was raised, so the
+                      subtotal, GST and total above do not include it — Room and
+                      Food and extras are current, but the invoice total is not.
+                      Do not take a payment against this total; cancel and
+                      re-raise the invoice first, or ask an administrator.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="my-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-xs leading-5 text-slate-600">
+                  No invoice raised yet, so the total below is a running estimate
+                  and does not include tax.
+                </p>
+              )}
+
+              <div className="my-3 border-t border-dashed border-slate-200" />
+              <div className="rounded-xl bg-slate-950 px-4 py-3 text-white">
+                <div className="flex items-center justify-between gap-3 text-sm text-slate-300">
+                  <span>Payable</span>
+                  <span className="font-semibold tabular-nums text-white">{money(b.payable)}</span>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-3 text-sm text-slate-300">
+                  <span>Paid</span>
+                  <span className="font-semibold tabular-nums text-white">{money(b.paid)}</span>
+                </div>
+                {Number(b.refunded) > 0 && (
+                  <div className="mt-2 flex items-center justify-between gap-3 text-sm text-slate-300">
+                    <span>Refunded</span>
+                    <span className="font-semibold tabular-nums text-white">{money(b.refunded)}</span>
+                  </div>
+                )}
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/15 pt-3">
+                  <span className="text-sm font-semibold">Balance due</span>
+                  <span className={`text-lg font-bold tabular-nums ${owes ? "text-rose-300" : "text-emerald-300"}`}>
+                    {money(b.balance)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <Card title="Payment history">
+          <Table
+            columns={[
+              { key: "paid_at", header: "When", nowrap: true, render: (p) => dateTime(p.paid_at) },
+              { key: "amount", header: "Amount", align: "right", render: (p) => money(p.amount) },
+              { key: "payment_method", header: "Method" },
+              { key: "payment_status", header: "Status",
+                render: (p) => (
+                  <span className="inline-flex flex-col items-start gap-1">
+                    <Badge status={p.payment_status} />
+                    {p.status_reason && (
+                      <span className="max-w-48 text-xs leading-5 text-slate-500">{p.status_reason}</span>
+                    )}
+                  </span>
+                ) },
+              { key: "transaction_id", header: "Reference", render: (p) => p.transaction_id || "—" },
+              { key: "actions", header: "", align: "right", nowrap: true,
+                render: (p) => (
+                  canRefund && p.payment_status === "Completed" ? (
+                    <Button size="sm" variant="danger" onClick={() => setRefunding(p)}>Refund</Button>
+                  ) : null
+                ) },
+            ]}
+            rows={b.payments ?? []}
+            keyOf={(p) => p.payment_id}
+            empty="Nothing has been paid yet."
+          />
+        </Card>
+
+        {b.food_orders?.length > 0 && (
+          <Card title="Room service">
+            <Table
+              columns={[
+                { key: "order_id", header: "#", nowrap: true },
+                { key: "order_time", header: "When", nowrap: true, render: (o) => dateTime(o.order_time) },
+                { key: "total_amount", header: "Total", align: "right", render: (o) => money(o.total_amount) },
+                { key: "status", header: "Status", render: (o) => <Badge status={o.status} /> },
+              ]}
+              rows={b.food_orders}
+              keyOf={(o) => o.order_id}
+              empty="No food ordered."
+            />
+          </Card>
+        )}
+      </div>
+
+      {paying && (
+        <PaymentForm booking={b} onClose={() => setPaying(false)}
+          onSaved={() => { setPaying(false); refresh(); }} />
+      )}
+      {invoicing && (
+        <InvoiceForm booking={b} onClose={() => setInvoicing(false)}
+          onSaved={() => { setInvoicing(false); refresh(); }} />
+      )}
+      {refunding && (
+        <RefundForm payment={refunding} onClose={() => setRefunding(null)}
+          onSaved={() => { setRefunding(null); refresh(); }} />
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * §5 (Refunds)  Reversing a payment.
+ *
+ * Uses the SAME endpoint and rules that already existed on the server
+ * (PATCH /payments/:id/status, Completed -> Refunded): a reason is required,
+ * the amount/method/reference/timestamp of the original payment are never
+ * touched, and this is the only status change offered here - no partial
+ * amount, because the backend does not support one.
+ */
+function RefundForm({ payment, onClose, onSaved }) {
+  const { run, busy, error } = useMutation();
+  const [reason, setReason] = useState("");
+
+  async function submit(event) {
+    event?.preventDefault();
+    const result = await run((api) => api.patch(`/payments/${payment.payment_id}/status`, {
+      payment_status: "Refunded",
+      reason: reason.trim(),
+    }));
+    if (result.ok) onSaved();
+  }
+
+  return (
+    <Modal open title={`Refund payment of ${money(payment.amount)}`} onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="danger" onClick={submit} disabled={busy || !reason.trim()}>
+            {busy ? "Refunding..." : `Refund ${money(payment.amount)}`}
+          </Button>
+        </>
+      }>
+      <form onSubmit={submit} className="space-y-4">
+        <ErrorBanner message={error} />
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <Detail label="Original method">{payment.payment_method}</Detail>
+          <Detail label="Reference">{payment.transaction_id || "—"}</Detail>
+        </div>
+        <Field label="Reason" required hint="Required - refunds are audited.">
+          <Input value={reason} onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Guest cancelled after payment" required />
+        </Field>
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
+          This refunds the full amount. Partial refunds are not supported -
+          record a new payment for any difference instead.
+        </p>
+        <button type="submit" className="hidden" aria-hidden />
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * §29  Taking a payment.
+ *
+ * The amount defaults to the outstanding balance and is capped at it. The
+ * SERVER enforces that cap - this is only so the receptionist does not have to
+ * discover the rule by being refused.
+ */
+function PaymentForm({ booking, onClose, onSaved }) {
+  const { run, busy, error } = useMutation();
+  const [form, setForm] = useState({
+    amount: booking.balance,
+    payment_method: "Cash",
+    transaction_id: "",
+  });
+
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  async function submit(event) {
+    event?.preventDefault();
+    const result = await run((api) => api.post("/payments", {
+      booking_id: booking.booking_id,
+      amount: form.amount,
+      payment_method: form.payment_method,
+      transaction_id: form.transaction_id || undefined,
+    }));
+    if (result.ok) onSaved();
+  }
+
+  const over = Number(form.amount) > Number(booking.balance);
+
+  return (
+    <Modal open title="Take a payment" onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button onClick={submit} disabled={busy || over || !(Number(form.amount) > 0)}>
+            {busy ? "Recording..." : `Record ${money(form.amount)}`}
+          </Button>
+        </>
+      }>
+      <form onSubmit={submit} className="space-y-4">
+        <ErrorBanner message={error} />
+
+        <div className="rounded-xl border border-slate-200 bg-slate-950 p-4 text-white">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-300">
+            Outstanding balance
+          </p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{money(booking.balance)}</p>
+        </div>
+
+        <Field label="Amount" required
+          error={over ? `More than the ${money(booking.balance)} outstanding.` : undefined}>
+          <Input type="number" min="0.01" step="0.01" max={booking.balance}
+            value={form.amount} onChange={set("amount")} required />
+        </Field>
+
+        <Field label="Method" required>
+          <Select value={form.payment_method} onChange={set("payment_method")}>
+            {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
+          </Select>
+        </Field>
+
+        <Field label="Reference" hint="Card slip, UPI reference - anything that ties this to the money.">
+          <Input value={form.transaction_id} onChange={set("transaction_id")} maxLength={100} />
+        </Field>
+
+        <button type="submit" className="hidden" aria-hidden />
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * §30  Raising the invoice.
+ *
+ * The preview comes from GET /invoices/preview - the SAME code path that
+ * generates the real invoice, so what the guest is quoted and what they are
+ * billed cannot differ. React does not recompute any of it.
+ */
+function InvoiceForm({ booking, onClose, onSaved }) {
+  const [discount, setDiscount] = useState("0");
+  const [gstPercent, setGstPercent] = useState("");
+  const { run, busy, error } = useMutation();
+
+  const params = new URLSearchParams({ discount: discount || "0" });
+  if (gstPercent !== "") params.set("gst_percent", gstPercent);
+  const preview = useResource(`/invoices/preview/${booking.booking_id}?${params}`);
+
+  async function submit() {
+    const body = { discount: discount || "0" };
+    if (gstPercent !== "") body.gst_percent = Number(gstPercent);
+    const result = await run((api) => api.post(`/invoices/${booking.booking_id}`, body));
+    if (result.ok) onSaved();
+  }
+
+  const p = preview.data;
+
+  return (
+    <Modal open title="Raise the invoice" onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button onClick={submit} disabled={busy || preview.loading || !p}>
+            {busy ? "Raising..." : "Raise invoice"}
+          </Button>
+        </>
+      }>
+      <div className="space-y-4">
+        <ErrorBanner message={error} />
+        <ErrorBanner message={preview.error} onRetry={preview.reload} />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="GST %" hint="Leave blank to use the configured default.">
+            <Input type="number" min="0" max="50" value={gstPercent}
+              onChange={(e) => setGstPercent(e.target.value)} placeholder="default" />
+          </Field>
+          <Field label="Discount">
+            <Input type="number" min="0" step="0.01" value={discount}
+              onChange={(e) => setDiscount(e.target.value)} />
+          </Field>
+        </div>
+
+        {preview.loading ? (
+          <div className="flex min-h-40 items-center justify-center rounded-xl bg-slate-50">
+            <Spinner label="Calculating..." />
+          </div>
+        ) : p ? (
+          <Card title="What the guest will be billed">
+            <Detail label={`Room · ${p.nights} night${p.nights === 1 ? "" : "s"} × ${money(p.price_per_night)}`}>
+              {money(p.room_charge)}
+            </Detail>
+            <Detail label="Food and extras">{money(p.food_total)}</Detail>
+            <div className="my-3 border-t border-dashed border-slate-200" />
+            <Detail label="Subtotal">{money(p.subtotal)}</Detail>
+            <Detail label={`GST at ${p.gst_percent}%`}>{money(p.gst)}</Detail>
+            {Number(p.discount) > 0 && (
+              <Detail label="Discount">− {money(p.discount)}</Detail>
+            )}
+            <div className="mt-3 rounded-xl bg-slate-950 px-4 py-3 text-white">
+              <Detail label="Grand total" strong>{money(p.grand_total)}</Detail>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-slate-500">
+              Calculated by the server in exact decimal. Once raised, the
+              invoice is the bill - later charges will not change it.
+            </p>
+          </Card>
+        ) : (
+          <EmptyState message="Could not calculate the bill." />
+        )}
+      </div>
+    </Modal>
+  );
+}

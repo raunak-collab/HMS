@@ -1,0 +1,35 @@
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+.next/
+out/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Test and coverage output
+coverage/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Local database files
+pgdata/
+postgres-data/
+
+# Temporary files
+*.tmp
+*.bak

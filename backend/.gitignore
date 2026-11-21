@@ -1,0 +1,16 @@
+# dependencies
+node_modules/
+
+# secrets - never commit this
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/

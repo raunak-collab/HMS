@@ -1,0 +1,98 @@
+import * as bookings from "../services/booking.service.js";
+import { idParam, dateOnly } from "../validators/common.js";
+import {
+  validateCreateBooking,
+  validateUpdateBooking,
+} from "../validators/booking.validator.js";
+import { badRequest } from "../middleware/error.js";
+
+export async function list(req, res) {
+  res.json(
+    await bookings.listBookings(req.query, req.user.hotel_id)
+  );
+}
+
+/**
+ * The reservation calendar's data feed. `from` and `to` are required and must
+ * be real dates; everything else (ordering, overlap, the 92-day cap, dropping
+ * cancelled) lives in the service.
+ */
+export async function calendar(req, res) {
+  if (!req.query.from || !req.query.to) {
+    throw badRequest("Both `from` and `to` dates are required.");
+  }
+
+  const from = dateOnly(req.query.from, "from");
+  const to = dateOnly(req.query.to, "to");
+
+  res.json(
+    await bookings.calendarBookings(
+      { from, to },
+      req.user.hotel_id
+    )
+  );
+}
+
+export async function today(req, res) {
+  res.json(
+    await bookings.todayMovements(req.user.hotel_id)
+  );
+}
+
+export async function getOne(req, res) {
+  res.json(
+    await bookings.getBooking(
+      idParam(req.params.id, "booking id"),
+      req.user.hotel_id
+    )
+  );
+}
+
+export async function create(req, res) {
+  const booking = await bookings.createBooking(
+    validateCreateBooking(req.body),
+    req.user.hotel_id
+  );
+
+  res
+    .status(201)
+    .location(`/api/bookings/${booking.booking_id}`)
+    .json(booking);
+}
+
+export async function update(req, res) {
+  res.json(
+    await bookings.updateBooking(
+      idParam(req.params.id, "booking id"),
+      validateUpdateBooking(req.body),
+      req.user.hotel_id
+    )
+  );
+}
+
+export async function checkIn(req, res) {
+  res.json(
+    await bookings.checkIn(
+      idParam(req.params.id, "booking id"),
+      req.user.hotel_id
+    )
+  );
+}
+
+export async function checkOut(req, res) {
+  res.json(
+    await bookings.checkOut(
+      idParam(req.params.id, "booking id"),
+      req.user.hotel_id
+    )
+  );
+}
+
+export async function cancel(req, res) {
+  res.json(
+    await bookings.cancelBooking(
+      idParam(req.params.id, "booking id"),
+      req.user.hotel_id
+    )
+  );
+}
