@@ -5,18 +5,44 @@ import { buildUpdate } from "../utils/sql.js";
 const COLUMNS = `employee_id, full_name, phone, department, role, joining_date, salary, status`;
 const UPDATABLE = ["full_name", "phone", "department", "role", "joining_date", "salary", "status"];
 
+
 export async function listEmployees(query = {}, hotelId) {
   const { rows } = await pool.query(
-    `SELECT ${COLUMNS} FROM employees
-      WHERE hotel_id = $3
-        AND ($1::text IS NULL OR department = $1)
-        AND ($2::text IS NULL OR status = $2)
-      ORDER BY department, full_name`,
+    `WITH numbered_employees AS (
+       SELECT
+         employee_id,
+         hotel_id,
+         ROW_NUMBER() OVER (
+           PARTITION BY hotel_id
+           ORDER BY employee_id ASC
+         )::int AS display_employee_number
+       FROM employees
+       WHERE hotel_id = $3
+     )
+     SELECT
+       e.employee_id,
+       e.full_name,
+       e.phone,
+       e.department,
+       e.role,
+       e.joining_date,
+       e.salary,
+       e.status,
+       ne.display_employee_number
+     FROM employees e
+     JOIN numbered_employees ne
+       ON ne.employee_id = e.employee_id
+       AND ne.hotel_id = e.hotel_id
+     WHERE e.hotel_id = $3
+       AND ($1::text IS NULL OR e.department = $1)
+       AND ($2::text IS NULL OR e.status = $2)
+     ORDER BY e.department, e.full_name`,
     [query.department || null, query.status || null, hotelId]
   );
 
   return rows;
 }
+
 
 export async function getEmployee(id, hotelId) {
   const { rows } = await pool.query(

@@ -87,7 +87,7 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
       open
       wide
       onClose={onClose}
-      title={`Booking #${b.booking_id} · ${b.guest_name}`}
+      title={`BKG-${String(b.display_booking_number).padStart(3, "0")} · ${b.guest_name}`}
       footer={
         <div className="flex w-full flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
@@ -137,16 +137,50 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
         {/* Stay overview and account summary are the two primary work areas. */}
         <div className="grid gap-4 xl:grid-cols-[1.05fr_0.95fr]">
           <Card title="Stay details">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
-                  Booking status
-                </p>
-                <div className="mt-1"><Badge status={status} /></div>
+            <div className="relative mb-5 overflow-hidden rounded-2xl border border-brand-100 bg-linear-to-br from-brand-50 via-(--surface) to-(--surface-muted) p-4 sm:p-5">
+              <div className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-brand-100/50 blur-2xl" />
+
+              <div className="relative flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand-700">
+                    Booking overview
+                  </p>
+
+                  <h3 className="mt-2 text-2xl font-extrabold tracking-tight text-(--text-primary)">
+                    Room {b.room_number}
+                  </h3>
+
+                  <p className="mt-1 text-xs font-medium text-(--text-secondary)">
+                    {b.room_type} · {b.nights} night{b.nights === 1 ? "" : "s"}
+                  </p>
+                </div>
+
+                <div className="relative flex flex-col items-end gap-2">
+                  <span className="rounded-lg border border-(--border) bg-(--surface)/80 px-3 py-1.5 text-xs font-bold tabular-nums text-(--text-secondary)">
+                    BKG-{String(b.display_booking_number).padStart(3, "0")}
+                  </span>
+                  <Badge status={status} />
+                </div>
               </div>
-              <div className="text-right">
-                <p className="text-xs text-slate-500">Booking ID</p>
-                <p className="font-semibold tabular-nums text-slate-900">#{b.booking_id}</p>
+
+              <div className="relative mt-5 grid grid-cols-2 gap-3 border-t border-brand-100/80 pt-4">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-(--text-secondary)">
+                    Check in
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-(--text-primary)">
+                    {date(b.check_in)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-(--text-secondary)">
+                    Check out
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-(--text-primary)">
+                    {date(b.check_out)}
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -233,24 +267,41 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
               )}
 
               <div className="my-3 border-t border-dashed border-slate-200" />
-              <div className="rounded-xl bg-slate-950 px-4 py-3 text-white">
-                <div className="flex items-center justify-between gap-3 text-sm text-slate-300">
-                  <span>Payable</span>
-                  <span className="font-semibold tabular-nums text-white">{money(b.payable)}</span>
+              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white shadow-lg shadow-slate-950/10 sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                    Payment overview
+                  </p>
+                  <span className="rounded-full border border-white/10 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-slate-300">
+                    Live account
+                  </span>
                 </div>
-                <div className="mt-2 flex items-center justify-between gap-3 text-sm text-slate-300">
-                  <span>Paid</span>
-                  <span className="font-semibold tabular-nums text-white">{money(b.paid)}</span>
-                </div>
-                {Number(b.refunded) > 0 && (
-                  <div className="mt-2 flex items-center justify-between gap-3 text-sm text-slate-300">
-                    <span>Refunded</span>
-                    <span className="font-semibold tabular-nums text-white">{money(b.refunded)}</span>
+
+                <div className="mt-5 space-y-3">
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-slate-400">Payable</span>
+                    <span className="font-semibold tabular-nums text-white">{money(b.payable)}</span>
                   </div>
-                )}
-                <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/15 pt-3">
-                  <span className="text-sm font-semibold">Balance due</span>
-                  <span className={`text-lg font-bold tabular-nums ${owes ? "text-rose-300" : "text-emerald-300"}`}>
+
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-slate-400">Paid</span>
+                    <span className="font-semibold tabular-nums text-emerald-300">{money(b.paid)}</span>
+                  </div>
+
+                  {Number(b.refunded) > 0 && (
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <span className="text-slate-400">Refunded</span>
+                      <span className="font-semibold tabular-nums text-amber-300">{money(b.refunded)}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-4">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-300">Balance due</p>
+                    <p className="mt-0.5 text-[10px] text-slate-500">Remaining amount</p>
+                  </div>
+                  <span className={`text-xl font-extrabold tabular-nums tracking-tight ${owes ? "text-rose-300" : "text-emerald-300"}`}>
                     {money(b.balance)}
                   </span>
                 </div>
@@ -265,7 +316,8 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
               { key: "paid_at", header: "When", nowrap: true, render: (p) => dateTime(p.paid_at) },
               { key: "amount", header: "Amount", align: "right", render: (p) => money(p.amount) },
               { key: "payment_method", header: "Method" },
-              { key: "payment_status", header: "Status",
+              {
+                key: "payment_status", header: "Status",
                 render: (p) => (
                   <span className="inline-flex flex-col items-start gap-1">
                     <Badge status={p.payment_status} />
@@ -273,14 +325,17 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
                       <span className="max-w-48 text-xs leading-5 text-slate-500">{p.status_reason}</span>
                     )}
                   </span>
-                ) },
+                )
+              },
               { key: "transaction_id", header: "Reference", render: (p) => p.transaction_id || "—" },
-              { key: "actions", header: "", align: "right", nowrap: true,
+              {
+                key: "actions", header: "", align: "right", nowrap: true,
                 render: (p) => (
                   canRefund && p.payment_status === "Completed" ? (
                     <Button size="sm" variant="danger" onClick={() => setRefunding(p)}>Refund</Button>
                   ) : null
-                ) },
+                )
+              },
             ]}
             rows={b.payments ?? []}
             keyOf={(p) => p.payment_id}
@@ -512,7 +567,7 @@ function InvoiceForm({ booking, onClose, onSaved }) {
               <Detail label="Discount">− {money(p.discount)}</Detail>
             )}
             <div className="mt-3 rounded-xl bg-slate-950 px-4 py-3 text-white">
-              <Detail label="Grand total" strong>{money(p.grand_total)}</Detail>
+              <Detail label="Grand total" >{money(p.grand_total)}</Detail>
             </div>
             <p className="mt-3 text-xs leading-5 text-slate-500">
               Calculated by the server in exact decimal. Once raised, the

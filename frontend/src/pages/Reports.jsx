@@ -96,13 +96,106 @@ export default function Reports() {
 
   return (
     <div className="space-y-6 pb-8">
-      <PageHeader
-        title="Reports"
-        subtitle="Revenue, occupancy and activity for a period."
-      />
+      {/* Reports page header */}
+      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) px-5 py-5 shadow-[0_2px_12px_rgba(15,23,42,0.035)] sm:px-6 sm:py-6">
+        <div
+          className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-accent)",
+            opacity: 0.16,
+          }}
+        />
 
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-center gap-4">
+            <div
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                className="h-6 w-6"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"
+                />
+              </svg>
+            </div>
+
+            <div className="min-w-0">
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600">
+                Business intelligence
+              </p>
+
+              <PageHeader
+                title="Reports & Analytics"
+                subtitle="Revenue, occupancy and activity for a selected period."
+              />
+            </div>
+          </div>
+
+          <div className="hidden shrink-0 sm:block">
+            <div className="rounded-xl border border-(--border) bg-(--surface-muted) px-4 py-3">
+              <p className="text-xs font-medium text-(--text-secondary)">
+                Analytics dashboard
+              </p>
+              <p className="mt-1 text-sm font-semibold text-(--text-primary)">
+                Performance overview
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
       {/* --- period filter ------------------------------------------------ */}
-      <Card title="Reporting period">
+
+      <Card
+        title={
+          <div className="flex items-center gap-3">
+            <div
+              className="grid h-10 w-10 place-items-center rounded-xl ring-1"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                className="h-5 w-5"
+              >
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M16 3v4M8 3v4M3 10h18"
+                />
+              </svg>
+            </div>
+
+            <div>
+              <p className="text-sm font-semibold text-(--text-primary)">
+                Reporting period
+              </p>
+              <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                Select the date range for your reports
+              </p>
+            </div>
+          </div>
+        }
+        className="hover:translate-y-0"
+      >
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="From" hint="Included.">
@@ -116,7 +209,11 @@ export default function Reports() {
             <Field
               label="To"
               hint="Excluded — e.g. 1 Oct for all of September."
-              error={from && to && from >= to ? "`To` must be after `From`." : undefined}
+              error={
+                from && to && from >= to
+                  ? "`To` must be after `From`."
+                  : undefined
+              }
             >
               <Input
                 type="date"
@@ -127,11 +224,24 @@ export default function Reports() {
           </div>
 
           {valid && d && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-              <span className="inline-flex h-7 items-center rounded-lg bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700">
+            <div
+              className="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+              style={{
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 8%, var(--surface))",
+              }}
+            >
+              <span
+                className="inline-flex h-7 items-center rounded-lg border bg-(--surface) px-2.5 text-xs font-semibold"
+                style={{
+                  borderColor: "color-mix(in srgb, var(--hotel-accent) 30%, var(--border))",
+                  color: "var(--hotel-primary)",
+                }}
+              >
                 Selected period
               </span>
-              <p className="text-xs font-medium text-slate-500">
+
+              <p className="text-xs font-medium text-(--text-secondary)">
                 {date(from)} up to {date(to)} · {d.window_days} day{d.window_days === 1 ? "" : "s"}.
               </p>
             </div>
@@ -160,74 +270,422 @@ export default function Reports() {
       ) : (
         <>
           {/* --- revenue ---------------------------------------------------- */}
+
+
           <Card
-            title="Revenue (billed)"
+            title={
+              <div className="flex items-center gap-3">
+                <div
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1"
+                  style={{
+                    backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                    color: "var(--hotel-primary)",
+                    borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                  }}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    className="h-5 w-5"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M3 7h18M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"
+                    />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M7 14h4m-4 3h7"
+                    />
+                  </svg>
+                </div>
+
+                <div>
+                  <p className="text-sm font-semibold tracking-tight text-(--text-primary)">
+                    Revenue overview
+                  </p>
+                  <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                    Billed revenue breakdown for the selected period
+                  </p>
+                </div>
+              </div>
+            }
             actions={
-              <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-500">
-                Invoices raised in the period
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[11px] font-medium text-(--text-secondary)">
+                <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+                Invoices raised
               </span>
             }
+            className="hover:translate-y-0"
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <Kpi label="Total revenue" value={money(d.total_revenue)} strong />
-              <Kpi label="Room revenue" value={money(d.room_revenue)} />
-              <Kpi label="Food revenue" value={money(d.food_revenue)} />
-              <Kpi label="Tax (GST)" value={money(d.tax)} />
-              <Kpi label="Discounts" value={money(d.discounts)} />
+
+              {/* Total revenue */}
+              <div
+                className="relative overflow-hidden rounded-xl border p-4 sm:col-span-2 lg:col-span-1"
+                style={{
+                  borderColor: "color-mix(in srgb, var(--hotel-accent) 35%, var(--border))",
+                  backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
+                }}
+              >
+                <div
+                  className="absolute -right-5 -top-5 h-20 w-20 rounded-full blur-2xl"
+                  style={{
+                    background: "var(--hotel-accent)",
+                    opacity: 0.2,
+                  }}
+                />
+
+                <div className="relative">
+                  <p className="text-xs font-semibold text-brand-700">
+                    Total revenue
+                  </p>
+
+                  <p className="mt-3 wrap-break-word text-xl font-bold tracking-tight text-brand-800">
+                    {money(d.total_revenue)}
+                  </p>
+
+                  <div className="mt-3 flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+                    <span className="text-[10px] font-medium text-brand-700">
+                      Overall billed amount
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Room revenue */}
+              <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-(--text-secondary)">
+                    Room revenue
+                  </p>
+                  <span
+                    className="grid h-7 w-7 place-items-center rounded-lg"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                      color: "var(--hotel-primary)",
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 20V8l9-5 9 5v12M3 12h18M7 20v-4h10v4" />
+                    </svg>
+                  </span>
+                </div>
+                <p className="mt-4 break-words text-lg font-bold tracking-tight text-(--text-primary)">
+                  {money(d.room_revenue)}
+                </p>
+              </div>
+
+              {/* Food revenue */}
+              <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-(--text-secondary)">
+                    Food revenue
+                  </p>
+                  <span
+                    className="grid h-7 w-7 place-items-center rounded-lg"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                      color: "var(--hotel-primary)",
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M17 3v18m0-18c-3 3-3 7 0 9" />
+                    </svg>
+                  </span>
+                </div>
+                <p className="mt-4 break-words text-lg font-bold tracking-tight text-(--text-primary)">
+                  {money(d.food_revenue)}
+                </p>
+              </div>
+
+              {/* Tax */}
+              <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-(--text-secondary)">
+                    Tax (GST)
+                  </p>
+                  <span
+                    className="grid h-7 w-7 place-items-center rounded-lg"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                      color: "var(--hotel-primary)",
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 19 19 5M7 7h.01M17 17h.01M5 5h14v14H5z" />
+                    </svg>
+                  </span>
+                </div>
+                <p className="mt-4 break-words text-lg font-bold tracking-tight text-(--text-primary)">
+                  {money(d.tax)}
+                </p>
+              </div>
+
+              {/* Discounts */}
+              <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-(--text-secondary)">
+                    Discounts
+                  </p>
+                  <span
+                    className="grid h-7 w-7 place-items-center rounded-lg"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                      color: "var(--hotel-primary)",
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m5 19 14-14M7 7h.01M17 17h.01M5 5h14v14H5z" />
+                    </svg>
+                  </span>
+                </div>
+                <p className="mt-4 break-words text-lg font-bold tracking-tight text-(--text-primary)">
+                  {money(d.discounts)}
+                </p>
+              </div>
             </div>
 
-            <div className="mt-4 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2.5">
-              <span className="mt-0.5 text-xs text-slate-400">ⓘ</span>
-              <p className="text-xs leading-relaxed text-slate-500">
-                Total = room + food + tax − discounts. Food is counted once, inside the
-                invoiced subtotal — never added twice.
-              </p>
+            {/* Revenue calculation note */}
+            <div className="mt-4 flex items-start gap-3 rounded-xl border border-(--border) bg-(--surface-muted) px-4 py-3">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-brand-50 text-xs font-bold text-brand-700">
+                i
+              </span>
+              <div>
+                <p className="text-xs font-semibold text-(--text-primary)">
+                  Revenue calculation
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+                  Total = room + food + tax − discounts. Food is counted once, inside the
+                  invoiced subtotal — never added twice.
+                </p>
+              </div>
             </div>
           </Card>
 
+
+
           {/* --- cash & occupancy ------------------------------------------- */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="Cash & receivables">
+
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            {/* Cash & Receivables */}
+            <Card
+              title={
+                <div className="flex items-center gap-3">
+                  <div
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                      color: "var(--hotel-primary)",
+                      borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18m-13 5h4" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-(--text-primary)">Cash & receivables</p>
+                    <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">Collection and pending payments</p>
+                  </div>
+                </div>
+              }
+              className="hover:translate-y-0"
+            >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Kpi
-                  label="Payments collected"
-                  value={money(d.payments_collected)}
-                  note="Completed payments in the period"
-                  strong
-                />
-                <Kpi
-                  label="Outstanding"
-                  value={money(d.outstanding)}
-                  note="Owed as of now (all stays)"
-                />
+                <div
+                  className="rounded-xl border p-4"
+                  style={{
+                    borderColor: "color-mix(in srgb, var(--hotel-accent) 30%, var(--border))",
+                    backgroundColor: "color-mix(in srgb, var(--hotel-accent) 8%, var(--surface))",
+                  }}
+                >
+                  <p className="text-xs font-semibold text-brand-700">Payments collected</p>
+                  <p className="mt-3 wrap-break-word text-xl font-bold tracking-tight text-brand-800">
+                    {money(d.payments_collected)}
+                  </p>
+                  <div className="mt-3 flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+                    <p className="text-[11px] text-(--text-secondary)">Completed payments in the period</p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4">
+                  <p className="text-xs font-semibold text-(--text-secondary)">Outstanding</p>
+                  <p className="mt-3 wrap-break-word text-xl font-bold tracking-tight text-(--text-primary)">
+                    {money(d.outstanding)}
+                  </p>
+                  <div className="mt-3 flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                    <p className="text-[11px] text-(--text-secondary)">Owed as of now (all stays)</p>
+                  </div>
+                </div>
               </div>
             </Card>
 
-            <Card title="Occupancy">
+            {/* Occupancy */}
+            <Card
+              title={
+                <div className="flex items-center gap-3">
+                  <div
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                      color: "var(--hotel-primary)",
+                      borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 20V8l9-5 9 5v12M3 12h18M7 20v-4h10v4" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-(--text-primary)">Occupancy</p>
+                    <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">Room utilization and revenue performance</p>
+                  </div>
+                </div>
+              }
+              className="hover:translate-y-0"
+            >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Kpi label="Occupancy" value={`${Number(d.occupancy_percent)}%`} strong />
-                <Kpi label="ADR" value={money(d.ADR)} note="Avg daily rate" />
-                <Kpi label="RevPAR" value={money(d.RevPAR)} note="Revenue per available room" />
+                <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-4 sm:col-span-3">
+                  <p className="text-xs font-semibold text-brand-700">Occupancy rate</p>
+                  <p className="mt-2 text-2xl font-bold tracking-tight text-brand-800">
+                    {`${Number(d.occupancy_percent)}%`}
+                  </p>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-100">
+                    <div
+                      className="h-full rounded-full bg-brand-500 transition-all duration-500"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, Number(d.occupancy_percent)))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+                  <p className="text-xs font-medium text-(--text-secondary)">ADR</p>
+                  <p className="mt-3 break-words text-lg font-bold tracking-tight text-(--text-primary)">
+                    {money(d.ADR)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-(--text-muted)">Avg daily rate</p>
+                </div>
+
+                <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm sm:col-span-2">
+                  <p className="text-xs font-medium text-(--text-secondary)">RevPAR</p>
+                  <p className="mt-3 break-words text-lg font-bold tracking-tight text-(--text-primary)">
+                    {money(d.RevPAR)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-(--text-muted)">Revenue per available room</p>
+                </div>
               </div>
             </Card>
           </div>
 
+
           {/* --- activity --------------------------------------------------- */}
-          <Card title="Activity">
+
+          <Card
+            title={
+              <div className="flex items-center gap-3 ">
+                <div
+                  className="grid h-8 w-8 place-items-center rounded-lg"
+                  style={{
+                    backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                    color: "var(--hotel-primary)",
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-(--text-primary)">Activity overview</p>
+                  <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                    Booking and stay activity for the selected period
+                  </p>
+                </div>
+              </div>
+            }
+            className="hover:translate-y-0"
+          >
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Kpi label="Bookings created" value={d.bookings_created} />
-              <Kpi label="Arrivals" value={d.arrivals} />
-              <Kpi label="Departures" value={d.departures} />
-              <Kpi label="Cancellations" value={d.cancellations} />
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 hover:border-brand-200 hover:bg-brand-50/40">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                  </svg>
+                </div>
+                <p className="mt-4 text-xs font-medium text-(--text-secondary)">Bookings created</p>
+                <p className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">{d.bookings_created}</p>
+              </div>
+
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 hover:border-brand-200 hover:bg-brand-50/40">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+                  </svg>
+                </div>
+                <p className="mt-4 text-xs font-medium text-(--text-secondary)">Arrivals</p>
+                <p className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">{d.arrivals}</p>
+              </div>
+
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 hover:border-brand-200 hover:bg-brand-50/40">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 12H5m6 6-6-6 6-6" />
+                  </svg>
+                </div>
+                <p className="mt-4 text-xs font-medium text-(--text-secondary)">Departures</p>
+                <p className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">{d.departures}</p>
+              </div>
+
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 hover:border-brand-200 hover:bg-brand-50/40">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="m18 6-12 12M8 6h.01M16 18h.01" />
+                  </svg>
+                </div>
+                <p className="mt-4 text-xs font-medium text-(--text-secondary)">Cancellations</p>
+                <p className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">{d.cancellations}</p>
+              </div>
             </div>
           </Card>
+
         </>
       )}
 
       {/* --- PHASE 2: revenue trend ---------------------------------------- */}
       {valid && (
+
         <Card
-          title="Revenue trend"
+          title={
+            <div className="flex items-center gap-3">
+              <div
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1"
+                style={{
+                  backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                  color: "var(--hotel-primary)",
+                  borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                }}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18M7 14l4-4 4 3 6-7" />
+                </svg>
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-(--text-primary)">Revenue trend</p>
+                <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                  Track room and food revenue over time
+                </p>
+              </div>
+            </div>
+          }
           actions={
             <div className="w-36">
               <Select value={granularity} onChange={(e) => setGranularity(e.target.value)}>
@@ -236,23 +694,52 @@ export default function Reports() {
               </Select>
             </div>
           }
+          className="hover:translate-y-0"
         >
-          {series.loading ? (
-            <Spinner label="Loading the trend..." />
-          ) : series.error ? (
-            <ErrorBanner message={series.error} onRetry={series.reload} />
-          ) : (
-            <RevenueChart buckets={series.data?.buckets ?? []} granularity={granularity} />
-          )}
+          <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3 sm:p-5">
+            {series.loading ? (
+              <Spinner label="Loading the trend..." />
+            ) : series.error ? (
+              <ErrorBanner message={series.error} onRetry={series.reload} />
+            ) : (
+              <RevenueChart
+                buckets={series.data?.buckets ?? []}
+                granularity={granularity}
+              />
+            )}
+          </div>
         </Card>
+
       )}
 
       {/* --- PHASE 2: room performance -------------------------------------- */}
       {valid && (
+
         <Card
-          title="Room performance"
+          title={
+            <div className="flex items-center gap-3">
+              <div
+                className="flex h-10 w-10 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                  color: "var(--hotel-primary)",
+                }}
+              >
+                <span className="text-lg">▦</span>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-(--text-primary)">
+                  Room performance
+                </h3>
+                <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                  Occupancy and revenue breakdown
+                </p>
+              </div>
+            </div>
+          }
           actions={
-            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[11px] font-medium text-(--text-secondary)">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
               Room-nights in the period
             </span>
           }
@@ -262,25 +749,69 @@ export default function Reports() {
           ) : perf.error ? (
             <ErrorBanner message={perf.error} onRetry={perf.reload} />
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-7">
+              {/* By room type */}
               <div>
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  By room type
-                </p>
-                <div className="overflow-x-auto rounded-xl border border-slate-100">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-semibold text-(--text-primary)">
+                      By room type
+                    </h4>
+                    <p className="mt-0.5 text-xs text-(--text-secondary)">
+                      Performance grouped by accommodation category
+                    </p>
+                  </div>
+                  <span
+                    className="rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
+                      color: "var(--hotel-primary)",
+                    }}
+                  >
+                    Room types
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
                   <Table
                     columns={[
-                      { key: "room_type", header: "Type", nowrap: true,
-                        render: (r) => <span className="font-semibold text-slate-800">{r.room_type}</span> },
+                      {
+                        key: "room_type",
+                        header: "Type",
+                        nowrap: true,
+                        render: (r) => (
+                          <span className="font-semibold text-(--text-primary)">
+                            {r.room_type}
+                          </span>
+                        ),
+                      },
                       { key: "room_count", header: "Rooms", align: "right" },
                       { key: "nights_available", header: "Nights avail.", align: "right" },
                       { key: "nights_sold", header: "Nights sold", align: "right" },
-                      { key: "occupancy_percent", header: "Occupancy", align: "right",
-                        render: (r) => `${Number(r.occupancy_percent)}%` },
-                      { key: "room_revenue", header: "Room revenue", align: "right",
-                        render: (r) => money(r.room_revenue) },
-                      { key: "adr", header: "ADR", align: "right", render: (r) => money(r.adr) },
-                      { key: "revpar", header: "RevPAR", align: "right", render: (r) => money(r.revpar) },
+                      {
+                        key: "occupancy_percent",
+                        header: "Occupancy",
+                        align: "right",
+                        render: (r) => `${Number(r.occupancy_percent)}%`,
+                      },
+                      {
+                        key: "room_revenue",
+                        header: "Room revenue",
+                        align: "right",
+                        render: (r) => money(r.room_revenue),
+                      },
+                      {
+                        key: "adr",
+                        header: "ADR",
+                        align: "right",
+                        render: (r) => money(r.adr),
+                      },
+                      {
+                        key: "revpar",
+                        header: "RevPAR",
+                        align: "right",
+                        render: (r) => money(r.revpar),
+                      },
                     ]}
                     rows={perf.data?.by_type ?? []}
                     keyOf={(r) => r.room_type}
@@ -289,28 +820,72 @@ export default function Reports() {
                 </div>
               </div>
 
+              {/* By room */}
               <div>
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  By room
-                </p>
-                <div className="overflow-x-auto rounded-xl border border-slate-100">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-semibold text-(--text-primary)">
+                      By room
+                    </h4>
+                    <p className="mt-0.5 text-xs text-(--text-secondary)">
+                      Individual room-level performance
+                    </p>
+                  </div>
+                  <span
+                    className="rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
+                      color: "var(--hotel-primary)",
+                    }}
+                  >
+                    Individual rooms
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
                   <Table
                     columns={[
-                      { key: "room_number", header: "Room", nowrap: true,
+                      {
+                        key: "room_number",
+                        header: "Room",
+                        nowrap: true,
                         render: (r) => (
                           <span>
-                            <span className="font-semibold text-slate-800">{r.room_number}</span>
-                            <span className="block text-xs text-slate-500">{r.room_type}</span>
+                            <span className="font-semibold text-(--text-primary)">
+                              {r.room_number}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-(--text-secondary)">
+                              {r.room_type}
+                            </span>
                           </span>
-                        ) },
+                        ),
+                      },
                       { key: "nights_available", header: "Nights avail.", align: "right" },
                       { key: "nights_sold", header: "Nights sold", align: "right" },
-                      { key: "occupancy_percent", header: "Occupancy", align: "right",
-                        render: (r) => `${Number(r.occupancy_percent)}%` },
-                      { key: "room_revenue", header: "Room revenue", align: "right",
-                        render: (r) => money(r.room_revenue) },
-                      { key: "adr", header: "ADR", align: "right", render: (r) => money(r.adr) },
-                      { key: "revpar", header: "RevPAR", align: "right", render: (r) => money(r.revpar) },
+                      {
+                        key: "occupancy_percent",
+                        header: "Occupancy",
+                        align: "right",
+                        render: (r) => `${Number(r.occupancy_percent)}%`,
+                      },
+                      {
+                        key: "room_revenue",
+                        header: "Room revenue",
+                        align: "right",
+                        render: (r) => money(r.room_revenue),
+                      },
+                      {
+                        key: "adr",
+                        header: "ADR",
+                        align: "right",
+                        render: (r) => money(r.adr),
+                      },
+                      {
+                        key: "revpar",
+                        header: "RevPAR",
+                        align: "right",
+                        render: (r) => money(r.revpar),
+                      },
                     ]}
                     rows={perf.data?.rooms ?? []}
                     keyOf={(r) => r.room_id}
@@ -319,25 +894,63 @@ export default function Reports() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 rounded-lg bg-blue-50/70 px-3 py-3">
-                <span className="mt-0.5 text-xs text-blue-500">ⓘ</span>
-                <p className="text-xs leading-relaxed text-slate-600">
-                  Room revenue here is the <em>stay</em> basis — nights sold in the period ×
-                  the room's rate — which is what ADR and RevPAR are defined on. It is a
-                  different basis from the billed revenue in the cards above.
-                </p>
+              {/* Revenue basis information */}
+              <div
+                className="flex items-start gap-3 rounded-xl border px-4 py-3.5"
+                style={{
+                  borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                  backgroundColor: "color-mix(in srgb, var(--hotel-accent) 7%, var(--surface))",
+                }}
+              >
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
+                  <span className="text-sm">ⓘ</span>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-brand-800">
+                    Understanding room revenue
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+                    Room revenue here is the <em>stay</em> basis — nights sold in the
+                    period × the room's rate — which is what ADR and RevPAR are defined
+                    on. It is a different basis from the billed revenue in the cards
+                    above.
+                  </p>
+                </div>
               </div>
             </div>
           )}
         </Card>
+
       )}
 
       {/* --- PHASE 3A: restaurant sales ----------------------------------- */}
       {valid && (
+
         <Card
-          title="Restaurant sales"
+          title={
+            <div className="flex items-center gap-3">
+              <div
+                className="flex h-10 w-10 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                  color: "var(--hotel-primary)",
+                }}
+              >
+                <span className="text-lg">♨</span>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-(--text-primary)">
+                  Restaurant sales
+                </h3>
+                <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                  Food and beverage sales overview
+                </p>
+              </div>
+            </div>
+          }
           actions={
-            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[11px] font-medium text-(--text-secondary)">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
               Orders placed in the period
             </span>
           }
@@ -347,24 +960,77 @@ export default function Reports() {
           ) : restaurant.error ? (
             <ErrorBanner message={restaurant.error} onRetry={restaurant.reload} />
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-6">
+              {/* Summary */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-xl">
-                <Kpi label="Total sales" value={money(restaurant.data?.total_sales)} strong />
-                <Kpi label="Orders" value={restaurant.data?.order_count ?? 0} note="Non-cancelled" />
+                <div className="relative overflow-hidden rounded-xl border border-brand-200/70 bg-brand-50/60 p-4">
+                  <div className="absolute -right-5 -top-5 h-20 w-20 rounded-full bg-brand-200/30 blur-2xl" />
+                  <div className="relative">
+                    <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
+                      <span className="text-lg">₹</span>
+                    </div>
+                    <p className="text-xs font-medium text-(--text-secondary)">
+                      Total sales
+                    </p>
+                    <p className="mt-1 text-2xl font-bold tracking-tight text-brand-800">
+                      {money(restaurant.data?.total_sales)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-(--border) bg-(--surface) p-4">
+                  <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-(--surface-muted) text-(--text-secondary)">
+                    <span className="text-lg">≡</span>
+                  </div>
+                  <p className="text-xs font-medium text-(--text-secondary)">
+                    Orders
+                  </p>
+                  <p className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">
+                    {restaurant.data?.order_count ?? 0}
+                  </p>
+                  <p className="mt-1 text-[11px] text-(--text-secondary)">
+                    Non-cancelled orders
+                  </p>
+                </div>
               </div>
 
+              {/* Tables */}
               <div className="grid gap-6 lg:grid-cols-2">
-                <div>
-                  <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    By category
-                  </p>
-                  <div className="overflow-x-auto rounded-xl border border-slate-100">
+                <div className="min-w-0">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-sm font-semibold text-(--text-primary)">
+                        By category
+                      </h4>
+                      <p className="mt-0.5 text-xs text-(--text-secondary)">
+                        Sales grouped by food category
+                      </p>
+                    </div>
+                    <span className="rounded-md bg-brand-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+                      Categories
+                    </span>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
                     <Table
                       columns={[
-                        { key: "category", header: "Category", nowrap: true,
-                          render: (r) => <span className="font-semibold text-slate-800">{r.category}</span> },
+                        {
+                          key: "category",
+                          header: "Category",
+                          nowrap: true,
+                          render: (r) => (
+                            <span className="font-semibold text-(--text-primary)">
+                              {r.category}
+                            </span>
+                          ),
+                        },
                         { key: "quantity", header: "Qty", align: "right" },
-                        { key: "sales", header: "Sales", align: "right", render: (r) => money(r.sales) },
+                        {
+                          key: "sales",
+                          header: "Sales",
+                          align: "right",
+                          render: (r) => money(r.sales),
+                        },
                       ]}
                       rows={restaurant.data?.by_category ?? []}
                       keyOf={(r) => r.category}
@@ -373,22 +1039,46 @@ export default function Reports() {
                   </div>
                 </div>
 
-                <div>
-                  <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Top items
-                  </p>
-                  <div className="overflow-x-auto rounded-xl border border-slate-100">
+                <div className="min-w-0">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-sm font-semibold text-(--text-primary)">
+                        Top items
+                      </h4>
+                      <p className="mt-0.5 text-xs text-(--text-secondary)">
+                        Best-performing menu items
+                      </p>
+                    </div>
+                    <span className="rounded-md bg-brand-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+                      Menu items
+                    </span>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
                     <Table
                       columns={[
-                        { key: "name", header: "Item", nowrap: true,
+                        {
+                          key: "name",
+                          header: "Item",
+                          nowrap: true,
                           render: (r) => (
                             <span>
-                              <span className="font-semibold text-slate-800">{r.name}</span>
-                              <span className="block text-xs text-slate-500">{r.category}</span>
+                              <span className="font-semibold text-(--text-primary)">
+                                {r.name}
+                              </span>
+                              <span className="mt-0.5 block text-xs text-(--text-secondary)">
+                                {r.category}
+                              </span>
                             </span>
-                          ) },
+                          ),
+                        },
                         { key: "quantity", header: "Qty", align: "right" },
-                        { key: "sales", header: "Sales", align: "right", render: (r) => money(r.sales) },
+                        {
+                          key: "sales",
+                          header: "Sales",
+                          align: "right",
+                          render: (r) => money(r.sales),
+                        },
                       ]}
                       rows={restaurant.data?.top_items ?? []}
                       keyOf={(r) => `${r.menu_item_id ?? "x"}-${r.name}`}
@@ -398,27 +1088,58 @@ export default function Reports() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 rounded-lg bg-amber-50/70 px-3 py-3">
-                <span className="mt-0.5 text-xs text-amber-600">ⓘ</span>
-                <p className="text-xs leading-relaxed text-slate-600">
-                  Sales are counted by when the order was <em>placed</em>{" "}
-                  (<code>order_time</code>), excluding cancelled orders, at the price
-                  charged on each line. Lines with no linked menu item show as{" "}
-                  <em>Unattributed</em>. This is a different basis from the billed food
-                  revenue in the cards above, so the two need not match.
-                </p>
+              {/* Sales calculation note */}
+              <div className="flex items-start gap-3 rounded-xl border border-amber-200/70 bg-amber-50/50 px-4 py-3.5">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                  <span className="text-sm">ⓘ</span>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-amber-800">
+                    Understanding restaurant sales
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+                    Sales are counted by when the order was <em>placed</em>{" "}
+                    (<code>order_time</code>), excluding cancelled orders, at the price
+                    charged on each line. Lines with no linked menu item show as{" "}
+                    <em>Unattributed</em>. This is a different basis from the billed food
+                    revenue in the cards above, so the two need not match.
+                  </p>
+                </div>
               </div>
             </div>
           )}
         </Card>
+
       )}
 
       {/* --- PHASE 3A: payment summary ------------------------------------ */}
       {valid && (
+
         <Card
-          title="Payment summary"
+          title={
+            <div className="flex items-center gap-3">
+              <div
+                className="flex h-10 w-10 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                  color: "var(--hotel-primary)",
+                }}
+              >
+                <span className="text-lg">₹</span>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-(--text-primary)">
+                  Payment summary
+                </h3>
+                <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                  Collection and refund breakdown
+                </p>
+              </div>
+            </div>
+          }
           actions={
-            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[11px] font-medium text-(--text-secondary)">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
               By payment date
             </span>
           }
@@ -428,34 +1149,91 @@ export default function Reports() {
           ) : payments.error ? (
             <ErrorBanner message={payments.error} onRetry={payments.reload} />
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-6">
+              {/* Payment KPIs */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Kpi
-                  label="Collected"
-                  value={money(payments.data?.collected_total)}
-                  note="Completed payments"
-                  strong
-                />
-                <Kpi label="Refunds" value={money(payments.data?.refunds_total)} />
-                <Kpi
-                  label="Net collected"
-                  value={money(payments.data?.net_collected)}
-                  note="Collected − refunds"
-                  strong
-                />
+                <div className="relative overflow-hidden rounded-xl border border-brand-200/70 bg-brand-50/60 p-4">
+                  <div className="absolute -right-5 -top-5 h-20 w-20 rounded-full bg-brand-200/30 blur-2xl" />
+                  <div className="relative">
+                    <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
+                      <span className="text-lg">↓</span>
+                    </div>
+                    <p className="text-xs font-medium text-(--text-secondary)">
+                      Collected
+                    </p>
+                    <p className="mt-1 text-xl font-bold tracking-tight text-brand-800">
+                      {money(payments.data?.collected_total)}
+                    </p>
+                    <p className="mt-1 text-[11px] text-(--text-secondary)">
+                      Completed payments
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-(--border) bg-(--surface) p-4">
+                  <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                    <span className="text-lg">↗</span>
+                  </div>
+                  <p className="text-xs font-medium text-(--text-secondary)">
+                    Refunds
+                  </p>
+                  <p className="mt-1 text-xl font-bold tracking-tight text-(--text-primary)">
+                    {money(payments.data?.refunds_total)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-(--border) bg-(--surface) p-4">
+                  <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-(--surface-muted) text-(--text-secondary)">
+                    <span className="text-lg">＝</span>
+                  </div>
+                  <p className="text-xs font-medium text-(--text-secondary)">
+                    Net collected
+                  </p>
+                  <p className="mt-1 text-xl font-bold tracking-tight text-(--text-primary)">
+                    {money(payments.data?.net_collected)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-(--text-secondary)">
+                    Collected − refunds
+                  </p>
+                </div>
               </div>
 
+              {/* Payment method table */}
               <div>
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  By method
-                </p>
-                <div className="overflow-x-auto rounded-xl border border-slate-100">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-semibold text-(--text-primary)">
+                      By method
+                    </h4>
+                    <p className="mt-0.5 text-xs text-(--text-secondary)">
+                      Payment distribution by collection method
+                    </p>
+                  </div>
+                  <span className="rounded-md bg-brand-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+                    Breakdown
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
                   <Table
                     columns={[
-                      { key: "method", header: "Method", nowrap: true,
-                        render: (r) => <span className="font-semibold text-slate-800">{r.method}</span> },
+                      {
+                        key: "method",
+                        header: "Method",
+                        nowrap: true,
+                        render: (r) => (
+                          <span className="font-semibold text-(--text-primary)">
+                            {r.method}
+                          </span>
+                        ),
+                      },
                       { key: "count", header: "Payments", align: "right" },
-                      { key: "amount", header: "Amount", align: "right", render: (r) => money(r.amount) },
+                      {
+                        key: "amount",
+                        header: "Amount",
+                        align: "right",
+                        render: (r) => money(r.amount),
+                      },
                     ]}
                     rows={payments.data?.by_method ?? []}
                     keyOf={(r) => r.method}
@@ -464,88 +1242,188 @@ export default function Reports() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-3">
-                <span className="mt-0.5 text-xs text-slate-400">ⓘ</span>
-                <p className="text-xs leading-relaxed text-slate-500">
-                  Collected and refunds are summed by each payment's{" "}
-                  <code>paid_at</code> date. A refunded payment is counted as a refund
-                  on its original payment date (the schema keeps no separate refund
-                  date), so net = collected − refunds. Only <em>Completed</em> payments
-                  count as collected; the by-method amounts sum to Collected.
-                </p>
+              {/* Payment calculation note */}
+              <div className="flex items-start gap-3 rounded-xl border border-(--border) bg-(--surface-muted) px-4 py-3.5">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-(--surface) text-(--text-secondary)">
+                  <span className="text-sm">ⓘ</span>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-(--text-primary)">
+                    Understanding payment figures
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+                    Collected and refunds are summed by each payment's{" "}
+                    <code>paid_at</code> date. A refunded payment is counted as a refund
+                    on its original payment date (the schema keeps no separate refund
+                    date), so net = collected − refunds. Only <em>Completed</em> payments
+                    count as collected; the by-method amounts sum to Collected.
+                  </p>
+                </div>
               </div>
             </div>
           )}
         </Card>
+
       )}
 
       {/* --- how the figures are calculated (documentation) --------------- */}
-      <Card title="How these figures are calculated">
-        <div className="mb-4 flex items-start gap-2 rounded-lg bg-indigo-50/70 px-3 py-3">
-          <span className="mt-0.5 text-sm text-indigo-600">ⓘ</span>
-          <p className="text-xs leading-relaxed text-indigo-800">
-            A breakdown of the calculation basis behind each metric in this report.
-          </p>
+
+      <Card
+        title={
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-xl"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+              }}
+            >
+              <span className="text-lg">ⓘ</span>
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-(--text-primary)">
+                How these figures are calculated
+              </h3>
+              <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                Metric definitions and reporting methodology
+              </p>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div
+            className="flex items-start gap-3 rounded-xl border px-4 py-3.5"
+            style={{
+              borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+              backgroundColor: "color-mix(in srgb, var(--hotel-accent) 7%, var(--surface))",
+            }}
+          >
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
+              <span className="text-sm">ⓘ</span>
+            </div>
+            <p className="text-xs leading-relaxed text-(--text-secondary)">
+              A breakdown of the calculation basis behind each metric in this report.
+            </p>
+          </div>
+
+          <div className="divide-y divide-(--border)">
+            <div className="py-4 first:pt-1">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-accent-500" />
+                <h4 className="text-sm font-semibold text-(--text-primary)">
+                  Revenue
+                </h4>
+              </div>
+              <p className="text-xs leading-relaxed text-(--text-secondary)">
+                (total, room, food, tax, discounts) is <em>billed</em> revenue — the
+                invoices whose <code>generated_at</code> falls in the period. Food is
+                counted once, inside the invoiced subtotal, so total = room + food +
+                tax − discounts and food is never double-counted.
+              </p>
+            </div>
+
+            <div className="py-4">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <h4 className="text-sm font-semibold text-(--text-primary)">
+                  Room / food split
+                </h4>
+              </div>
+              <p className="text-xs leading-relaxed text-(--text-secondary)">
+                The split is reconstructed as room = nights × the room's <em>current</em>{" "}
+                <code>price_per_night</code>, food = the remainder of the invoiced
+                subtotal. The current rate is used because the system keeps no
+                historical room-rate snapshot; a stay's rate is not changed after its
+                invoice is raised.
+              </p>
+            </div>
+
+            <div className="py-4">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <h4 className="text-sm font-semibold text-(--text-primary)">
+                  Payments collected
+                </h4>
+              </div>
+              <p className="text-xs leading-relaxed text-(--text-secondary)">
+                Payments collected is a cash figure — Completed payments by their{" "}
+                <code>paid_at</code> timestamp — not derived from invoice totals.
+              </p>
+            </div>
+
+            <div className="py-4">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <h4 className="text-sm font-semibold text-(--text-primary)">
+                  Arrivals, departures and occupancy
+                </h4>
+              </div>
+              <p className="text-xs leading-relaxed text-(--text-secondary)">
+                These use the stay dates (<code>check_in</code> / <code>check_out</code>),
+                and occupancy is room-nights sold ÷ available room-nights over the
+                period.
+              </p>
+            </div>
+
+            <div className="py-4">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <h4 className="text-sm font-semibold text-(--text-primary)">
+                  Cancellations
+                </h4>
+              </div>
+              <p className="text-xs leading-relaxed text-(--text-secondary)">
+                Cancellations are counted by the booking's <code>check_in</code> in
+                the period, because the schema has no cancellation timestamp.
+              </p>
+            </div>
+
+            <div className="py-4">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <h4 className="text-sm font-semibold text-(--text-primary)">
+                  Outstanding
+                </h4>
+              </div>
+              <p className="text-xs leading-relaxed text-(--text-secondary)">
+                Outstanding is a current snapshot of what is owed as of now (all
+                stays), not bounded to the selected period.
+              </p>
+            </div>
+
+            <div className="py-4">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <h4 className="text-sm font-semibold text-(--text-primary)">
+                  Restaurant sales
+                </h4>
+              </div>
+              <p className="text-xs leading-relaxed text-(--text-secondary)">
+                Restaurant sales count non-cancelled food orders by when they were{" "}
+                <em>placed</em> (<code>order_time</code>), at the price charged on each
+                line. Lines not linked to a menu item show as <em>Unattributed</em>.
+                This order-time basis differs from the invoice-dated food revenue
+                above.
+              </p>
+            </div>
+
+            <div className="py-4 last:pb-1">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <h4 className="text-sm font-semibold text-(--text-primary)">
+                  Payment summary
+                </h4>
+              </div>
+              <p className="text-xs leading-relaxed text-(--text-secondary)">
+                Payment summary sums Completed payments as collected and Refunded
+                payments as refunds, both by <code>paid_at</code>; net = collected −
+                refunds. A refund is attributed to the original payment's date, as
+                the schema stores no separate refund date.
+              </p>
+            </div>
+          </div>
         </div>
-
-        <ul className="space-y-3 text-xs leading-relaxed text-slate-500">
-          <li className="border-b border-slate-100 pb-3">
-            <span className="font-semibold text-slate-700">Revenue</span> (total,
-            room, food, tax, discounts) is <em>billed</em> revenue — the invoices
-            whose <code>generated_at</code> falls in the period. Food is counted
-            once, inside the invoiced subtotal, so total = room + food + tax −
-            discounts and food is never double-counted.
-          </li>
-
-          <li className="border-b border-slate-100 pb-3">
-            The <span className="font-semibold text-slate-700">room / food split</span> is
-            reconstructed as room = nights × the room's <em>current</em>{" "}
-            <code>price_per_night</code>, food = the remainder of the invoiced
-            subtotal. The current rate is used because the system keeps no
-            historical room-rate snapshot; a stay's rate is not changed after its
-            invoice is raised.
-          </li>
-
-          <li className="border-b border-slate-100 pb-3">
-            <span className="font-semibold text-slate-700">Payments collected</span> is
-            a cash figure — Completed payments by their <code>paid_at</code>{" "}
-            timestamp — not derived from invoice totals.
-          </li>
-
-          <li className="border-b border-slate-100 pb-3">
-            <span className="font-semibold text-slate-700">Arrivals, departures and
-            occupancy</span> use the stay dates (<code>check_in</code> /{" "}
-            <code>check_out</code>), and occupancy is room-nights sold ÷ available
-            room-nights over the period.
-          </li>
-
-          <li className="border-b border-slate-100 pb-3">
-            <span className="font-semibold text-slate-700">Cancellations</span> are
-            counted by the booking's <code>check_in</code> in the period, because
-            the schema has no cancellation timestamp.
-          </li>
-
-          <li className="border-b border-slate-100 pb-3">
-            <span className="font-semibold text-slate-700">Outstanding</span> is a
-            current snapshot of what is owed as of now (all stays), not bounded to
-            the selected period.
-          </li>
-
-          <li className="border-b border-slate-100 pb-3">
-            <span className="font-semibold text-slate-700">Restaurant sales</span> count
-            non-cancelled food orders by when they were <em>placed</em>{" "}
-            (<code>order_time</code>), at the price charged on each line. Lines not
-            linked to a menu item show as <em>Unattributed</em>. This order-time basis
-            differs from the invoice-dated food revenue above.
-          </li>
-
-          <li>
-            <span className="font-semibold text-slate-700">Payment summary</span> sums
-            Completed payments as collected and Refunded payments as refunds, both by{" "}
-            <code>paid_at</code>; net = collected − refunds. A refund is attributed to
-            the original payment's date, as the schema stores no separate refund date.
-          </li>
-        </ul>
       </Card>
     </div>
   );
@@ -558,179 +1436,251 @@ export default function Reports() {
  * periods. One y-axis only. Identity is carried by the legend and the tooltip,
  * never by colour alone; a 2px surface gap separates the two segments.
  */
+
 function RevenueChart({ buckets, granularity }) {
   const [hover, setHover] = useState(null);
 
   if (!buckets.length) {
-    return <p className="py-10 text-center text-sm text-slate-500">No periods in this range.</p>;
+    return (
+      <p className="py-10 text-center text-sm text-(--text-secondary)">
+        No periods in this range.
+      </p>
+    );
   }
 
-  const totals = buckets.map((b) => SERIES.reduce((s, x) => s + Math.max(0, Number(b[x.key]) || 0), 0));
+  const totals = buckets.map((b) =>
+    SERIES.reduce(
+      (s, x) => s + Math.max(0, Number(b[x.key]) || 0),
+      0
+    )
+  );
+
   const peak = Math.max(...totals, 0);
   const hasRevenue = peak > 0;
 
-  const W = 760, H = 240;
-  const PAD = { top: 14, right: 10, bottom: 30, left: 62 };
+  const W = 760;
+  const H = 240;
+  const PAD = { top: 18, right: 16, bottom: 34, left: 68 };
+
   const plotW = W - PAD.left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
   const slot = plotW / buckets.length;
   const barW = Math.min(30, slot * 0.66);
-  const scale = (v) => (hasRevenue ? (v / peak) * plotH : 0);
 
-  // Show at most ~12 x labels so they never collide.
+  const scale = (v) =>
+    hasRevenue ? (v / peak) * plotH : 0;
+
   const labelEvery = Math.ceil(buckets.length / 12);
   const ticks = [0, 0.5, 1].map((f) => peak * f);
 
+  // Keep tooltip inside chart boundaries.
+  const tooltipLeft = (() => {
+    const percentage =
+      ((hover + 0.5) / buckets.length) * 100;
+
+    if (percentage > 72) {
+      return `calc(${percentage}% - 11rem)`;
+    }
+
+    return `calc(${percentage}% + 0.75rem)`;
+  })();
+
   return (
-    <div className="relative">
-      <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3 sm:p-4">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className="w-full"
-          role="img"
-          aria-label={`Revenue by ${granularity}, room and food`}
-        >
-          {/* recessive gridlines + y labels */}
-          {ticks.map((t, i) => {
-            const y = PAD.top + plotH - scale(t);
-            return (
-              <g key={i}>
-                <line
-                  x1={PAD.left}
-                  y1={y}
-                  x2={W - PAD.right}
-                  y2={y}
-                  stroke="#e8e8e4"
-                  strokeWidth="1"
-                />
-                <text
-                  x={PAD.left - 8}
-                  y={y + 4}
-                  textAnchor="end"
-                  fontSize="11"
-                  fill="#52514e"
-                >
-                  {compactMoney(t)}
-                </text>
-              </g>
-            );
-          })}
+    <div className="relative min-w-0">
+      {/* Chart surface */}
+      <div className="relative rounded-xl border border-(--border) bg-(--surface) p-3 sm:p-4">
+        <div className="relative w-full">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="block h-auto w-full overflow-visible"
+            role="img"
+            aria-label={`Revenue by ${granularity}, room and food`}
+          >
+            {/* Y-axis gridlines and labels */}
+            {ticks.map((t, i) => {
+              const y = PAD.top + plotH - scale(t);
 
-          {buckets.map((b, i) => {
-            const x = PAD.left + i * slot + (slot - barW) / 2;
-            const room = Math.max(0, Number(b.room_revenue) || 0);
-            const food = Math.max(0, Number(b.food_revenue) || 0);
-            const roomH = scale(room);
-            const foodH = scale(food);
-            const GAP = food > 0 && room > 0 ? 2 : 0; // surface gap between segments
-            const baseY = PAD.top + plotH;
-            const roomY = baseY - roomH;
-            const foodY = roomY - GAP - foodH;
-            const active = hover === i;
-
-            return (
-              <g
-                key={b.period}
-                onMouseEnter={() => setHover(i)}
-                onMouseLeave={() => setHover(null)}
-              >
-                {/* generous hit target */}
-                <rect
-                  x={PAD.left + i * slot}
-                  y={PAD.top}
-                  width={slot}
-                  height={plotH}
-                  fill={active ? "#0b0b0b" : "transparent"}
-                  opacity={active ? 0.04 : 0}
-                />
-
-                {room > 0 && (
-                  <path
-                    d={barPath(x, roomY, barW, roomH, food > 0 ? 0 : 4)}
-                    fill={SERIES[0].fill}
+              return (
+                <g key={i}>
+                  <line
+                    x1={PAD.left}
+                    y1={y}
+                    x2={W - PAD.right}
+                    y2={y}
+                    stroke="var(--border)"
+                    strokeWidth="1"
+                    strokeDasharray={i === 0 ? "0" : "4 5"}
                   />
-                )}
 
-                {food > 0 && (
-                  <path
-                    d={barPath(x, foodY, barW, foodH, 4)}
-                    fill={SERIES[1].fill}
-                  />
-                )}
-
-                {i % labelEvery === 0 && (
                   <text
-                    x={x + barW / 2}
-                    y={H - 10}
-                    textAnchor="middle"
+                    x={PAD.left - 10}
+                    y={y + 4}
+                    textAnchor="end"
                     fontSize="11"
-                    fill="#52514e"
+                    fill="var(--text-secondary)"
+                    className="tabular-nums"
                   >
-                    {bucketLabel(b.period, granularity)}
+                    {compactMoney(t)}
                   </text>
-                )}
-              </g>
-            );
-          })}
+                </g>
+              );
+            })}
 
-          <line
-            x1={PAD.left}
-            y1={PAD.top + plotH}
-            x2={W - PAD.right}
-            y2={PAD.top + plotH}
-            stroke="#c9c9c3"
-            strokeWidth="1"
-          />
-        </svg>
+            {/* Revenue bars */}
+            {buckets.map((b, i) => {
+              const x =
+                PAD.left + i * slot + (slot - barW) / 2;
+
+              const room = Math.max(
+                0,
+                Number(b.room_revenue) || 0
+              );
+
+              const food = Math.max(
+                0,
+                Number(b.food_revenue) || 0
+              );
+
+              const roomH = scale(room);
+              const foodH = scale(food);
+
+              const GAP =
+                food > 0 && room > 0 ? 2 : 0;
+
+              const baseY = PAD.top + plotH;
+              const roomY = baseY - roomH;
+              const foodY = roomY - GAP - foodH;
+
+              const active = hover === i;
+
+              return (
+                <g
+                  key={b.period}
+                  onMouseEnter={() => setHover(i)}
+                  onMouseLeave={() => setHover(null)}
+                  className="cursor-crosshair"
+                >
+                  {/* Hover hit area */}
+                  <rect
+                    x={PAD.left + i * slot}
+                    y={PAD.top}
+                    width={slot}
+                    height={plotH}
+                    fill={active ? "var(--hotel-primary)" : "transparent"}
+                    opacity={active ? 0.055 : 0}
+                    rx="4"
+                  />
+
+                  {room > 0 && (
+                    <path
+                      d={barPath(
+                        x,
+                        roomY,
+                        barW,
+                        roomH,
+                        food > 0 ? 0 : 4
+                      )}
+                      fill={SERIES[0].fill}
+                      opacity={active ? 1 : 0.88}
+                    />
+                  )}
+
+                  {food > 0 && (
+                    <path
+                      d={barPath(x, foodY, barW, foodH, 4)}
+                      fill={SERIES[1].fill}
+                      opacity={active ? 1 : 0.88}
+                    />
+                  )}
+
+                  {i % labelEvery === 0 && (
+                    <text
+                      x={x + barW / 2}
+                      y={H - 10}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fill="var(--text-secondary)"
+                    >
+                      {bucketLabel(b.period, granularity)}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Baseline */}
+            <line
+              x1={PAD.left}
+              y1={PAD.top + plotH}
+              x2={W - PAD.right}
+              y2={PAD.top + plotH}
+              stroke="var(--border-strong)"
+              strokeWidth="1.2"
+            />
+          </svg>
+        </div>
       </div>
 
-      {/* legend — always present for two series */}
-      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600">
+      {/* Legend */}
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-(--border) bg-(--surface) px-4 py-3">
         {SERIES.map((s) => (
-          <span key={s.key} className="inline-flex items-center gap-2">
+          <span
+            key={s.key}
+            className="inline-flex items-center gap-2 text-xs text-(--text-secondary)"
+          >
             <span
-              className="inline-block h-2.5 w-3.5 rounded-sm"
+              className="h-2.5 w-2.5 rounded-sm"
               style={{ background: s.fill }}
             />
-            <span className="font-medium">{s.label} revenue</span>
+            <span className="font-medium">
+              {s.label} revenue
+            </span>
           </span>
         ))}
+
         {!hasRevenue && (
-          <span className="text-slate-400">No revenue billed in this range.</span>
+          <span className="text-xs text-(--text-muted)">
+            No revenue billed in this range.
+          </span>
         )}
       </div>
 
-      {/* tooltip */}
+      {/* Tooltip */}
       {hover !== null && (
         <div
-          className="pointer-events-none absolute top-0 z-10 w-44 rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-xl"
-          style={{ left: `${Math.min(88, (hover / buckets.length) * 100 + 2)}%` }}
+          className="pointer-events-none absolute top-2 z-20 w-44 rounded-xl border border-(--border) bg-(--surface) p-3 shadow-[0_12px_35px_rgba(15,23,42,0.14)]"
+          style={{
+            left: tooltipLeft,
+          }}
         >
-          <p className="mb-2 border-b border-slate-100 pb-2 font-semibold text-slate-900">
+          <p className="mb-2 border-b border-(--border) pb-2 text-xs font-semibold text-(--text-primary)">
             {date(buckets[hover].period)}
           </p>
 
           {SERIES.map((s) => (
             <p
               key={s.key}
-              className="flex items-center justify-between gap-2 py-1 text-slate-600"
+              className="flex items-center justify-between gap-2 py-1 text-xs text-(--text-secondary)"
             >
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className="inline-block h-2 w-2 rounded-sm"
+                  className="h-2 w-2 rounded-sm"
                   style={{ background: s.fill }}
                 />
                 {s.label}
               </span>
-              <span className="font-medium tabular-nums text-slate-800">
+
+              <span className="font-semibold tabular-nums text-(--text-primary)">
                 {money(buckets[hover][s.key])}
               </span>
             </p>
           ))}
 
-          <p className="mt-2 flex justify-between gap-2 border-t border-slate-100 pt-2 font-semibold text-slate-900">
+          <p className="mt-2 flex justify-between gap-2 border-t border-(--border) pt-2 text-xs font-bold text-(--text-primary)">
             <span>Total</span>
-            <span className="tabular-nums">{money(buckets[hover].total_revenue)}</span>
+            <span className="tabular-nums">
+              {money(buckets[hover].total_revenue)}
+            </span>
           </p>
         </div>
       )}
@@ -738,34 +1688,3 @@ function RevenueChart({ buckets, granularity }) {
   );
 }
 
-function Kpi({ label, value, note, strong }) {
-  return (
-    <div
-      className={`min-w-0 rounded-xl border p-4 transition-colors ${
-        strong
-          ? "border-indigo-100 bg-indigo-50/50"
-          : "border-slate-200 bg-white"
-      }`}
-    >
-      <p
-        className={`break-words tabular-nums ${
-          strong
-            ? "text-xl font-bold tracking-tight text-indigo-700 sm:text-2xl"
-            : "text-lg font-semibold tracking-tight text-slate-800 sm:text-xl"
-        }`}
-      >
-        {value}
-      </p>
-
-      <p className="mt-1.5 text-xs font-semibold text-slate-600 sm:text-sm">
-        {label}
-      </p>
-
-      {note && (
-        <p className="mt-1 text-[11px] leading-relaxed text-slate-400 sm:text-xs">
-          {note}
-        </p>
-      )}
-    </div>
-  );
-}

@@ -22,11 +22,12 @@ import {
   Card,
   Field,
   Modal,
-  PageHeader,
   Select,
   Table,
   Textarea,
 } from "../components/ui.jsx";
+
+import { Wrench, Plus, Check } from "lucide-react";
 
 const NEXT = {
   Open: ["InProgress", "Resolved"],
@@ -128,29 +129,56 @@ export default function Maintenance() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Maintenance"
-        subtitle="Report faults, track repairs, and monitor their impact on room availability."
-      >
-        <Button onClick={() => setReporting(true)}>
-          <span className="flex items-center gap-2">
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M10 4v12M4 10h12"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            </svg>
-            Report a fault
-          </span>
-        </Button>
-      </PageHeader>
+
+      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
+        <div
+          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-accent)",
+            opacity: 0.16,
+          }}
+        />
+
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
+           <div
+  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+  style={{
+    backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+    color: "var(--hotel-primary)",
+    borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+  }}
+>
+  <Wrench size={19} />
+</div>
+
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-(--hotel-primary)">
+                Property Operations
+              </p>
+
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
+                Maintenance
+              </h1>
+
+              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+                Report faults, track repairs and monitor their impact on room availability.
+              </p>
+            </div>
+          </div>
+
+          <Button
+            onClick={() => setReporting(true)}
+            className="w-full sm:w-auto"
+          >
+            <span className="flex items-center justify-center gap-2">
+              <Plus size={16} />
+              Report a fault
+            </span>
+          </Button>
+        </div>
+      </div>
+
 
       {/* Success notice */}
       {notice && (
@@ -158,20 +186,7 @@ export default function Maintenance() {
           role="status"
           className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 shadow-sm"
         >
-          <svg
-            className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600"
-            viewBox="0 0 20 20"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="m4 10 4 4 8-8"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+         <Check size={18} strokeWidth={2.5} />
 
           <span className="min-w-0 flex-1">{notice}</span>
 
@@ -219,7 +234,7 @@ export default function Maintenance() {
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-(--text-secondary)">
               {status
                 ? `Showing ${status.toLowerCase()} tickets`
                 : "All reported maintenance issues"}
@@ -229,7 +244,7 @@ export default function Maintenance() {
               <button
                 type="button"
                 onClick={() => setStatus("")}
-                className="text-xs font-semibold text-brand-600 transition hover:text-brand-700"
+                className="text-xs font-semibold text-(--hotel-primary) transition-opacity hover:opacity-75"
               >
                 Clear filter
               </button>
@@ -338,7 +353,13 @@ function ReportForm({ onClose, onSaved }) {
       <form onSubmit={submit} className="space-y-5">
         <ErrorBanner message={error} />
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div
+          className="rounded-xl border p-4"
+          style={{
+            borderColor: "var(--border)",
+            backgroundColor: "var(--surface-muted)",
+          }}
+        >
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
               <svg
@@ -358,10 +379,10 @@ function ReportForm({ onClose, onSaved }) {
             </div>
 
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-800">
+              <p className="text-sm font-semibold text-(--text-primary)">
                 Report a room issue
               </p>
-              <p className="mt-1 text-xs leading-5 text-slate-500">
+              <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
                 Select the affected room and describe the problem clearly so
                 the maintenance team can investigate it.
               </p>
@@ -496,13 +517,19 @@ function UpdateForm({ ticket, onClose, onSaved }) {
         <ErrorBanner message={error} />
 
         {/* Current ticket details */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div
+          className="rounded-xl border p-4"
+          style={{
+            borderColor: "var(--border)",
+            backgroundColor: "var(--surface-muted)",
+          }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              <p className="text-xs font-medium uppercase tracking-wide text-(--text-secondary)">
                 Reported problem
               </p>
-              <p className="mt-1 text-sm font-semibold text-slate-800">
+              <p className="mt-1 text-sm font-semibold text-(--text-primary)">
                 {ticket.problem}
               </p>
             </div>
@@ -510,8 +537,8 @@ function UpdateForm({ ticket, onClose, onSaved }) {
             <Badge status={ticket.status} />
           </div>
 
-          <div className="mt-3 border-t border-slate-200 pt-3">
-            <p className="text-xs text-slate-500">
+          <div className="mt-3 border-t border-(--border) pt-3">
+            <p className="text-xs text-(--text-secondary)">
               Current room status
             </p>
             <div className="mt-1">

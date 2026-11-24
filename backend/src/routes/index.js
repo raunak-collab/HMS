@@ -29,6 +29,7 @@ import foodRoutes from "./food.routes.js";
 import menuRoutes from "./menu.routes.js";
 import housekeepingRoutes from "./housekeeping.routes.js";
 import reportRoutes from "./report.routes.js";
+import hotelRoutes from "./hotel.routes.js";
 
 const router = Router();
 
@@ -38,6 +39,7 @@ router.use("/auth", authRoutes);
 // --- everything past this line requires a valid token ----------------------
 router.use(requireAuth);
 
+router.use("/hotel", hotelRoutes);
 router.use("/guests", guestRoutes);
 router.use("/rooms", roomRoutes);
 router.use("/employees", employeeRoutes);

@@ -27,37 +27,85 @@ import { money } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import {
-  Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Textarea,
+  Badge, Button, Card, Field, Input, Modal, Select, Table, Textarea,
 } from "../components/ui.jsx";
 import { useRef } from "react";
+import {
+  UtensilsCrossed,
+  Utensils,
+  FolderOpen,
+  Info,
+} from "lucide-react";
 
 export default function Menu() {
   const [tab, setTab] = useState("items");
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Menu Management"
-        subtitle="Manage food categories, menu items and their pricing."
-      >
-        <div className="inline-flex w-full items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-auto">
-          <TabButton
-            active={tab === "items"}
-            onClick={() => setTab("items")}
-          >
-            <span className="flex items-center gap-2">
-              <span>Items</span>
-            </span>
-          </TabButton>
 
-          <TabButton
-            active={tab === "categories"}
-            onClick={() => setTab("categories")}
-          >
-            Categories
-          </TabButton>
+      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
+        <div
+          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-accent)",
+            opacity: 0.16,
+          }}
+        />
+
+        <div className="relative flex flex-col gap-5">
+          <div className="flex items-start gap-4">
+            <div
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border ring-1"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+              }}
+            >
+              <UtensilsCrossed size={22} strokeWidth={1.8} />
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">
+                Food & Beverage
+              </p>
+
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
+                Menu Management
+              </h1>
+
+              <p className="mt-1 text-sm leading-6 text-(--text-secondary)">
+                Organize your restaurant menu, manage categories and update item pricing.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex w-full items-center gap-1 rounded-xl border border-(--border) bg-(--surface-muted) p-1 sm:w-fit">
+            <TabButton
+              active={tab === "items"}
+              onClick={() => setTab("items")}
+            >
+              <span className="flex items-center gap-2">
+                <Utensils size={16} />
+                Items
+              </span>
+            </TabButton>
+
+            <TabButton
+              active={tab === "categories"}
+              onClick={() => setTab("categories")}
+            >
+              <span className="flex items-center gap-2">
+                <FolderOpen size={16} />
+                Categories
+              </span>
+            </TabButton>
+          </div>
         </div>
-      </PageHeader>
+      </div>
+
 
       {tab === "items" ? <Items /> : <Categories />}
     </div>
@@ -68,11 +116,16 @@ function TabButton({ active, children, ...props }) {
   return (
     <button
       type="button"
-      className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
-        active
+      className={`
+        flex-1 rounded-lg px-4 py-2 text-sm font-semibold
+        transition-all duration-200 ease-out
+        motion-reduce:transition-none
+        sm:flex-none
+        ${active
           ? "bg-brand-600 text-white shadow-sm"
-          : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
-      }`}
+          : "text-(--text-secondary) hover:bg-(--surface) hover:text-(--text-primary)"
+        }
+      `}
       {...props}
     >
       {children}
@@ -115,7 +168,7 @@ function Categories() {
       align: "right",
       nowrap: true,
       render: (c) => (
-        <span className="font-medium tabular-nums text-slate-500">
+        <span className="font-medium tabular-nums text-(--text-secondary)">
           {c.display_order}
         </span>
       ),
@@ -125,14 +178,26 @@ function Categories() {
       header: "Category",
       render: (c) => (
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-sm font-bold text-brand-700">
+          <div
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold ring-1"
+            style={{
+              backgroundColor:
+                "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+              color: "var(--hotel-primary)",
+              borderColor:
+                "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+            }}
+          >
             {c.name?.charAt(0)?.toUpperCase() || "C"}
           </div>
 
           <div className="min-w-0">
-            <p className="font-semibold text-slate-900">{c.name}</p>
+            <p className="font-semibold text-(--text-primary)">
+              {c.name}
+            </p>
+
             {c.description && (
-              <p className="mt-0.5 max-w-xs truncate text-xs text-slate-500">
+              <p className="mt-0.5 max-w-xs truncate text-xs text-(--text-secondary)">
                 {c.description}
               </p>
             )}
@@ -145,7 +210,14 @@ function Categories() {
       header: "Items",
       align: "right",
       render: (c) => (
-        <span className="inline-flex min-w-8 justify-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+        <span
+          className="inline-flex min-w-8 justify-center rounded-lg px-2.5 py-1 text-xs font-semibold"
+          style={{
+            backgroundColor:
+              "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
+            color: "var(--hotel-primary)",
+          }}
+        >
           {Number(c.item_count)}
         </span>
       ),
@@ -207,12 +279,19 @@ function Categories() {
       >
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-(--text-secondary)">
               Organize your menu into manageable sections.
             </p>
           </div>
 
-          <span className="shrink-0 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+          <span
+            className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold"
+            style={{
+              backgroundColor:
+                "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
+              color: "var(--hotel-primary)",
+            }}
+          >
             {categories.data?.length ?? 0} categories
           </span>
         </div>
@@ -305,11 +384,20 @@ function CategoryForm({ category, onClose, onSaved }) {
       <form onSubmit={submit} className="space-y-5">
         <ErrorBanner message={error} />
 
-        <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-4">
-          <p className="text-sm font-semibold text-brand-900">
+        <div
+          className="rounded-xl border p-4"
+          style={{
+            borderColor:
+              "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+            backgroundColor:
+              "color-mix(in srgb, var(--hotel-accent) 8%, var(--surface))",
+          }}
+        >
+          <p className="text-sm font-semibold text-(--text-primary)">
             Category details
           </p>
-          <p className="mt-1 text-xs leading-5 text-brand-700">
+
+          <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
             Give your category a clear name so kitchen staff and guests can
             easily identify it.
           </p>
@@ -408,28 +496,33 @@ function Items() {
       render: (i) => (
         <div className="flex min-w-0 items-center gap-3">
           <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold ${i.is_active ? "" : "bg-slate-100 text-slate-400"
+              }`}
+            style={
               i.is_active
-                ? "bg-brand-50 text-brand-700"
-                : "bg-slate-100 text-slate-400"
-            }`}
+                ? {
+                  backgroundColor:
+                    "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                  color: "var(--hotel-primary)",
+                }
+                : undefined
+            }
           >
             {i.name?.charAt(0)?.toUpperCase() || "M"}
           </div>
 
           <div className="min-w-0">
             <p
-              className={`font-semibold ${
-                i.is_active
-                  ? "text-slate-900"
-                  : "text-slate-400 line-through"
-              }`}
+              className={`font-semibold ${i.is_active
+                ? "text-(--text-primary)"
+                : "text-(--text-muted) line-through"
+                }`}
             >
               {i.name}
             </p>
 
             {i.description && (
-              <p className="mt-0.5 max-w-xs truncate text-xs text-slate-500">
+              <p className="mt-0.5 max-w-xs truncate text-xs text-(--text-secondary)">
                 {i.description}
               </p>
             )}
@@ -442,7 +535,14 @@ function Items() {
       header: "Category",
       nowrap: true,
       render: (i) => (
-        <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-600">
+        <span
+          className="rounded-lg px-2.5 py-1.5 text-xs font-medium"
+          style={{
+            backgroundColor:
+              "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
+            color: "var(--hotel-primary)",
+          }}
+        >
           {i.category_name}
         </span>
       ),
@@ -453,7 +553,7 @@ function Items() {
       align: "right",
       nowrap: true,
       render: (i) => (
-        <span className="font-semibold tabular-nums text-slate-900">
+        <span className="font-semibold tabular-nums text-(--text-primary)">
           {money(i.price)}
         </span>
       ),
@@ -540,13 +640,13 @@ function Items() {
       >
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-(--text-secondary)">
               Manage your food and beverage offerings.
             </p>
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="min-w-0 sm:w-52">
+            <div className="min-w-0 sm:w-56">
               <Select
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
@@ -679,7 +779,11 @@ function ItemForm({ item, categories, onClose, onSaved }) {
               !priceOk
             }
           >
-            {busy ? "Saving..." : isNew ? "Add item" : "Save changes"}
+            {busy
+              ? "Saving..."
+              : isNew
+                ? "Add item"
+                : "Save changes"}
           </Button>
         </>
       }
@@ -687,16 +791,39 @@ function ItemForm({ item, categories, onClose, onSaved }) {
       <form onSubmit={submit} className="space-y-5">
         <ErrorBanner message={error} />
 
-        <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-4">
-          <p className="text-sm font-semibold text-brand-900">
-            Item information
-          </p>
-          <p className="mt-1 text-xs leading-5 text-brand-700">
-            Add the item details and pricing that will be used for future
-            restaurant orders.
-          </p>
+        {/* Information banner */}
+        <div
+          className="flex items-start gap-3 rounded-xl border p-4"
+          style={{
+            borderColor:
+              "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+            backgroundColor:
+              "color-mix(in srgb, var(--hotel-accent) 8%, var(--surface))",
+          }}
+        >
+          <div
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg"
+            style={{
+              backgroundColor:
+                "color-mix(in srgb, var(--hotel-accent) 15%, var(--surface))",
+              color: "var(--hotel-primary)",
+            }}
+          >
+            <UtensilsCrossed size={18} />
+          </div>
+
+          <div>
+            <p className="text-sm font-semibold text-(--text-primary)">
+              Item information
+            </p>
+
+            <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
+              Add item details and pricing for future restaurant orders.
+            </p>
+          </div>
         </div>
 
+        {/* Form fields */}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Category" required>
             <Select
@@ -757,7 +884,8 @@ function ItemForm({ item, categories, onClose, onSaved }) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        {/* Availability */}
+        <div className="rounded-xl border border-(--border) bg-(--surface) p-4">
           <label className="flex cursor-pointer items-start gap-3">
             <input
               type="checkbox"
@@ -768,37 +896,41 @@ function ItemForm({ item, categories, onClose, onSaved }) {
                   is_available: e.target.checked,
                 }))
               }
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+              className="mt-0.5 h-4 w-4 rounded border-(--border-strong) text-brand-600 focus:ring-brand-500"
             />
 
-            <span>
-              <span className="block text-sm font-semibold text-slate-800">
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-(--text-primary)">
                 Available to order now
               </span>
-              <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-                Turn this off temporarily if the kitchen cannot prepare
-                this item right now.
+              <span className="mt-1 block text-xs leading-5 text-(--text-secondary)">
+                Turn this off temporarily if the kitchen cannot prepare this item right now.
               </span>
             </span>
           </label>
         </div>
 
+        {/* Existing order pricing information */}
         {!isNew && (
-          <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-sm font-bold text-blue-700">
-              i
+          <div className="flex items-start gap-3 rounded-xl border border-blue-200/70 bg-blue-50/70 p-4">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+              <Info size={17} />
             </div>
 
             <p className="text-xs leading-5 text-blue-800">
-              Changing the price affects future orders only. Orders already
-              placed keep the price they were charged.
+              Changing the price affects future orders only. Orders already placed keep the price they were charged.
             </p>
           </div>
         )}
 
-        <button type="submit" className="hidden" aria-hidden />
+        <button
+          type="submit"
+          className="hidden"
+          aria-hidden
+        />
       </form>
     </Modal>
+
   );
 }
 

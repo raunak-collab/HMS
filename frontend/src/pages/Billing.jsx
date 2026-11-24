@@ -1,4 +1,3 @@
-
 /**
  * §30  Billing.
  *
@@ -17,7 +16,14 @@ import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import BookingDetail from "../components/BookingDetail.jsx";
 import {
-  Badge, Button, Card, Detail, Modal, PageHeader, Select, Table,
+  Badge,
+  Button,
+  Card,
+  Detail,
+  Modal,
+  PageHeader,
+  Select,
+  Table,
 } from "../components/ui.jsx";
 
 export default function Billing() {
@@ -25,7 +31,7 @@ export default function Billing() {
   const invoices = useResource("/invoices");
   const [paymentFilter, setPaymentFilter] = useState("");
   const payments = useResource(
-    `/payments${paymentFilter ? `?payment_status=${paymentFilter}` : ""}`
+    `/payments${paymentFilter ? `?payment_status=${paymentFilter}` : ""}`,
   );
 
   const [viewing, setViewing] = useState(null);
@@ -38,7 +44,7 @@ export default function Billing() {
       nowrap: true,
       render: (i) => (
         <span className="font-semibold text-slate-900">
-          #{i.invoice_id}
+          INV-{String(i.display_invoice_number).padStart(3, "0")}
         </span>
       ),
     },
@@ -98,9 +104,7 @@ export default function Billing() {
       header: "Amount",
       align: "right",
       render: (p) => (
-        <span className="font-medium text-slate-700">
-          {money(p.amount)}
-        </span>
+        <span className="font-medium text-slate-700">{money(p.amount)}</span>
       ),
     },
     { key: "payment_method", header: "Method" },
@@ -130,36 +134,176 @@ export default function Billing() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Billing"
-        subtitle="Track invoices, payments received and outstanding balances."
-      />
+      {/* Billing page header */}
+      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) px-5 py-5 shadow-[0_2px_12px_rgba(15,23,42,0.035)] sm:px-6 sm:py-6">
+        {/* Decorative background */}
+        <div
+          className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-accent)",
+            opacity: 0.16,
+          }}
+        />
+
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-center gap-4">
+            <div
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                className="h-6 w-6"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M7 9h10M7 13h4m-4 3h7"
+                />
+              </svg>
+            </div>
+
+            <div className="min-w-0">
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600">
+                Finance management
+              </p>
+
+              <PageHeader
+                title="Billing"
+                subtitle="Track invoices, payments received and outstanding balances."
+              />
+            </div>
+          </div>
+
+          <div className="hidden shrink-0 sm:block">
+            <div className="rounded-xl border border-(--border) bg-(--surface-muted) px-4 py-3">
+              <p className="text-xs font-medium text-(--text-secondary)">
+                Billing overview
+              </p>
+              <p className="mt-1 text-sm font-semibold text-(--text-primary)">
+                Invoices & Payments
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
 
       {/* Billing section tabs */}
-      <div className="inline-flex w-full gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 sm:w-auto">
-        {[["invoices", "Invoices"], ["payments", "Payments"]].map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`
-              flex-1 rounded-lg px-5 py-2 text-sm font-medium
-              transition-all duration-200 sm:flex-none
-              focus:outline-none focus:ring-2 focus:ring-brand-400
-              ${
-                tab === key
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-500 hover:text-slate-900"
-              }
-            `}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex w-full gap-1.5 rounded-xl border border-(--border) bg-(--surface-muted) p-1.5 sm:w-auto">
+          {[
+            ["invoices", "Invoices"],
+            ["payments", "Payments"],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`
+          relative flex flex-1 items-center justify-center gap-2
+          rounded-lg px-5 py-2.5 text-sm font-semibold
+          transition-all duration-300
+          focus-visible:outline-none focus-visible:ring-2
+          focus-visible:ring-brand-400 focus-visible:ring-offset-2
+          sm:flex-none
+          ${tab === key
+                  ? "bg-(--surface) text-accent-700 shadow-sm ring-1 ring-accent-200"
+                  : "text-(--text-secondary) hover:bg-(--surface) hover:text-(--text-primary)"
+                }
+                  ? "bg-(--surface) text-brand-700 shadow-sm ring-1 ring-(--border)"
+                  : "text-(--text-secondary) hover:bg-(--surface) hover:text-(--text-primary)"
+                }
+        `}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${tab === key ? "bg-brand-500" : "bg-transparent"
+                  }`}
+              />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <p className="text-xs text-(--text-muted)">
+          {tab === "invoices"
+            ? "View and manage generated invoices"
+            : "Review recorded payment transactions"}
+        </p>
       </div>
 
       <Card
-        title={tab === "invoices" ? "Invoices" : "Payments"}
+        title={
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl ring-1"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+              }}
+            >
+              {tab === "invoices" ? (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  className="h-5 w-5"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M14 3.75v4h4M9 12h6m-6 3.5h6"
+                  />
+                </svg>
+              ) : (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  className="h-5 w-5"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M3.5 8h17m-15 0v10.5h13V8M7 12h3m-3 3h6"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M5.5 4.5h13a2 2 0 0 1 2 2V8h-17V6.5a2 2 0 0 1 2-2Z"
+                  />
+                </svg>
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold tracking-tight text-(--text-primary)">
+                {tab === "invoices" ? "Invoice directory" : "Payment records"}
+              </h2>
+              <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                {tab === "invoices"
+                  ? "Generated invoices and outstanding balances"
+                  : "Payment history and transaction status"}
+              </p>
+            </div>
+          </div>
+        }
         actions={
           tab === "payments" ? (
             <div className="w-40">
@@ -176,6 +320,7 @@ export default function Billing() {
             </div>
           ) : null
         }
+        className="hover:translate-y-0"
       >
         <ErrorBanner message={active.error} onRetry={active.reload} />
 
@@ -236,7 +381,11 @@ function InvoiceView({ bookingId, onClose, onOpenBooking }) {
     <Modal
       open
       wide
-      title={i ? `Invoice #${i.invoice_id}` : "Invoice"}
+      title={
+        i
+          ? `Invoice INV-${String(i.display_invoice_number).padStart(3, "0")}`
+          : "Invoice"
+      }
       onClose={onClose}
       footer={
         <>
@@ -254,14 +403,41 @@ function InvoiceView({ bookingId, onClose, onOpenBooking }) {
           <Spinner label="Loading invoice..." />
         </div>
       ) : !i ? (
-        <ErrorBanner
-          message={invoice.error}
-          onRetry={invoice.reload}
-        />
+        <ErrorBanner message={invoice.error} onRetry={invoice.reload} />
       ) : (
         <div className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Card title="Billed to">
+          <div className="grid gap-4 items-start sm:grid-cols-2">
+            <Card
+              title={
+                <div className="flex items-center gap-3">
+                  <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      className="h-5 w-5"
+                    >
+                      <circle cx="12" cy="8" r="3.5" />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M5 20v-1.5a7 7 0 0 1 14 0V20"
+                      />
+                    </svg>
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-(--text-primary)">
+                      Billed to
+                    </h3>
+                    <p className="text-xs font-normal text-(--text-secondary)">
+                      Guest information
+                    </p>
+                  </div>
+                </div>
+              }
+              className="hover:translate-y-0"
+            >
               <div className="space-y-3">
                 <Detail label="Guest">{i.guest_name}</Detail>
                 <Detail label="Phone">{i.guest_phone}</Detail>
@@ -271,7 +447,37 @@ function InvoiceView({ bookingId, onClose, onOpenBooking }) {
               </div>
             </Card>
 
-            <Card title="Stay">
+            <Card
+              title={
+                <div className="flex items-center gap-3">
+                  <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      className="h-5 w-5"
+                    >
+                      <rect x="3" y="5" width="18" height="16" rx="2" />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M16 3v4M8 3v4M3 10h18"
+                      />
+                    </svg>
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-(--text-primary)">
+                      Stay details
+                    </h3>
+                    <p className="text-xs font-normal text-(--text-secondary)">
+                      Room and booking information
+                    </p>
+                  </div>
+                </div>
+              }
+              className="hover:translate-y-0"
+            >
               <div className="space-y-3">
                 <Detail label="Room">
                   {i.room_number} · {i.room_type}
@@ -287,7 +493,42 @@ function InvoiceView({ bookingId, onClose, onOpenBooking }) {
             </Card>
           </div>
 
-          <Card title="Charges">
+          <Card
+            title={
+              <div className="flex items-center gap-3">
+                <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    className="h-5 w-5"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M7 3.75h10a2 2 0 0 1 2 2v14.5H5V5.75a2 2 0 0 1 2-2Z"
+                    />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M8.5 9h7m-7 3.5h7m-7 3.5h4"
+                    />
+                  </svg>
+                </div>
+
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-(--text-primary)">
+                    Invoice breakdown
+                  </h3>
+                  <p className="text-xs font-normal text-(--text-secondary)">
+                    Charges, taxes and payment summary
+                  </p>
+                </div>
+              </div>
+            }
+            className="hover:translate-y-0"
+          >
             <div className="space-y-3">
               <Detail
                 label={`Room · ${i.nights} night${i.nights === 1 ? "" : "s"} × ${money(i.price_per_night)}`}
@@ -298,11 +539,10 @@ function InvoiceView({ bookingId, onClose, onOpenBooking }) {
               {i.food_orders?.map((order) => (
                 <div
                   key={order.order_id}
-                  className={`border-t pt-3 ${
-                    order.included_in_total
-                      ? "border-slate-100"
-                      : "border-amber-200"
-                  }`}
+                  className={`border-t pt-3 ${order.included_in_total
+                    ? "border-slate-100"
+                    : "border-amber-200"
+                    }`}
                 >
                   <Detail
                     label={
@@ -331,17 +571,37 @@ function InvoiceView({ bookingId, onClose, onOpenBooking }) {
                     {money(i.gst)}
                   </Detail>
                   {Number(i.discount) > 0 && (
-                    <Detail label="Discount">
-                      − {money(i.discount)}
-                    </Detail>
+                    <Detail label="Discount">− {money(i.discount)}</Detail>
                   )}
                 </div>
               </div>
 
-              <div className="rounded-xl bg-slate-50 px-4 py-3">
-                <Detail label="Grand total" strong>
-                  {money(i.grand_total)}
-                </Detail>
+              <div className="relative overflow-hidden rounded-xl border border-brand-200/70 bg-brand-50/60 px-4 py-4">
+                <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-brand-500/10 blur-2xl" />
+
+                <div
+                  className="relative overflow-hidden rounded-xl border px-4 py-4"
+                  style={{
+                    borderColor: "color-mix(in srgb, var(--hotel-accent) 32%, var(--border))",
+                    backgroundColor: "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
+                  }}
+                >
+                  <div
+                    className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full blur-2xl"
+                    style={{
+                      background: "var(--hotel-accent)",
+                      opacity: 0.18,
+                    }}
+                  />
+
+                  <div className="relative">
+                    <Detail label="Grand total" strong>
+                      <span className="text-lg font-bold tracking-tight text-brand-700">
+                        {money(i.grand_total)}
+                      </span>
+                    </Detail>
+                  </div>
+                </div>
               </div>
 
               {i.invoice_stale && (
@@ -364,8 +624,8 @@ function InvoiceView({ bookingId, onClose, onOpenBooking }) {
                     <span
                       className={
                         Number(i.balance) > 0
-                          ? "font-semibold text-red-700"
-                          : "font-semibold text-emerald-700"
+                          ? "text-base font-bold text-red-600"
+                          : "text-base font-bold text-emerald-600"
                       }
                     >
                       {money(i.balance)}

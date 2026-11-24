@@ -25,11 +25,11 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   Select,
   Table,
   Textarea,
 } from "../components/ui.jsx";
+import { AlertTriangle, Boxes, Package, Plus, ShieldCheck } from "lucide-react";
 
 export default function Inventory() {
   const { role } = useAuth();
@@ -53,11 +53,11 @@ export default function Inventory() {
       nowrap: true,
       render: (i) => (
         <span className="block min-w-0">
-          <span className="font-semibold text-slate-900">
+          <span className="font-semibold text-(--text-primary)">
             {i.item_name}
           </span>
           {i.supplier && (
-            <span className="mt-0.5 block text-xs text-slate-500">
+            <span className="mt-0.5 block text-xs text-(--text-secondary)">
               {i.supplier}
             </span>
           )}
@@ -73,7 +73,7 @@ export default function Inventory() {
           className={
             i.needs_reorder
               ? "font-semibold text-red-700"
-              : "font-medium text-slate-700"
+              : "font-medium text-(--text-primary)"
           }
         >
           {Number(i.quantity)} {i.unit}
@@ -85,7 +85,7 @@ export default function Inventory() {
       header: "Minimum",
       align: "right",
       render: (i) => (
-        <span className="text-slate-600">
+        <span className="text-(--text-secondary)">
           {Number(i.minimum_stock)} {i.unit}
         </span>
       ),
@@ -143,16 +143,58 @@ export default function Inventory() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Inventory"
-        subtitle="Track stock levels, manage supplies and review every stock movement."
-      >
-        {canEdit && (
-          <Button onClick={() => setEditing({})}>
-            Add item
-          </Button>
-        )}
-      </PageHeader>
+
+      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
+        <div
+          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-accent)",
+            opacity: 0.16,
+          }}
+        />
+
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
+            <div
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+              }}
+            >
+              <Boxes size={22} strokeWidth={1.8} />
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-(--hotel-primary)">
+                Stock & Supplies
+              </p>
+
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
+                Inventory
+              </h1>
+
+              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+                Track stock levels, manage supplies and review every stock movement.
+              </p>
+            </div>
+          </div>
+
+          {canEdit && (
+            <Button
+              onClick={() => setEditing({})}
+              className="w-full sm:w-auto"
+            >
+              <span className="flex items-center justify-center gap-2">
+                <Plus size={16} />
+                Add item
+              </span>
+            </Button>
+          )}
+        </div>
+      </div>
+
 
       {/* Display the result of a successful stock adjustment. */}
       {notice && (
@@ -181,20 +223,7 @@ export default function Inventory() {
         <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-700">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                className="h-5 w-5"
-                aria-hidden="true"
-              >
-                <path
-                  d="M12 9v4m0 4h.01M10.3 3.9 2.7 17.1A2 2 0 0 0 4.4 20h15.2a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <AlertTriangle size={20} strokeWidth={1.8} />
             </span>
             <div>
               <p className="text-sm font-semibold text-red-900">
@@ -263,10 +292,8 @@ export default function Inventory() {
           onSaved={(result) => {
             setAdjusting(null);
             setNotice(
-              `${adjusting.item_name}: ${
-                Number(result.movement.change) > 0 ? "+" : ""
-              }${Number(result.movement.change)} ${adjusting.unit} — now ${
-                Number(result.quantity)
+              `${adjusting.item_name}: ${Number(result.movement.change) > 0 ? "+" : ""
+              }${Number(result.movement.change)} ${adjusting.unit} — now ${Number(result.quantity)
               } ${adjusting.unit}.`
             );
             items.reload();
@@ -348,8 +375,14 @@ function AdjustForm({ item, onClose, onSaved }) {
       <form onSubmit={submit} className="space-y-5">
         <ErrorBanner message={error} />
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div
+          className="rounded-xl border p-4"
+          style={{
+            borderColor: "var(--border)",
+            backgroundColor: "var(--surface-muted)",
+          }}
+        >
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-(--text-secondary)">
             Current stock
           </p>
           <Detail label="In stock now" strong>
@@ -409,14 +442,21 @@ function AdjustForm({ item, onClose, onSaved }) {
         </Field>
 
         {amount && !wouldGoNegative && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="mb-1 text-xs font-medium text-slate-500">
+          <div
+            className="rounded-xl border px-4 py-3"
+            style={{
+              borderColor: "color-mix(in srgb, var(--hotel-accent) 30%, var(--border))",
+              backgroundColor: "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
+            }}
+          >
+            <p className="mb-1 text-xs font-medium text-(--text-secondary)">
               Expected stock balance
             </p>
-            <p className="text-sm text-slate-700">
+
+            <p className="text-sm text-(--text-primary)">
               {Number(item.quantity)}{" "}
-              <span className="mx-1 text-slate-400">→</span>
-              <span className="font-semibold text-slate-900">
+              <span className="mx-1 text-(--text-muted)">→</span>
+              <span className="font-semibold text-(--hotel-primary)">
                 {after}
               </span>{" "}
               {item.unit}
@@ -516,12 +556,12 @@ function ItemForm({ item, onClose, onSaved }) {
     const body = isNew
       ? { ...form, unit: effectiveUnit }
       : {
-          item_name: form.item_name,
-          unit: effectiveUnit,
-          minimum_stock: form.minimum_stock,
-          supplier: form.supplier || null,
-          status: form.status,
-        };
+        item_name: form.item_name,
+        unit: effectiveUnit,
+        minimum_stock: form.minimum_stock,
+        supplier: form.supplier || null,
+        status: form.status,
+      };
 
     const result = await run((api) =>
       isNew
@@ -533,6 +573,7 @@ function ItemForm({ item, onClose, onSaved }) {
   }
 
   return (
+
     <Modal
       open
       title={isNew ? "Add an item" : `Edit ${item.item_name}`}
@@ -542,6 +583,7 @@ function ItemForm({ item, onClose, onSaved }) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
+
           <Button
             onClick={submit}
             disabled={busy || Boolean(unitBlocker) || !effectiveUnit}
@@ -554,15 +596,29 @@ function ItemForm({ item, onClose, onSaved }) {
       <form onSubmit={submit} className="space-y-5">
         <ErrorBanner message={error} />
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-sm font-semibold text-slate-800">
-            Item details
-          </p>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            {isNew
-              ? "Add a new supply to your inventory catalogue."
-              : "Update catalogue details without changing the stock ledger."}
-          </p>
+        {/* Item information */}
+        <div className="flex items-start gap-3 rounded-xl border border-(--border) bg-(--surface-muted) p-4">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
+            style={{
+              backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+              color: "var(--hotel-primary)",
+              borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+            }}
+          >
+            <Package size={18} />
+          </div>
+
+          <div>
+            <p className="text-sm font-semibold text-(--text-primary)">
+              Item details
+            </p>
+            <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
+              {isNew
+                ? "Add a new supply to your inventory catalogue."
+                : "Update catalogue details without changing the stock ledger."}
+            </p>
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -616,7 +672,10 @@ function ItemForm({ item, onClose, onSaved }) {
                     size="sm"
                     onClick={() => setAddingUnit(true)}
                   >
-                    + New unit
+                    <span className="flex items-center gap-1.5">
+                      <Plus size={14} />
+                      New unit
+                    </span>
                   </Button>
                 )}
               </div>
@@ -632,9 +691,6 @@ function ItemForm({ item, onClose, onSaved }) {
                       placeholder="e.g. cartons"
                       maxLength={20}
                       onKeyDown={(e) => {
-                        // Enter here means "add this unit" - not "submit the
-                        // whole item form", which is what the browser would
-                        // otherwise do and which dropped the typed unit.
                         if (e.key === "Enter") {
                           e.preventDefault();
                           submitNewUnit();
@@ -721,21 +777,40 @@ function ItemForm({ item, onClose, onSaved }) {
           )}
         </div>
 
+        {/* Stock ledger information */}
         {!isNew && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-sm font-medium text-slate-800">
-              Stock quantity is protected
-            </p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">
-              Quantity is not editable here. Stock moves through Adjust, so
-              every change carries a reason and lands in the ledger.
-            </p>
+          <div className="flex items-start gap-3 rounded-xl border border-(--border) bg-(--surface-muted) p-4">
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+              }}
+            >
+              <ShieldCheck size={18} />
+            </div>
+
+            <div>
+              <p className="text-sm font-semibold text-(--text-primary)">
+                Stock quantity is protected
+              </p>
+              <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
+                Quantity is not editable here. Stock moves through Adjust, so
+                every change carries a reason and lands in the ledger.
+              </p>
+            </div>
           </div>
         )}
 
-        <button type="submit" className="hidden" aria-hidden="true" />
+        <button
+          type="submit"
+          className="hidden"
+          aria-hidden="true"
+        />
       </form>
     </Modal>
+
   );
 }
 
@@ -755,11 +830,17 @@ function HistoryPanel({ item, onClose }) {
       }
     >
       <div className="space-y-4">
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div
+          className="rounded-xl border p-4"
+          style={{
+            borderColor: "var(--border)",
+            backgroundColor: "var(--surface-muted)",
+          }}
+        >
+          <p className="text-xs font-medium uppercase tracking-wide text-(--text-secondary)">
             Current stock
           </p>
-          <p className="mt-1 text-lg font-semibold text-slate-900">
+          <p className="mt-1 text-lg font-semibold text-(--text-primary)">
             {Number(item.quantity)} {item.unit}
           </p>
         </div>
@@ -804,7 +885,7 @@ function HistoryPanel({ item, onClose }) {
                 header: "Balance",
                 align: "right",
                 render: (m) => (
-                  <span className="whitespace-nowrap text-slate-700">
+                  <span className="whitespace-nowrap text-(--text-primary)">
                     {Number(m.quantity_before)} → {Number(m.quantity_after)}
                   </span>
                 ),
@@ -813,7 +894,7 @@ function HistoryPanel({ item, onClose }) {
                 key: "reason",
                 header: "Reason",
                 render: (m) => (
-                  <span className="text-slate-600">
+                  <span className="text-(--text-secondary)">
                     {m.reason || "—"}
                   </span>
                 ),

@@ -20,11 +20,12 @@ import {
   Card,
   Field,
   Modal,
-  PageHeader,
   Select,
   Table,
   Textarea,
 } from "../components/ui.jsx";
+import { Sparkles, Plus, ClipboardList } from "lucide-react";
+
 
 const NEXT = {
   Pending: ["InProgress", "Completed"],
@@ -136,16 +137,55 @@ export default function Housekeeping() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Housekeeping"
-        subtitle="Manage room cleaning tasks, assignments and room readiness."
-      >
-        {canCreate && (
-          <Button onClick={() => setCreating(true)}>
-            New task
-          </Button>
-        )}
-      </PageHeader>
+
+      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) transition-shadow duration-300 sm:p-6 motion-reduce:transition-none">
+        <div
+          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full blur-3xl"
+          style={{ background: "var(--hotel-accent)", opacity: 0.16 }}
+        />
+
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
+            <div
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border ring-1"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+              }}
+            >
+              <Sparkles size={22} strokeWidth={1.8} />
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">
+                Operations
+              </p>
+
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
+                Housekeeping
+              </h1>
+
+              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+                Manage cleaning tasks, staff assignments and room readiness.
+              </p>
+            </div>
+          </div>
+
+          {canCreate && (
+            <Button
+              onClick={() => setCreating(true)}
+              className="w-full sm:w-auto"
+            >
+              <span className="flex items-center justify-center gap-2">
+                <Plus size={16} />
+                New task
+              </span>
+            </Button>
+          )}
+        </div>
+      </div>
+
 
       {/* Show the server-reported room outcome after a task is updated. */}
       {notice && (
@@ -265,6 +305,7 @@ function TaskForm({ employees, onClose, onSaved }) {
   }
 
   return (
+
     <Modal
       open
       title="New housekeeping task"
@@ -274,6 +315,7 @@ function TaskForm({ employees, onClose, onSaved }) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
+
           <Button
             onClick={submit}
             disabled={busy || !form.room_id}
@@ -286,15 +328,30 @@ function TaskForm({ employees, onClose, onSaved }) {
       <form onSubmit={submit} className="space-y-5">
         <ErrorBanner message={error} />
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-sm font-semibold text-slate-800">
-            Task details
-          </p>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            Select a room and optionally assign a housekeeping employee.
-          </p>
+        {/* Information banner */}
+        <div className="flex items-start gap-3 rounded-xl border border-(--border) bg-(--surface-muted) p-4">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
+            style={{
+              backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+              color: "var(--hotel-primary)",
+              borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+            }}
+          >
+            <ClipboardList size={18} />
+          </div>
+
+          <div>
+            <p className="text-sm font-semibold text-(--text-primary)">
+              Task details
+            </p>
+            <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
+              Select a room and optionally assign a housekeeping employee.
+            </p>
+          </div>
         </div>
 
+        {/* Room selection */}
         <Field label="Room" required>
           <Select
             value={form.room_id}
@@ -311,6 +368,7 @@ function TaskForm({ employees, onClose, onSaved }) {
           </Select>
         </Field>
 
+        {/* Employee assignment */}
         <Field
           label="Assign to"
           hint="Optional — a task can be picked up later."
@@ -329,7 +387,8 @@ function TaskForm({ employees, onClose, onSaved }) {
           </Select>
         </Field>
 
-        <Field label="Notes">
+        {/* Notes */}
+        <Field label="Cleaning instructions">
           <Textarea
             value={form.remarks}
             onChange={set("remarks")}
@@ -338,9 +397,14 @@ function TaskForm({ employees, onClose, onSaved }) {
           />
         </Field>
 
-        <button type="submit" className="hidden" aria-hidden="true" />
+        <button
+          type="submit"
+          className="hidden"
+          aria-hidden="true"
+        />
       </form>
     </Modal>
+
   );
 }
 
@@ -365,15 +429,15 @@ function UpdateForm({ task, employees, onClose, onSaved }) {
    */
   const assignees =
     task.employee_id &&
-    !employees.some((e) => e.employee_id === task.employee_id)
+      !employees.some((e) => e.employee_id === task.employee_id)
       ? [
-          {
-            employee_id: task.employee_id,
-            full_name:
-              task.employee_name || `Employee #${task.employee_id}`,
-          },
-          ...employees,
-        ]
+        {
+          employee_id: task.employee_id,
+          full_name:
+            task.employee_name || `Employee #${task.employee_id}`,
+        },
+        ...employees,
+      ]
       : employees;
 
   // Moving to InProgress or Completed needs someone assigned - matches the
@@ -429,7 +493,13 @@ function UpdateForm({ task, employees, onClose, onSaved }) {
       <div className="space-y-5">
         <ErrorBanner message={error} />
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div
+          className="rounded-xl border p-4"
+          style={{
+            borderColor: "var(--border)",
+            backgroundColor: "var(--surface-muted)",
+          }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-slate-800">

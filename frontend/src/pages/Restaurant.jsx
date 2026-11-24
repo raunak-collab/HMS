@@ -19,8 +19,18 @@ import { dateTime, money } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import {
-  Badge, Button, Card, Detail, Field, Input, Modal, PageHeader, Select, Table,
+  Badge, Button, Card, Detail, Field, Input, Modal, Select, Table,
 } from "../components/ui.jsx";
+
+import {
+  Utensils,
+  ClipboardList,
+  ConciergeBell,
+  ShoppingBasket,
+  ReceiptText,
+  ChefHat,
+  Trash2,
+} from "lucide-react";
 
 const NEXT = {
   Pending: ["Preparing", "Cancelled"],
@@ -40,36 +50,60 @@ export default function Restaurant() {
   const [viewing, setViewing] = useState(null);
 
   const columns = [
-    { key: "order_id", header: "Order", nowrap: true,
+    {
+      key: "order_id", header: "Order", nowrap: true,
+
       render: (o) => (
-        <span className="font-semibold text-brand-700">#{o.order_id}</span>
-      ) },
+        <span className="inline-flex items-center rounded-lg bg-brand-50 px-2.5 py-1.5 text-xs font-bold tracking-wide text-brand-700">
+          ORD-{String(o.display_order_number).padStart(3, "0")}
+        </span>
+      )
+
+    },
     {
       key: "room_number", header: "Room", nowrap: true,
+
       render: (o) => (
-        <span>
-          <span className="font-semibold text-slate-900">Room {o.room_number}</span>
-          <span className="block text-xs text-slate-500">{o.guest_name}</span>
-        </span>
-      ),
+        <div className="min-w-0">
+          <p className="font-semibold text-(--text-primary)">
+            Room {o.room_number}
+          </p>
+          <p className="mt-0.5 max-w-44 truncate text-xs text-(--text-secondary)">
+            {o.guest_name}
+          </p>
+        </div>
+      )
+
     },
     {
       key: "order_time", header: "Ordered", nowrap: true,
+
       render: (o) => (
-        <span className="text-sm text-slate-600">{dateTime(o.order_time)}</span>
-      ),
+        <span className="whitespace-nowrap text-sm text-(--text-secondary)">
+          {dateTime(o.order_time)}
+        </span>
+      )
+
     },
-    { key: "item_count", header: "Items", align: "right",
+    {
+      key: "item_count", header: "Items", align: "right",
+
       render: (o) => (
-        <span className="font-medium text-slate-700">{o.item_count}</span>
-      ) },
+        <span className="inline-flex min-w-8 items-center justify-center rounded-lg bg-(--surface-muted) px-2.5 py-1.5 text-sm font-semibold tabular-nums text-(--text-primary)">
+          {o.item_count}
+        </span>
+      )
+
+    },
     {
       key: "total_amount", header: "Total", align: "right",
+
       render: (o) => (
-        <span className="font-semibold tabular-nums text-slate-900">
+        <span className="whitespace-nowrap text-sm font-bold tabular-nums text-(--text-primary)">
           {money(o.total_amount)}
         </span>
-      ),
+      )
+
     },
     {
       key: "status", header: "Status", nowrap: true,
@@ -92,22 +126,83 @@ export default function Restaurant() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Restaurant"
-        subtitle="Manage room-service orders and charge them directly to guest stays."
-      >
-        {canOrder && (
-          <Button onClick={() => setCreating(true)}>
-            <span className="flex items-center gap-2">
-              <span className="text-lg leading-none">+</span>
-              New order
-            </span>
-          </Button>
-        )}
-      </PageHeader>
+
+      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
+        <div
+          className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-accent)",
+            opacity: 0.16,
+          }}
+        />
+
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
+            <div
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+              }}
+            >
+              <Utensils size={23} />
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
+                Food & beverage
+              </p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
+                Restaurant
+              </h1>
+              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+                Manage room-service orders and charge them directly to guest stays.
+              </p>
+            </div>
+          </div>
+
+          {canOrder && (
+            <Button onClick={() => setCreating(true)}>
+              <span className="flex items-center gap-2">
+                <span className="text-lg leading-none">+</span>
+                New order
+              </span>
+            </Button>
+          )}
+        </div>
+      </div>
+
+
 
       <Card
-        title="Room-service orders"
+        title={
+          <div className="flex items-center gap-3">
+            <div
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+              }}
+            >
+              <ClipboardList size={20} />
+            </div>
+
+            <div>
+              <h2 className="text-base font-semibold text-(--text-primary)">
+                Room-service orders
+              </h2>
+              <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                Track orders and manage kitchen progress
+              </p>
+            </div>
+          </div>
+        }
         actions={
           <div className="w-40">
             <Select
@@ -124,19 +219,22 @@ export default function Restaurant() {
           </div>
         }
       >
-        <ErrorBanner message={orders.error} onRetry={orders.reload} />
+        <div className="space-y-4">
+          <ErrorBanner message={orders.error} onRetry={orders.reload} />
 
-        {orders.loading ? (
-          <Spinner label="Loading orders..." />
-        ) : (
-          <Table
-            columns={columns}
-            rows={orders.data ?? []}
-            keyOf={(o) => o.order_id}
-            empty={status ? `No ${status} orders.` : "No orders yet."}
-          />
-        )}
+          {orders.loading ? (
+            <Spinner label="Loading orders..." />
+          ) : (
+            <Table
+              columns={columns}
+              rows={orders.data ?? []}
+              keyOf={(o) => o.display_order_number}
+              empty={status ? `No ${status} orders.` : "No orders yet."}
+            />
+          )}
+        </div>
       </Card>
+
 
       {creating && (
         <OrderForm
@@ -294,6 +392,7 @@ function OrderForm({ onClose, onSaved }) {
   }
 
   return (
+
     <Modal
       open
       wide
@@ -314,14 +413,28 @@ function OrderForm({ onClose, onSaved }) {
         <ErrorBanner message={error} />
 
         {/* Guest and room selection */}
-        <section className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-          <div className="mb-3">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Guest & room
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Select a checked-in guest to charge this order to their stay.
-            </p>
+        <section className="rounded-2xl border border-(--border) bg-(--surface-muted) p-4 sm:p-5">
+          <div className="mb-4 flex items-start gap-3">
+            <div
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+              }}
+            >
+              <ConciergeBell size={20} />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-(--text-primary)">
+                Guest & room
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
+                Select a checked-in guest to charge this order to their stay.
+              </p>
+            </div>
           </div>
 
           <Field
@@ -350,27 +463,41 @@ function OrderForm({ onClose, onSaved }) {
           )}
 
           {bookings.data?.data?.length === 0 && (
-            <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-800">
               Nobody is checked in, so there is no stay to charge.
             </p>
           )}
         </section>
 
-        {/* ---- pick a dish from the menu ---- */}
-        <section className="rounded-xl border border-slate-200 p-4">
-          <div className="mb-4">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Add dishes
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Choose from active and available menu items. Prices are read-only.
-            </p>
+        {/* Menu selection */}
+        <section className="rounded-2xl border border-(--border) bg-(--surface) p-4 sm:p-5">
+          <div className="mb-4 flex items-start gap-3">
+            <div
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+              }}
+            >
+              <ChefHat size={20} />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-(--text-primary)">
+                Add dishes
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
+                Choose from active and available menu items. Prices are read-only.
+              </p>
+            </div>
           </div>
 
           {menu.loading ? (
             <Spinner label="Loading the menu..." />
           ) : noMenu ? (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-800">
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-800">
               Nothing on the menu is available to order right now.
             </p>
           ) : (
@@ -402,10 +529,7 @@ function OrderForm({ onClose, onSaved }) {
                   >
                     <option value="">Choose a dish...</option>
                     {visibleItems.map((i) => (
-                      <option
-                        key={i.menu_item_id}
-                        value={i.menu_item_id}
-                      >
+                      <option key={i.menu_item_id} value={i.menu_item_id}>
                         {i.name} — {money(i.price)}
                       </option>
                     ))}
@@ -440,29 +564,62 @@ function OrderForm({ onClose, onSaved }) {
           )}
 
           {selected && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-50 px-3 py-2">
-              <span className="text-sm font-medium text-brand-900">
-                {selected.name}
-              </span>
-              <span className="text-sm font-semibold text-brand-700">
+            <div
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
+              style={{
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 30%, var(--border))",
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
+              }}
+            >
+              <div>
+                <p
+                  className="text-xs font-semibold"
+                  style={{ color: "var(--hotel-primary)" }}
+                >
+                  Selected dish
+                </p>
+
+                <p className="mt-1 text-sm font-semibold text-(--text-primary)">
+                  {selected.name}
+                </p>
+              </div>
+
+              <p className="text-sm font-bold tabular-nums text-brand-700">
                 {money(selected.price)} each
-              </span>
+              </p>
             </div>
           )}
         </section>
 
-        {/* ---- the cart ---- */}
-        <section className="rounded-xl border border-slate-200 p-4">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">
-                Order items
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Review the selected dishes before sending to the kitchen.
-              </p>
+        {/* Cart */}
+        <section className="rounded-2xl border border-(--border) bg-(--surface) p-4 sm:p-5">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1"
+                style={{
+                  backgroundColor:
+                    "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                  color: "var(--hotel-primary)",
+                  borderColor:
+                    "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                }}
+              >
+                <ShoppingBasket size={20} />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-(--text-primary)">
+                  Order items
+                </h3>
+                <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
+                  Review the selected dishes before sending to the kitchen.
+                </p>
+              </div>
             </div>
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+
+            <span className="shrink-0 rounded-full border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-xs font-semibold tabular-nums text-(--text-secondary)">
               {cart.length} {cart.length === 1 ? "item" : "items"}
             </span>
           </div>
@@ -475,11 +632,11 @@ function OrderForm({ onClose, onSaved }) {
                   header: "Dish",
                   render: (l) => (
                     <span>
-                      <span className="font-medium text-slate-900">
+                      <span className="font-medium text-(--text-primary)">
                         {l.name}
                       </span>
                       {l.category_name && (
-                        <span className="block text-xs text-slate-500">
+                        <span className="block text-xs text-(--text-secondary)">
                           {l.category_name}
                         </span>
                       )}
@@ -501,8 +658,7 @@ function OrderForm({ onClose, onSaved }) {
                   key: "line",
                   header: "Line total",
                   align: "right",
-                  render: (l) =>
-                    money(Number(l.price) * l.quantity),
+                  render: (l) => money(Number(l.price) * l.quantity),
                 },
                 {
                   key: "x",
@@ -516,7 +672,7 @@ function OrderForm({ onClose, onSaved }) {
                       onClick={() => removeLine(l.menu_item_id)}
                       aria-label="Remove line"
                     >
-                      ✕
+                      <Trash2 size={16} />
                     </Button>
                   ),
                 },
@@ -526,14 +682,14 @@ function OrderForm({ onClose, onSaved }) {
               empty="Nothing added yet."
             />
           ) : (
-            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
-              <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl text-slate-400 shadow-sm">
-                +
+            <div className="rounded-xl border border-dashed border-(--border-strong) bg-(--surface-muted) px-4 py-10 text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-(--surface) text-2xl shadow-sm">
+                🛒
               </div>
-              <p className="text-sm font-medium text-slate-700">
+              <p className="text-sm font-semibold text-(--text-primary)">
                 Your order is empty
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-(--text-secondary)">
                 Select a dish from the menu above to get started.
               </p>
             </div>
@@ -541,29 +697,60 @@ function OrderForm({ onClose, onSaved }) {
         </section>
 
         {/* Estimated total */}
-        <section className="rounded-xl border border-brand-200 bg-brand-50/60 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <section
+          className="relative overflow-hidden rounded-2xl border p-4 shadow-sm sm:p-5"
+          style={{
+            borderColor:
+              "color-mix(in srgb, var(--hotel-accent) 32%, var(--border))",
+            backgroundColor:
+              "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
+          }}
+        >
+          <div
+            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-3xl"
+            style={{
+              background: "var(--hotel-accent)",
+              opacity: 0.18,
+            }}
+          />
+
+          <div className="relative flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">
+              <p
+                className="text-xs font-bold uppercase tracking-[0.14em]"
+                style={{ color: "var(--hotel-primary)" }}
+              >
                 Estimated total
               </p>
-              <p className="mt-1 text-xs text-slate-600">
+
+              <p className="mt-1.5 text-xs leading-5 text-(--text-secondary)">
                 Final amount is calculated by the server using menu prices.
               </p>
             </div>
-            <p className="text-2xl font-bold tabular-nums text-brand-800">
+
+            <p className="text-2xl font-bold tabular-nums tracking-tight text-brand-700 sm:text-3xl">
               {money(estimate)}
             </p>
           </div>
-          <p className="mt-3 border-t border-brand-200 pt-3 text-xs leading-relaxed text-slate-600">
-            The server recalculates this from the menu's prices - that figure is
-            the one that reaches the bill.
-          </p>
+
+          <div
+            className="relative mt-4 border-t pt-3"
+            style={{
+              borderColor:
+                "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+            }}
+          >
+            <p className="text-xs leading-5 text-(--text-secondary)">
+              The server recalculates this from the menu's prices - that figure is
+              the one that reaches the bill.
+            </p>
+          </div>
         </section>
 
         <button type="submit" className="hidden" aria-hidden />
       </form>
     </Modal>
+
   );
 }
 
@@ -572,9 +759,10 @@ function OrderDetail({ order, onClose }) {
   const d = detail.data;
 
   return (
+
     <Modal
       open
-      title={`Order #${order.order_id}`}
+      title={`Order ORD-${String(order.display_order_number).padStart(3, "0")}`}
       onClose={onClose}
       footer={
         <Button variant="secondary" onClick={onClose}>
@@ -588,24 +776,86 @@ function OrderDetail({ order, onClose }) {
         <ErrorBanner message={detail.error} onRetry={detail.reload} />
       ) : (
         <div className="space-y-4">
-          <Card title="Order information">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Detail label="Room">{d.room_number}</Detail>
-              <Detail label="Guest">{d.guest_name}</Detail>
-              <Detail label="Placed">{dateTime(d.order_time)}</Detail>
-              <Detail label="Status">
-                <Badge status={d.status} />
-              </Detail>
+
+          {/* Order information */}
+          <Card
+            title={
+              <div className="flex items-center gap-3">
+                <div
+                  className="grid h-9 w-9 place-items-center rounded-xl ring-1"
+                  style={{
+                    backgroundColor:
+                      "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                    color: "var(--hotel-primary)",
+                    borderColor:
+                      "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                  }}
+                >
+                  <ReceiptText size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-(--text-primary)">
+                    Order information
+                  </h3>
+                  <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                    Guest and order details
+                  </p>
+                </div>
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3">
+                <Detail label="Room">{d.room_number}</Detail>
+              </div>
+
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3">
+                <Detail label="Guest">{d.guest_name}</Detail>
+              </div>
+
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3">
+                <Detail label="Placed">{dateTime(d.order_time)}</Detail>
+              </div>
+
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3">
+                <Detail label="Status">
+                  <Badge status={d.status} />
+                </Detail>
+              </div>
             </div>
           </Card>
 
-          <Card title="Order items">
+          {/* Order items */}
+          <Card
+            title={
+              <div className="flex items-center gap-3">
+                <div
+                  className="grid h-9 w-9 place-items-center rounded-xl ring-1"
+                  style={{
+                    backgroundColor:
+                      "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                    color: "var(--hotel-primary)",
+                    borderColor:
+                      "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                  }}
+                >
+                  <Utensils size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-(--text-primary)">
+                    Order items
+                  </h3>
+                  <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+                    Items and prices recorded when ordered
+                  </p>
+                </div>
+              </div>
+            }
+          >
             {/*
-              * Dish, category and unit price here are the values STAMPED on the
-              * line when the order was placed - not a live menu lookup. Change a
-              * price on the menu tomorrow and this order still shows what the
-              * guest was actually charged.
-              */}
+          Dish, category and unit price are the values stamped when
+          the order was placed, not a live menu lookup.
+        */}
             <Table
               columns={[
                 {
@@ -613,11 +863,11 @@ function OrderDetail({ order, onClose }) {
                   header: "Dish",
                   render: (i) => (
                     <span>
-                      <span className="font-medium text-slate-900">
+                      <span className="font-medium text-(--text-primary)">
                         {i.food_name}
                       </span>
                       {i.category_name && (
-                        <span className="block text-xs text-slate-500">
+                        <span className="block text-xs text-(--text-secondary)">
                           {i.category_name}
                         </span>
                       )}
@@ -647,17 +897,39 @@ function OrderDetail({ order, onClose }) {
               empty="No items."
             />
 
-            <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
-              <span className="text-sm font-semibold text-slate-700">
-                Order total
-              </span>
-              <span className="text-xl font-bold tabular-nums text-slate-900">
-                {money(d.total_amount)}
-              </span>
+            {/* Server-generated order total */}
+            <div
+              className="mt-5 rounded-xl border p-4"
+              style={{
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 32%, var(--border))",
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
+              }}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p
+                    className="text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: "var(--hotel-primary)" }}
+                  >
+                    Order total
+                  </p>
+
+                  <p className="mt-1 text-xs text-(--text-secondary)">
+                    Final amount recorded for this order
+                  </p>
+                </div>
+
+                <p className="text-xl font-bold tabular-nums text-brand-700 sm:text-2xl">
+                  {money(d.total_amount)}
+                </p>
+              </div>
             </div>
           </Card>
         </div>
       )}
     </Modal>
+
   );
 }

@@ -118,30 +118,58 @@ export async function createOrder(data, hotelId) {
   }
 }
 
+
 export async function listOrders(query = {}, hotelId) {
   const { rows } = await pool.query(
-    `SELECT fo.order_id, fo.booking_id, fo.room_id, fo.order_time,
-            fo.total_amount, fo.status,
-            r.room_number, g.full_name AS guest_name,
-            COUNT(fi.item_id)::int AS item_count
-       FROM food_orders fo
-       JOIN rooms r
-         ON r.room_id = fo.room_id
-        AND r.hotel_id = fo.hotel_id
-       JOIN bookings b
-         ON b.booking_id = fo.booking_id
-        AND b.hotel_id = fo.hotel_id
-       JOIN guests g
-         ON g.guest_id = b.guest_id
-        AND g.hotel_id = b.hotel_id
-       LEFT JOIN food_order_items fi
-         ON fi.order_id = fo.order_id
-        AND fi.hotel_id = fo.hotel_id
+    `
+    WITH numbered_orders AS (
+      SELECT
+        fo.order_id,
+        fo.hotel_id,
+        ROW_NUMBER() OVER (
+          PARTITION BY fo.hotel_id
+          ORDER BY fo.order_id ASC
+        )::int AS display_order_number
+      FROM food_orders fo
       WHERE fo.hotel_id = $3
-        AND ($1::text IS NULL OR fo.status = $1)
-        AND ($2::int IS NULL OR fo.booking_id = $2)
-      GROUP BY fo.order_id, r.room_number, g.full_name
-      ORDER BY fo.order_time DESC`,
+    )
+    SELECT
+      fo.order_id,
+      no.display_order_number,
+      fo.booking_id,
+      fo.room_id,
+      fo.order_time,
+      fo.total_amount,
+      fo.status,
+      r.room_number,
+      g.full_name AS guest_name,
+      COUNT(fi.item_id)::int AS item_count
+    FROM food_orders fo
+    JOIN numbered_orders no
+      ON no.order_id = fo.order_id
+     AND no.hotel_id = fo.hotel_id
+    JOIN rooms r
+      ON r.room_id = fo.room_id
+     AND r.hotel_id = fo.hotel_id
+    JOIN bookings b
+      ON b.booking_id = fo.booking_id
+     AND b.hotel_id = fo.hotel_id
+    JOIN guests g
+      ON g.guest_id = b.guest_id
+     AND g.hotel_id = b.hotel_id
+    LEFT JOIN food_order_items fi
+      ON fi.order_id = fo.order_id
+     AND fi.hotel_id = fo.hotel_id
+    WHERE fo.hotel_id = $3
+      AND ($1::text IS NULL OR fo.status = $1)
+      AND ($2::int IS NULL OR fo.booking_id = $2)
+    GROUP BY
+      fo.order_id,
+      no.display_order_number,
+      r.room_number,
+      g.full_name
+    ORDER BY fo.order_time DESC
+    `,
     [
       query.status || null,
       query.booking_id ? Number(query.booking_id) : null,
@@ -152,23 +180,48 @@ export async function listOrders(query = {}, hotelId) {
   return rows;
 }
 
+
+
 export async function getOrder(orderId, hotelId) {
   const { rows } = await pool.query(
-    `SELECT fo.order_id, fo.booking_id, fo.room_id, fo.order_time,
-            fo.total_amount, fo.status,
-            r.room_number, g.full_name AS guest_name
-       FROM food_orders fo
-       JOIN rooms r
-         ON r.room_id = fo.room_id
-        AND r.hotel_id = fo.hotel_id
-       JOIN bookings b
-         ON b.booking_id = fo.booking_id
-        AND b.hotel_id = fo.hotel_id
-       JOIN guests g
-         ON g.guest_id = b.guest_id
-        AND g.hotel_id = b.hotel_id
-      WHERE fo.order_id = $1
-        AND fo.hotel_id = $2`,
+    `
+    WITH numbered_orders AS (
+      SELECT
+        fo.order_id,
+        fo.hotel_id,
+        ROW_NUMBER() OVER (
+          PARTITION BY fo.hotel_id
+          ORDER BY fo.order_id ASC
+        )::int AS display_order_number
+      FROM food_orders fo
+      WHERE fo.hotel_id = $2
+    )
+    SELECT
+      fo.order_id,
+      no.display_order_number,
+      fo.booking_id,
+      fo.room_id,
+      fo.order_time,
+      fo.total_amount,
+      fo.status,
+      r.room_number,
+      g.full_name AS guest_name
+    FROM food_orders fo
+    JOIN numbered_orders no
+      ON no.order_id = fo.order_id
+     AND no.hotel_id = fo.hotel_id
+    JOIN rooms r
+      ON r.room_id = fo.room_id
+     AND r.hotel_id = fo.hotel_id
+    JOIN bookings b
+      ON b.booking_id = fo.booking_id
+     AND b.hotel_id = fo.hotel_id
+    JOIN guests g
+      ON g.guest_id = b.guest_id
+     AND g.hotel_id = b.hotel_id
+    WHERE fo.order_id = $1
+      AND fo.hotel_id = $2
+    `,
     [orderId, hotelId],
   );
 
@@ -176,28 +229,28 @@ export async function getOrder(orderId, hotelId) {
     throw notFoundError(`No food order with id ${orderId}.`);
   }
 
-  /**
-   * The line exposes both `price` and `unit_price` - the same stamped value.
-   * `unit_price` is the name the menu feature speaks in; `price` is the column
-   * that has always held it. Category comes from the menu item WHERE ONE IS
-   * LINKED - a historical line from before the menu has a null menu_item_id and
-   * simply shows no category, its stamped food_name intact.
-   */
   const { rows: items } = await pool.query(
-    `SELECT fi.item_id, fi.menu_item_id, fi.food_name, fi.quantity,
-            fi.price, fi.price AS unit_price,
-            (fi.quantity * fi.price) AS line_total,
-            c.name AS category_name
-       FROM food_order_items fi
-       LEFT JOIN menu_items mi
-         ON mi.menu_item_id = fi.menu_item_id
-        AND mi.hotel_id = fi.hotel_id
-       LEFT JOIN menu_categories c
-         ON c.category_id = mi.category_id
-        AND c.hotel_id = mi.hotel_id
-      WHERE fi.order_id = $1
-        AND fi.hotel_id = $2
-      ORDER BY fi.item_id`,
+    `
+    SELECT
+      fi.item_id,
+      fi.menu_item_id,
+      fi.food_name,
+      fi.quantity,
+      fi.price,
+      fi.price AS unit_price,
+      (fi.quantity * fi.price) AS line_total,
+      c.name AS category_name
+    FROM food_order_items fi
+    LEFT JOIN menu_items mi
+      ON mi.menu_item_id = fi.menu_item_id
+     AND mi.hotel_id = fi.hotel_id
+    LEFT JOIN menu_categories c
+      ON c.category_id = mi.category_id
+     AND c.hotel_id = mi.hotel_id
+    WHERE fi.order_id = $1
+      AND fi.hotel_id = $2
+    ORDER BY fi.item_id
+    `,
     [orderId, hotelId],
   );
 

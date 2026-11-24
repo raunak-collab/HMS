@@ -18,7 +18,7 @@ import { date, dateTime, money } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import {
-  Badge, Button, Card, Detail, Field, Input, Modal, PageHeader, Table, Textarea,
+  Badge, Button, Card, Detail, Field, Input, Modal, PageHeader, Select, Table, Textarea,
 } from "../components/ui.jsx";
 
 const ID_TYPES = ["Aadhaar", "PAN", "Passport", "DrivingLicence", "VoterID"];
@@ -49,12 +49,16 @@ export default function Guests() {
   }, [search]);
 
   const columns = [
-    { key: "full_name", header: "Guest", nowrap: true,
-      render: (g) => <span className="font-semibold text-slate-900">{g.full_name}</span> },
+    {
+      key: "full_name", header: "Guest", nowrap: true,
+      render: (g) => <span className="font-semibold text-slate-900">{g.full_name}</span>
+    },
     { key: "phone", header: "Phone", nowrap: true },
     { key: "email", header: "Email", render: (g) => g.email || "—" },
-    { key: "id_number", header: "ID",
-      render: (g) => (g.id_number ? `${g.id_type ?? "ID"} ${g.id_number}` : "—") },
+    {
+      key: "id_number", header: "ID",
+      render: (g) => (g.id_number ? `${g.id_type ?? "ID"} ${g.id_number}` : "—")
+    },
     { key: "created_at", header: "Added", nowrap: true, render: (g) => dateTime(g.created_at) },
   ];
 
@@ -75,12 +79,33 @@ export default function Guests() {
       </PageHeader>
 
       <Card>
-        <div className="mb-5 flex flex-col gap-3 border-b border-slate-100 pb-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 className="text-base font-semibold text-slate-900">Guest directory</h3>
-            <p className="mt-1 text-sm text-slate-500">
-              Search guest records by name or phone number.
-            </p>
+
+        <div className="mb-5 flex flex-col gap-4 border-b border-(--border) pb-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-brand-100 bg-brand-50 text-brand-600">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="10" cy="7" r="4" />
+                <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+            </div>
+
+            <div className="min-w-0 pt-0.5">
+              <h3 className="text-sm font-bold tracking-tight text-(--text-primary)">
+                Guest directory
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+                Search and manage your hotel's guest records.
+              </p>
+            </div>
           </div>
 
           <div className="w-full sm:max-w-xs">
@@ -218,17 +243,43 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
         </>
       }
     >
-      <form onSubmit={submit} className="space-y-5">
-        <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-4">
-          <p className="text-sm font-semibold text-brand-900">Guest information</p>
-          <p className="mt-1 text-xs leading-relaxed text-brand-700">
-            Enter the guest's details. Existing guest records will be checked automatically while you type.
-          </p>
+      <form
+        onSubmit={submit}
+        className="guest-form-enter space-y-6"
+      >
+        <div className="relative overflow-hidden rounded-2xl border border-brand-200/70 bg-gradient-to-br from-brand-50 via-(--surface) to-(--surface) p-4 sm:p-5">
+          <div className="flex items-start gap-3.5">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 shadow-sm">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="10" cy="7" r="4" />
+                <path d="M20 8v6M17 11h6" />
+              </svg>
+            </div>
+
+            <div className="min-w-0 pt-0.5">
+              <p className="text-sm font-bold tracking-tight text-(--text-primary)">
+                Guest information
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+                Add the guest's personal details. We'll automatically check
+                existing records while you type to help prevent duplicates.
+              </p>
+            </div>
+          </div>
         </div>
 
         <ErrorBanner message={error} />
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           <Field label="Full name" required>
             <Input value={form.full_name} onChange={set("full_name")} required maxLength={100} />
           </Field>
@@ -242,15 +293,19 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
           </Field>
 
           <Field label="ID type" required>
-            <select
+            <Select
               value={form.id_type}
               onChange={set("id_type")}
               required
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+              placeholder="Choose an ID type..."
             >
-              <option value="">Choose one...</option>
-              {ID_TYPES.filter(Boolean).map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+              <option value="">Choose an ID type...</option>
+              {ID_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </Select>
           </Field>
 
           <Field label="ID number" required hint={ID_HINTS[form.id_type] || "Choose an ID type first."}>
@@ -435,6 +490,7 @@ function GuestDetail({ guest, onClose }) {
   const overview = useResource(`/guests/${guest.guest_id}/overview`);
   const d = overview.data;
 
+  console.log(d)
   return (
     <Modal
       open
@@ -477,7 +533,9 @@ function GuestDetail({ guest, onClose }) {
                 <Detail label="Room" strong>{d.current_stay.room_number}</Detail>
                 <Detail label="Check-in" strong>{date(d.current_stay.check_in)}</Detail>
                 <Detail label="Check-out" strong>{date(d.current_stay.check_out)}</Detail>
-                <Detail label="Booking">#{d.current_stay.booking_id}</Detail>
+                <Detail label="Booking">
+                  BKG-{String(d.current_stay.display_booking_number).padStart(3, "0")}
+                </Detail>
               </div>
             </div>
           ) : (
@@ -490,20 +548,30 @@ function GuestDetail({ guest, onClose }) {
           <Card title="Booking history">
             <Table
               columns={[
-                { key: "booking_id", header: "#", nowrap: true },
-                { key: "room_number", header: "Room", nowrap: true,
+                {
+                  key: "display_booking_number",
+                  header: "Booking",
+                  nowrap: true,
+                  render: (b) =>
+                    `BKG-${String(b.display_booking_number).padStart(3, "0")}`,
+                },
+                {
+                  key: "room_number", header: "Room", nowrap: true,
                   render: (b) => (
                     <span>
                       <span className="font-semibold text-slate-900">{b.room_number}</span>
                       {b.room_type && <span className="block text-xs text-slate-500">{b.room_type}</span>}
                     </span>
-                  ) },
+                  )
+                },
                 { key: "check_in", header: "In", nowrap: true, render: (b) => date(b.check_in) },
                 { key: "check_out", header: "Out", nowrap: true, render: (b) => date(b.check_out) },
                 { key: "adults", header: "Adults", align: "right", render: (b) => Number(b.adults) },
                 { key: "children", header: "Children", align: "right", render: (b) => Number(b.children) },
-                { key: "booking_status", header: "Status",
-                  render: (b) => <Badge status={b.booking_status} /> },
+                {
+                  key: "booking_status", header: "Status",
+                  render: (b) => <Badge status={b.booking_status} />
+                },
               ]}
               rows={d.bookings}
               keyOf={(b) => b.booking_id}
@@ -515,7 +583,13 @@ function GuestDetail({ guest, onClose }) {
           <Card title="Payment history">
             <Table
               columns={[
-                { key: "booking_id", header: "Booking", nowrap: true, render: (p) => `#${p.booking_id}` },
+                {
+                  key: "booking_id",
+                  header: "Booking",
+                  nowrap: true,
+                  render: (b) =>
+                    `BKG-${String(b.display_booking_number).padStart(3, "0")}`,
+                },
                 { key: "amount", header: "Amount", align: "right", render: (p) => money(p.amount) },
                 { key: "payment_method", header: "Method", nowrap: true },
                 { key: "payment_status", header: "Status", render: (p) => <Badge status={p.payment_status} /> },
@@ -532,25 +606,43 @@ function GuestDetail({ guest, onClose }) {
           <Card title="Invoice history">
             <Table
               columns={[
-                { key: "invoice_id", header: "Invoice", nowrap: true, render: (i) => `#${i.invoice_id}` },
-                { key: "booking_id", header: "Booking", nowrap: true, render: (i) => `#${i.booking_id}` },
+                {
+                  key: "invoice_id",
+                  header: "Invoice",
+                  nowrap: true,
+                  render: (i) =>
+                    `INV-${String(i.display_invoice_number).padStart(3, "0")}`,
+                },
+                {
+                  key: "booking_id",
+                  header: "Booking",
+                  nowrap: true,
+                  render: (i) =>
+                    `BKG-${String(i.display_booking_number).padStart(3, "0")}`,
+                },
                 // What the bill was FOR. Every line is a value the server sent
                 // (room charge + the food orders baked into this invoice) -
                 // nothing is re-added here, so the totals columns stay the
                 // invoice's own stamped figures.
-                { key: "charges", header: "Charges",
-                  render: (i) => <InvoiceCharges invoice={i} /> },
+                {
+                  key: "charges", header: "Charges",
+                  render: (i) => <InvoiceCharges invoice={i} />
+                },
                 { key: "subtotal", header: "Subtotal", align: "right", render: (i) => money(i.subtotal) },
-                { key: "gst", header: "GST", align: "right",
+                {
+                  key: "gst", header: "GST", align: "right",
                   render: (i) => (
                     <span>
                       {money(i.gst)}
                       {i.gst_percent != null && <span className="block text-xs text-slate-500">{Number(i.gst_percent)}%</span>}
                     </span>
-                  ) },
+                  )
+                },
                 { key: "discount", header: "Discount", align: "right", render: (i) => money(i.discount) },
-                { key: "grand_total", header: "Grand total", align: "right",
-                  render: (i) => <span className="font-semibold text-slate-900">{money(i.grand_total)}</span> },
+                {
+                  key: "grand_total", header: "Grand total", align: "right",
+                  render: (i) => <span className="font-semibold text-slate-900">{money(i.grand_total)}</span>
+                },
                 { key: "generated_at", header: "Date", nowrap: true, render: (i) => dateTime(i.generated_at) },
               ]}
               rows={d.invoices}
@@ -564,7 +656,13 @@ function GuestDetail({ guest, onClose }) {
             <Table
               columns={[
                 { key: "order_id", header: "Order", nowrap: true, render: (o) => `#${o.order_id}` },
-                { key: "booking_id", header: "Booking", nowrap: true, render: (o) => `#${o.booking_id}` },
+                {
+                  key: "booking_id",
+                  header: "Booking",
+                  nowrap: true,
+                  render: (o) =>
+                    `BKG-${String(o.display_booking_number).padStart(3, "0")}`,
+                },
                 { key: "room_number", header: "Room", nowrap: true },
                 { key: "order_time", header: "Date", nowrap: true, render: (o) => dateTime(o.order_time) },
                 { key: "status", header: "Status", render: (o) => <Badge status={o.status} /> },

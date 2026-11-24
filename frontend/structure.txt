@@ -1,0 +1,61 @@
+D:\HMS-main\frontend
+├── eslint.config.js
+├── index.html
+├── package-lock.json
+├── package.json
+├── public
+|  ├── favicon.svg
+|  └── icons.svg
+├── README.md
+├── src
+|  ├── App.css
+|  ├── App.jsx
+|  ├── assets
+|  |  ├── hero.png
+|  |  ├── react.svg
+|  |  └── vite.svg
+|  ├── components
+|  |  ├── BookingDetail.jsx
+|  |  ├── ErrorBanner.jsx
+|  |  ├── Layout.jsx
+|  |  ├── ProtectedRoute.jsx
+|  |  ├── Spinner.jsx
+|  |  └── ui.jsx
+|  ├── context
+|  |  ├── AuthContext.jsx
+|  |  └── useAuth.js
+|  ├── hooks
+|  |  └── useResource.js
+|  ├── index.css
+|  ├── lib
+|  |  ├── api.js
+|  |  ├── format.js
+|  |  └── permissions.js
+|  ├── main.jsx
+|  └── pages
+|     ├── Billing.jsx
+|     ├── Bookings.jsx
+|     ├── Calendar.jsx
+|     ├── Dashboard.jsx
+|     ├── Employees.jsx
+|     ├── Guests.jsx
+|     ├── Housekeeping.jsx
+|     ├── Inventory.jsx
+|     ├── Login.jsx
+|     ├── Maintenance.jsx
+|     ├── Menu.jsx
+|     ├── NotFound.jsx
+|     ├── Placeholder.jsx
+|     ├── Reports.jsx
+|     ├── Restaurant.jsx
+|     ├── Rooms.jsx
+|     └── Users.jsx
+├── uitest-final.mjs
+├── uitest-fixes.mjs
+├── uitest.mjs
+├── uitest2.mjs
+└── vite.config.js
+
+directory: 574 file: 5163
+
+ignored: directory (4)

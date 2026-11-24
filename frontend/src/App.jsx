@@ -3,6 +3,7 @@ import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import Layout from "./components/Layout.jsx";
 import { rolesFor } from "./lib/permissions.js";
 import Login from "./pages/Login.jsx";
+import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Bookings from "./pages/Bookings.jsx";
 import Guests from "./pages/Guests.jsx";
@@ -18,6 +19,8 @@ import Maintenance from "./pages/Maintenance.jsx";
 import Employees from "./pages/Employees.jsx";
 import Users from "./pages/Users.jsx";
 import NotFound from "./pages/NotFound.jsx";
+import GuestRoute from "./components/GuestRoute.jsx";
+import Settings from "./pages/Settings.jsx";
 
 /**
  * The route table.
@@ -47,12 +50,29 @@ const PAGES = [
   ["/maintenance", "maintenance", Maintenance],
   ["/employees", "employees", Employees],
   ["/users", "users", Users],
+  ["/settings", "settings", Settings],
 ];
 
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
+      <Route
+        path="/login"
+        element={
+          <GuestRoute>
+            <Login />
+          </GuestRoute>
+        }
+      />
+
+      <Route
+        path="/register"
+        element={
+          <GuestRoute>
+            <Register />
+          </GuestRoute>
+        }
+      />
 
       <Route
         element={

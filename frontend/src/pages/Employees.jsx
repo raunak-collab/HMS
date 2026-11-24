@@ -18,10 +18,11 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   Select,
   Table,
 } from "../components/ui.jsx";
+
+import { Users, Plus } from "lucide-react";
 
 const DEPARTMENTS = [
   "Housekeeping",
@@ -38,6 +39,7 @@ export default function Employees() {
     `/employees${department ? `?department=${department}` : ""}`,
   );
 
+
   const [editing, setEditing] = useState(null);
 
   const columns = [
@@ -47,15 +49,22 @@ export default function Employees() {
       nowrap: true,
       render: (e) => (
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-semibold"
+            style={{
+              backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+              color: "var(--hotel-primary)",
+              borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+            }}
+          >
             {e.full_name?.trim()?.charAt(0)?.toUpperCase() || "—"}
           </div>
           <div className="min-w-0">
-            <p className="font-semibold text-slate-900">
+            <p className="font-semibold text-(--text-primary)">
               {e.full_name}
             </p>
-            <p className="text-xs text-slate-500">
-              Employee #{e.employee_id}
+            <p className="text-xs text-(--text-secondary)">
+              EMP-{String(e.display_employee_number).padStart(3, "0")}
             </p>
           </div>
         </div>
@@ -65,7 +74,7 @@ export default function Employees() {
       key: "department",
       header: "Department",
       render: (e) => (
-        <span className="text-sm font-medium text-slate-700">
+        <span className="text-sm font-medium text-(--text-primary)">
           {e.department}
         </span>
       ),
@@ -74,7 +83,7 @@ export default function Employees() {
       key: "role",
       header: "Role",
       render: (e) => (
-        <span className="text-sm text-slate-600">
+        <span className="text-sm text-(--text-secondary)">
           {e.role}
         </span>
       ),
@@ -84,7 +93,7 @@ export default function Employees() {
       header: "Phone",
       nowrap: true,
       render: (e) => (
-        <span className="text-sm text-slate-600">
+        <span className="text-sm text-(--text-secondary)">
           {e.phone || "—"}
         </span>
       ),
@@ -94,7 +103,7 @@ export default function Employees() {
       header: "Joined",
       nowrap: true,
       render: (e) => (
-        <span className="text-sm text-slate-600">
+        <span className="text-sm text-(--text-secondary)">
           {date(e.joining_date)}
         </span>
       ),
@@ -105,7 +114,7 @@ export default function Employees() {
       align: "right",
       nowrap: true,
       render: (e) => (
-        <span className="font-semibold tabular-nums text-slate-800">
+        <span className="font-semibold tabular-nums text-(--text-primary)">
           {money(e.salary)}
         </span>
       ),
@@ -135,29 +144,53 @@ export default function Employees() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Employees"
-        subtitle="Manage your staff, departments, roles, and employment details."
-      >
-        <Button onClick={() => setEditing({})}>
-          <span className="flex items-center gap-2">
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
+
+      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
+        <div
+          className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-accent)",
+            opacity: 0.16,
+          }}
+        />
+
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
+            <div
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+              }}
             >
-              <path
-                d="M10 4v12M4 10h12"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            </svg>
-            Add employee
-          </span>
-        </Button>
-      </PageHeader>
+              <Users size={23} strokeWidth={1.8} />
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-(--hotel-primary)">
+                Team & Workforce
+              </p>
+
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">
+                Employees
+              </h1>
+
+              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+                Manage your staff, departments, roles, and employment details.
+              </p>
+            </div>
+          </div>
+
+          <Button onClick={() => setEditing({})}>
+            <span className="flex items-center gap-2">
+              <Plus className="h-4 w-4" />
+              Add employee
+            </span>
+          </Button>
+        </div>
+      </div>
+
 
       <Card
         title="Staff directory"
@@ -179,7 +212,7 @@ export default function Employees() {
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-(--text-secondary)">
               {department
                 ? `Employees in ${department}`
                 : "All employees across departments"}
@@ -189,7 +222,7 @@ export default function Employees() {
               <button
                 type="button"
                 onClick={() => setDepartment("")}
-                className="text-xs font-semibold text-brand-600 transition hover:text-brand-700"
+                className="text-xs font-semibold text-(--hotel-primary) transition-opacity hover:opacity-75"
               >
                 Clear filter
               </button>
@@ -285,7 +318,13 @@ function EmployeeForm({ employee, onClose, onSaved }) {
         <ErrorBanner message={error} />
 
         {/* Employee details */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div
+  className="rounded-xl border p-4"
+  style={{
+    borderColor: "var(--border)",
+    backgroundColor: "var(--surface-muted)",
+  }}
+>
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
               <svg
@@ -305,10 +344,10 @@ function EmployeeForm({ employee, onClose, onSaved }) {
             </div>
 
             <div>
-              <p className="text-sm font-semibold text-slate-800">
+              <p className="text-sm font-semibold text-(--text-primary)">
                 Employee information
               </p>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="mt-0.5 text-xs text-(--text-secondary)">
                 Basic details and department assignment
               </p>
             </div>

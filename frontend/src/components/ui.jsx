@@ -17,6 +17,8 @@ import {
 } from "react";
 import { STATUS_TONE } from "../lib/format.js";
 
+import { createPortal } from "react-dom";
+
 /* ---------------------------------------
    1. Status badges
 ---------------------------------------- */
@@ -81,21 +83,29 @@ export function PageHeader({ title, subtitle, children }) {
    3. Cards
 ---------------------------------------- */
 
+
 export function Card({ title, actions, children, className = "" }) {
   return (
     <section
       className={`
-        overflow-hidden rounded-2xl border border-slate-200/80
-        bg-white shadow-[0_2px_10px_rgba(15,23,42,0.035)]
-        transition-shadow duration-200
-        hover:shadow-[0_4px_18px_rgba(15,23,42,0.05)]
+        group relative overflow-hidden rounded-2xl
+        border border-(--border)
+        bg-(--surface)
+        shadow-[0_2px_12px_rgba(15,23,42,0.035)]
+        transition-all duration-300 ease-out
+        hover:-translate-y-0.5
+        hover:border-brand-200
+        hover:shadow-[0_10px_28px_rgba(15,23,42,0.07)]
         ${className}
       `}
     >
+      {/* Subtle brand accent */}
+      <div className="absolute inset-x-0 top-0 h-[2px] origin-left scale-x-0 bg-gradient-to-r from-brand-400 via-brand-500 to-brand-300 opacity-0 transition-all duration-300 group-hover:scale-x-100 group-hover:opacity-100" />
+
       {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <header className="relative flex flex-wrap items-center justify-between gap-3 border-b border-(--border) px-5 py-4">
           {title && (
-            <h2 className="text-sm font-bold tracking-tight text-slate-800">
+            <h2 className="text-sm font-bold tracking-tight text-(--text-primary)">
               {title}
             </h2>
           )}
@@ -108,12 +118,13 @@ export function Card({ title, actions, children, className = "" }) {
         </header>
       )}
 
-      <div className="p-4 sm:p-5">
+      <div className="relative p-4 sm:p-5">
         {children}
       </div>
     </section>
   );
 }
+
 
 /* ---------------------------------------
    4. Buttons
@@ -415,8 +426,8 @@ export function Select({
       currentPosition === -1
         ? 0
         : (
-            currentPosition + direction + enabledIndexes.length
-          ) % enabledIndexes.length;
+          currentPosition + direction + enabledIndexes.length
+        ) % enabledIndexes.length;
 
     setHighlightedIndex(enabledIndexes[nextPosition]);
   }
@@ -499,17 +510,15 @@ export function Select({
         {...props}
       >
         <span
-          className={`min-w-0 flex-1 truncate ${
-            selectedOption ? "text-slate-800" : "text-slate-400"
-          }`}
+          className={`min-w-0 flex-1 truncate ${selectedOption ? "text-slate-800" : "text-slate-400"
+            }`}
         >
           {selectedOption ? selectedOption.label : placeholder}
         </span>
 
         <svg
-          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
-            open ? "rotate-180 text-brand-600" : ""
-          }`}
+          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${open ? "rotate-180 text-brand-600" : ""
+            }`}
           viewBox="0 0 20 20"
           fill="none"
           aria-hidden="true"
@@ -532,10 +541,9 @@ export function Select({
           border border-slate-200 bg-white
           shadow-xl shadow-slate-900/10
           transition-all duration-200 ease-out
-          ${
-            open
-              ? "visible translate-y-0 scale-100 opacity-100"
-              : "invisible -translate-y-1 scale-[0.98] opacity-0 pointer-events-none"
+          ${open
+            ? "visible translate-y-0 scale-100 opacity-100"
+            : "invisible -translate-y-1 scale-[0.98] opacity-0 pointer-events-none"
           }
         `}
         aria-hidden={!open}
@@ -566,12 +574,11 @@ export function Select({
                   flex min-h-10 w-full items-center justify-between
                   gap-3 rounded-lg px-3 py-2.5 text-left text-sm
                   transition-colors duration-150
-                  ${
-                    selected
-                      ? "bg-brand-50 font-semibold text-brand-700"
-                      : highlighted
-                        ? "bg-slate-50 text-slate-900"
-                        : "text-slate-700 hover:bg-slate-50"
+                  ${selected
+                    ? "bg-brand-50 font-semibold text-brand-700"
+                    : highlighted
+                      ? "bg-slate-50 text-slate-900"
+                      : "text-slate-700 hover:bg-slate-50"
                   }
                   disabled:cursor-not-allowed disabled:opacity-40
                 `}
@@ -620,6 +627,8 @@ export function Textarea({ className = "", ...props }) {
    7. Responsive data table
 ---------------------------------------- */
 
+
+
 export function Table({
   columns,
   rows,
@@ -631,61 +640,75 @@ export function Table({
     return <EmptyState message={empty} />;
   }
 
+
   return (
-    <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-      <table className="w-full min-w-xl border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-slate-200 bg-slate-50/80 text-left">
-            {columns.map((col) => (
-              <th
-                key={col.key}
-                scope="col"
-                className={`
-                  whitespace-nowrap px-3 py-3
-                  text-[10px] font-bold uppercase tracking-widest
-                  text-slate-500 sm:px-4
+    <div
+      className="
+      -mx-4 w-[calc(100%+2rem)] max-w-none
+      overflow-x-auto overscroll-x-contain
+      touch-pan-x
+      rounded-xl border border-(--border)
+      sm:mx-0 sm:w-full
+    "
+    >
+      <div className="min-w-160">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-(--border) bg-(--surface-muted) text-left">
+              {columns.map((col) => (
+                <th
+                  key={col.key}
+                  scope="col"
+                  className={`
+                  whitespace-nowrap px-4 py-3.5
+                  text-[10px] font-bold uppercase tracking-wider
+                  text-(--text-secondary)
                   ${col.align === "right" ? "text-right" : ""}
                 `}
-              >
-                {col.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
+                >
+                  {col.header}
+                </th>
+              ))}
+            </tr>
+          </thead>
 
-        <tbody className="divide-y divide-slate-100">
-          {rows.map((row) => (
-            <tr
-              key={keyOf(row)}
-              onClick={onRowClick ? () => onRowClick(row) : undefined}
-              className={`
-                transition-colors duration-150
-                ${
-                  onRowClick
-                    ? "cursor-pointer hover:bg-brand-50/40"
-                    : "hover:bg-slate-50/60"
+          <tbody className="divide-y divide-(--border)">
+            {rows.map((row) => (
+              <tr
+                key={keyOf(row)}
+                onClick={
+                  onRowClick ? () => onRowClick(row) : undefined
                 }
+                className={`
+                transition-colors duration-150
+                ${onRowClick
+                    ? "cursor-pointer hover:bg-brand-50/60"
+                    : "hover:bg-(--surface-muted)"
+                  }
               `}
-            >
-              {columns.map((col) => (
-                <td
-                  key={col.key}
-                  className={`
-                    px-3 py-3.5 align-middle text-slate-700 sm:px-4
+              >
+                {columns.map((col) => (
+                  <td
+                    key={col.key}
+                    className={`
+                    px-4 py-4 align-middle text-(--text-primary)
                     ${col.align === "right" ? "text-right tabular-nums" : ""}
                     ${col.nowrap ? "whitespace-nowrap" : ""}
                   `}
-                >
-                  {col.render ? col.render(row) : row[col.key]}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                  >
+                    {col.render ? col.render(row) : row[col.key]}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
+
 }
+
 
 /* ---------------------------------------
    8. Empty state
@@ -738,8 +761,8 @@ export function Modal({
 }) {
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-[3px] sm:items-center sm:p-5">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-[3px] sm:items-center sm:p-5">
       {/* Backdrop */}
       <button
         type="button"
@@ -787,9 +810,11 @@ export function Modal({
           </footer>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
+
 
 /* ---------------------------------------
    10. Detail value
@@ -805,10 +830,9 @@ export function Detail({ label, children, strong }) {
       <span
         className={`
           text-right text-sm tabular-nums
-          ${
-            strong
-              ? "font-bold text-slate-900"
-              : "font-medium text-slate-700"
+          ${strong
+            ? "font-bold text-slate-900"
+            : "font-medium text-slate-700"
           }
         `}
       >

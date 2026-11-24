@@ -15,20 +15,23 @@
  * menu that the route guard blocks. One table, read by both.
  */
 export const NAV = [
-  { to: "/",             label: "Dashboard",    roles: ["Admin", "Manager", "Receptionist", "Housekeeping", "Restaurant", "Accountant"] },
-  { to: "/bookings",     label: "Bookings",     roles: ["Admin", "Manager", "Receptionist", "Accountant", "Restaurant"] },
-  { to: "/calendar",     label: "Calendar",     roles: ["Admin", "Manager", "Receptionist"] },
-  { to: "/guests",       label: "Guests",       roles: ["Admin", "Manager", "Receptionist", "Accountant"] },
-  { to: "/rooms",        label: "Rooms",        roles: ["Admin", "Manager", "Receptionist", "Housekeeping", "Restaurant", "Accountant"] },
-  { to: "/billing",      label: "Billing",      roles: ["Admin", "Manager", "Accountant", "Receptionist"] },
-  { to: "/reports",      label: "Reports",      roles: ["Admin", "Manager", "Accountant"] },
-  { to: "/restaurant",   label: "Restaurant",   roles: ["Admin", "Manager", "Restaurant", "Receptionist", "Accountant"] },
-  { to: "/menu",         label: "Menu",         roles: ["Admin", "Manager", "Restaurant"] },
+  { to: "/", label: "Dashboard", roles: ["Admin", "Manager", "Receptionist", "Housekeeping", "Restaurant", "Accountant"] },
+  { to: "/bookings", label: "Bookings", roles: ["Admin", "Manager", "Receptionist", "Accountant", "Restaurant"] },
+  { to: "/calendar", label: "Calendar", roles: ["Admin", "Manager", "Receptionist"] },
+  { to: "/guests", label: "Guests", roles: ["Admin", "Manager", "Receptionist", "Accountant"] },
+  { to: "/rooms", label: "Rooms", roles: ["Admin", "Manager", "Receptionist", "Housekeeping", "Restaurant", "Accountant"] },
+  { to: "/billing", label: "Billing", roles: ["Admin", "Manager", "Accountant", "Receptionist"] },
+  { to: "/reports", label: "Reports", roles: ["Admin", "Manager", "Accountant"] },
+  { to: "/restaurant", label: "Restaurant", roles: ["Admin", "Manager", "Restaurant", "Receptionist", "Accountant"] },
+  { to: "/menu", label: "Menu", roles: ["Admin", "Manager", "Restaurant"] },
   { to: "/housekeeping", label: "Housekeeping", roles: ["Admin", "Manager", "Housekeeping", "Receptionist"] },
-  { to: "/inventory",    label: "Inventory",    roles: ["Admin", "Manager", "Housekeeping", "Restaurant", "Accountant"] },
-  { to: "/maintenance",  label: "Maintenance",  roles: ["Admin", "Manager", "Receptionist", "Housekeeping", "Restaurant", "Accountant"] },
-  { to: "/employees",    label: "Employees",    roles: ["Admin", "Manager"] },
-  { to: "/users",        label: "Users",        roles: ["Admin", "Manager"] },
+  { to: "/inventory", label: "Inventory", roles: ["Admin", "Manager", "Housekeeping", "Restaurant", "Accountant"] },
+  { to: "/maintenance", label: "Maintenance", roles: ["Admin", "Manager", "Receptionist", "Housekeeping", "Restaurant", "Accountant"] },
+  { to: "/employees", label: "Employees", roles: ["Admin", "Manager"] },
+  { to: "/users", label: "Users", roles: ["Admin", "Manager"] },
+  {
+    to: "/settings", label: "Hotel Settings", roles: ["Admin"],
+  },
 ];
 
 /** The sidebar for one role. */

@@ -30,6 +30,13 @@ import { BookingForm } from "./Bookings.jsx";
 import {
   Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Table,
 } from "../components/ui.jsx";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Grid2X2,
+  Search,
+} from "lucide-react";
 
 // Layout constants for the timeline grid.
 const COL_W = 46;   // px per day column
@@ -64,19 +71,34 @@ export default function Calendar() {
 
   return (
     <div className="space-y-6">
+
       <PageHeader
         title="Reservation Calendar"
         subtitle="Track room bookings, stay dates and room availability."
       >
-        <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-          <TabButton active={tab === "calendar"} onClick={() => setTab("calendar")}>
-            Timeline
+        <div className="inline-flex w-full items-center gap-1 rounded-xl border border-(--border) bg-(--surface) p-1 shadow-(--shadow-card) sm:w-auto">
+          <TabButton
+            active={tab === "calendar"}
+            onClick={() => setTab("calendar")}
+          >
+            <span className="inline-flex items-center gap-2">
+              <CalendarDays size={15} />
+              Timeline
+            </span>
           </TabButton>
-          <TabButton active={tab === "availability"} onClick={() => setTab("availability")}>
-            Availability
+
+          <TabButton
+            active={tab === "availability"}
+            onClick={() => setTab("availability")}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Grid2X2 size={15} />
+              Availability
+            </span>
           </TabButton>
         </div>
       </PageHeader>
+
 
       {tab === "calendar" ? <Timeline /> : <Availability />}
     </div>
@@ -87,18 +109,23 @@ function TabButton({ active, children, ...props }) {
   return (
     <button
       type="button"
-      className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
-        active
+      className={`
+        inline-flex flex-1 items-center justify-center gap-2
+        rounded-lg px-4 py-2.5 text-sm font-semibold
+        transition-all duration-300 ease-out
+        motion-reduce:transition-none
+        sm:flex-none
+        ${active
           ? "bg-brand-600 text-white shadow-sm"
-          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-      }`}
+          : "text-(--text-secondary) hover:bg-(--surface-muted) hover:text-(--text-primary)"
+        }
+      `}
       {...props}
     >
       {children}
     </button>
   );
 }
-
 /* ============================================================ timeline */
 
 function Timeline() {
@@ -140,35 +167,67 @@ function Timeline() {
         title="Room timeline"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => setStart(addDays(start, -days))}>
-              ← Earlier
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setStart(addDays(start, -days))}
+            >
+              <ChevronLeft size={15} />
+              Earlier
             </Button>
+
             <Input
               type="date"
               value={start}
               onChange={(e) => setStart(e.target.value || today())}
               className="w-40"
             />
-            <Button size="sm" variant="secondary" onClick={() => setStart(addDays(start, days))}>
-              Later →
+
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setStart(addDays(start, days))}
+            >
+              Later
+              <ChevronRight size={15} />
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setStart(today())}>
+
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setStart(today())}
+            >
               Today
             </Button>
           </div>
         }
       >
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-slate-800">
-              {date(start)} <span className="px-1 text-slate-400">—</span> {date(addDays(start, days - 1))}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <div className="flex items-center gap-2">
+              <CalendarDays size={17} className="text-brand-600" />
+
+              <p className="text-sm font-bold text-(--text-primary)">
+                {date(start)}
+                <span className="px-2 text-(--text-muted)">—</span>
+                {date(addDays(start, days - 1))}
+              </p>
+            </div>
+
+            <p className="mt-1.5 pl-6 text-xs text-(--text-secondary)">
               {days}-day reservation overview
             </p>
           </div>
+
           {frontDesk && (
-            <span className="inline-flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-xs font-medium text-brand-700">
+            <span
+              className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold"
+              style={{
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 30%, var(--border))",
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
+                color: "var(--hotel-primary)",
+              }}
+            >
               <span className="h-2 w-2 rounded-full bg-brand-500" />
               Select an empty date cell to start a booking
             </span>
@@ -185,14 +244,14 @@ function Timeline() {
         ) : (rooms.data ?? []).length === 0 ? (
           <EmptyState message="No rooms to show." />
         ) : (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface) shadow-(--shadow-card)">
             <div className="overflow-x-auto">
               <div style={{ minWidth: gridWidth }}>
                 {/* header: date columns */}
-                <div className="flex border-b border-slate-200 bg-slate-50">
+                <div className="flex border-b border-(--border) bg-(--surface-muted)">
                   <div
                     style={{ width: LABEL_W }}
-                    className="shrink-0 px-3 py-3 text-xs font-bold uppercase tracking-wider text-slate-500"
+                    className="shrink-0 px-3 py-3 text-xs font-bold uppercase tracking-wider text-(--text-secondary)"
                   >
                     Room
                   </div>
@@ -203,9 +262,14 @@ function Timeline() {
                       <div
                         key={d}
                         style={{ width: COL_W }}
-                        className={`shrink-0 border-l border-slate-200 py-2 text-center ${
-                          isToday ? "bg-brand-50 text-brand-700" : "text-slate-500"
-                        }`}
+                        className={`
+                          transition-colors duration-200
+                          shrink-0 border-l border-(--border) py-2 text-center
+                           ${isToday
+                            ? "bg-brand-50 text-brand-700"
+                            : "text-(--text-secondary)"
+                          }
+`}
                       >
                         <span className="block text-[10px] font-medium uppercase">
                           {new Date(`${d}T00:00:00Z`).toLocaleDateString("en", { weekday: "short", timeZone: "UTC" })}
@@ -224,16 +288,16 @@ function Timeline() {
                   return (
                     <div
                       key={room.room_id}
-                      className="flex items-stretch border-b border-slate-100 last:border-b-0"
+                      className="flex items-stretch border-b border-(--border) last:border-b-0 transition-colors duration-200 hover:bg-(--surface-muted)/50"
                     >
                       <div
                         style={{ width: LABEL_W }}
-                        className="flex shrink-0 flex-col justify-center border-r border-slate-100 px-3 py-2"
+                        className="flex shrink-0 flex-col justify-center border-r border-(--border) bg-(--surface) px-3 py-2"
                       >
-                        <span className="text-sm font-bold text-slate-800">
+                        <span className="text-sm font-bold text-(--text-primary)">
                           {room.room_number}
                         </span>
-                        <span className="mt-0.5 text-xs text-slate-500">
+                        <span className="mt-0.5 text-xs text-(--text-secondary)">
                           {room.room_type}
                         </span>
                       </div>
@@ -247,13 +311,15 @@ function Timeline() {
                           <div
                             key={d}
                             style={{ left: i * COL_W, width: COL_W }}
-                            className={`absolute inset-y-0 border-l border-slate-100 transition-colors ${
-                              d === today() ? "bg-brand-50/40" : ""
-                            } ${
-                              frontDesk
+                            className={`
+                              transition-colors duration-200
+                              ${d === today() ? "bg-brand-50/40" : ""}
+                              absolute inset-y-0 border-l border-(--border)
+                              ${frontDesk
                                 ? "cursor-pointer hover:bg-brand-100/60"
                                 : ""
-                            }`}
+                              }
+`}
                             title={frontDesk ? `New booking · Room ${room.room_number} · ${d}` : undefined}
                             onClick={frontDesk ? () => setNewBooking(true) : undefined}
                           />
@@ -277,9 +343,14 @@ function Timeline() {
                                 top: 8,
                                 bottom: 8,
                               }}
-                              className={`absolute z-10 flex items-center overflow-hidden rounded-lg px-2 text-xs font-semibold shadow-sm ring-1 ring-black/5 transition hover:brightness-95 ${
-                                BAR_TONE[b.booking_status] ?? "bg-slate-300"
-                              }`}
+                              className={`
+                                rounded-lg px-2 text-xs font-semibold shadow-sm
+                                ring-1 ring-black/5
+                                transition-[filter,transform,box-shadow] duration-200
+                                hover:z-20 hover:brightness-105 hover:shadow-md
+                                absolute z-10 flex items-center overflow-hidden
+                                ${BAR_TONE[b.booking_status] ?? "bg-slate-300"}
+`}
                             >
                               <span className="truncate">{b.guest_name}</span>
                             </button>
@@ -294,11 +365,11 @@ function Timeline() {
           </div>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-(--border) pt-4 text-xs">
           <Legend tone="bg-amber-400" label="Confirmed" />
           <Legend tone="bg-blue-500" label="Checked in" />
           <Legend tone="bg-slate-400" label="Checked out" />
-          <span className="text-slate-400">
+          <span className="text-(--text-muted)">
             Checkout day is a turnover day — bars end where the next stay can begin.
           </span>
         </div>
@@ -325,7 +396,9 @@ function Legend({ tone, label }) {
   return (
     <span className="inline-flex items-center gap-2">
       <span className={`inline-block h-2.5 w-2.5 rounded-full ${tone}`} />
-      <span className="font-medium text-slate-600">{label}</span>
+      <span className="font-medium text-(--text-secondary)">
+        {label}
+      </span>
     </span>
   );
 }
@@ -360,15 +433,21 @@ function Availability() {
   return (
     <Card title="Find an available room">
       <div className="mb-5">
-        <p className="text-sm text-slate-500">
-          Choose your stay dates and guest count to see which rooms are available.
+        <p className="text-sm leading-relaxed text-(--text-secondary)">
+          Choose your stay dates, guest count and preferred room type
+          to find rooms available for your reservation.
         </p>
       </div>
 
       <form onSubmit={search} className="space-y-5">
         <ErrorBanner message={error} />
 
-        <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="
+                        grid gap-4 rounded-2xl
+                        bg-(--surface-muted)
+                        p-4 sm:grid-cols-2 lg:grid-cols-4
+                        border border-(--border)
+">
           <Field label="Check-in" required>
             <Input type="date" value={form.check_in} onChange={set("check_in")} required />
           </Field>
@@ -394,36 +473,62 @@ function Availability() {
 
         <div className="flex justify-end">
           <Button onClick={search} disabled={busy || !valid}>
+            <Search size={16} />
             {busy ? "Searching..." : "Search availability"}
           </Button>
         </div>
       </form>
 
       {results !== null && (
-        <div className="mt-6 border-t border-slate-100 pt-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-6 border-t border-(--border) pt-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
-                Available rooms
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
+              <div className="flex items-center gap-2">
+                <Grid2X2 size={17} className="text-brand-600" />
+
+                <h3 className="text-base font-bold text-(--text-primary)">
+                  Available rooms
+                </h3>
+              </div>
+
+              <p className="mt-1.5 text-xs text-(--text-secondary)">
                 {date(form.check_in)} → {date(form.check_out)}
               </p>
             </div>
-            <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+
+            <span
+              className="rounded-xl border px-3 py-2 text-xs font-bold"
+              style={{
+                borderColor: "color-mix(in srgb, var(--hotel-primary) 25%, var(--border))",
+                backgroundColor: "color-mix(in srgb, var(--hotel-primary) 10%, var(--surface))",
+                color: "var(--hotel-primary)",
+              }}
+            >
               {results.length} available
             </span>
           </div>
 
           <Table
             columns={[
-              { key: "room_number", header: "Room", nowrap: true,
-                render: (r) => <span className="font-semibold text-slate-900">{r.room_number}</span> },
+              {
+                key: "room_number", header: "Room", nowrap: true,
+                render: (r) => (
+                  <span className="font-semibold text-(--text-primary)">
+                    {r.room_number}
+                  </span>
+                )
+              },
               { key: "room_type", header: "Type" },
               { key: "floor", header: "Floor", align: "right" },
               { key: "capacity", header: "Sleeps", align: "right" },
-              { key: "price_per_night", header: "Per night", align: "right",
-                render: (r) => <span className="font-semibold text-slate-800">{money(r.price_per_night)}</span> },
+              {
+                key: "price_per_night", header: "Per night", align: "right",
+                render: (r) => (
+                  <span className="font-semibold text-(--text-primary)">
+                    {money(r.price_per_night)}
+                  </span>
+                )
+              },
               { key: "status", header: "Now", render: (r) => <Badge status={r.status} /> },
             ]}
             rows={results}
@@ -432,8 +537,9 @@ function Availability() {
           />
 
           {results.length > 0 && (
-            <p className="mt-3 text-xs text-slate-500">
-              {results.length} room{results.length === 1 ? "" : "s"} free for {date(form.check_in)} → {date(form.check_out)}.
+            <p className="mt-3 text-xs text-(--text-secondary)">
+              {results.length} room{results.length === 1 ? "" : "s"} free for{" "}
+              {date(form.check_in)} → {date(form.check_out)}.
             </p>
           )}
         </div>

@@ -161,7 +161,19 @@ export async function getInvoiceByBooking(bookingId, hotelId) {
 
   try {
     const { rows } = await client.query(
-      `SELECT i.invoice_id, i.booking_id, i.subtotal, i.gst, i.gst_percent,
+      `
+        WITH numbered_invoices AS (
+        SELECT
+        invoice_id,
+        hotel_id,
+        ROW_NUMBER() OVER (
+        PARTITION BY hotel_id
+        ORDER BY invoice_id ASC
+          )::int AS display_invoice_number
+        FROM invoices
+        WHERE hotel_id = $2
+     )
+      SELECT i.invoice_id, ni.display_invoice_number, i.booking_id, i.subtotal, i.gst, i.gst_percent,
               i.discount, i.grand_total, i.generated_at,
               b.check_in, b.check_out, b.check_out - b.check_in AS nights,
               g.full_name AS guest_name, g.phone AS guest_phone,
@@ -170,6 +182,9 @@ export async function getInvoiceByBooking(bookingId, hotelId) {
               (b.check_out - b.check_in) * r.price_per_night AS room_charge,
               u.full_name AS generated_by_name
          FROM invoices i
+         JOIN numbered_invoices ni
+         ON ni.invoice_id = i.invoice_id
+         AND ni.hotel_id = i.hotel_id
          JOIN bookings b
            ON b.booking_id = i.booking_id
           AND b.hotel_id = i.hotel_id
@@ -253,43 +268,66 @@ export async function getInvoiceByBooking(bookingId, hotelId) {
 
 export async function listInvoices(query = {}, hotelId) {
   const { rows } = await pool.query(
-    `SELECT i.invoice_id, i.booking_id, i.subtotal, i.gst, i.gst_percent,
-            i.discount, i.grand_total, i.generated_at,
-            g.full_name AS guest_name, r.room_number,
-            COALESCE(
-              (
-                SELECT SUM(p.amount)
-                  FROM payments p
-                 WHERE p.booking_id = i.booking_id
-                   AND p.hotel_id = i.hotel_id
-                   AND p.payment_status = 'Completed'
-              ),
-              0
-            ) AS paid,
-            i.grand_total - COALESCE(
-              (
-                SELECT SUM(p.amount)
-                  FROM payments p
-                 WHERE p.booking_id = i.booking_id
-                   AND p.hotel_id = i.hotel_id
-                   AND p.payment_status = 'Completed'
-              ),
-              0
-            ) AS balance
-       FROM invoices i
-       JOIN bookings b
-         ON b.booking_id = i.booking_id
-        AND b.hotel_id = i.hotel_id
-       JOIN guests g
-         ON g.guest_id = b.guest_id
-        AND g.hotel_id = b.hotel_id
-       JOIN rooms r
-         ON r.room_id = b.room_id
-        AND r.hotel_id = b.hotel_id
-      WHERE i.hotel_id = $1
-        AND ($2::date IS NULL OR i.generated_at >= $2)
-        AND ($3::date IS NULL OR i.generated_at < $3::date + 1)
-      ORDER BY i.generated_at DESC`,
+    `WITH numbered_invoices AS (
+       SELECT
+         invoice_id,
+         hotel_id,
+         ROW_NUMBER() OVER (
+           PARTITION BY hotel_id
+           ORDER BY invoice_id ASC
+         )::int AS display_invoice_number
+       FROM invoices
+       WHERE hotel_id = $1
+     )
+     SELECT
+       i.invoice_id,
+       ni.display_invoice_number,
+       i.booking_id,
+       i.subtotal,
+       i.gst,
+       i.gst_percent,
+       i.discount,
+       i.grand_total,
+       i.generated_at,
+       g.full_name AS guest_name,
+       r.room_number,
+       COALESCE(
+         (
+           SELECT SUM(p.amount)
+           FROM payments p
+           WHERE p.booking_id = i.booking_id
+             AND p.hotel_id = i.hotel_id
+             AND p.payment_status = 'Completed'
+         ),
+         0
+       ) AS paid,
+       i.grand_total - COALESCE(
+         (
+           SELECT SUM(p.amount)
+           FROM payments p
+           WHERE p.booking_id = i.booking_id
+             AND p.hotel_id = i.hotel_id
+             AND p.payment_status = 'Completed'
+         ),
+         0
+       ) AS balance
+     FROM invoices i
+     JOIN numbered_invoices ni
+       ON ni.invoice_id = i.invoice_id
+       AND ni.hotel_id = i.hotel_id
+     JOIN bookings b
+       ON b.booking_id = i.booking_id
+       AND b.hotel_id = i.hotel_id
+     JOIN guests g
+       ON g.guest_id = b.guest_id
+       AND g.hotel_id = b.hotel_id
+     JOIN rooms r
+       ON r.room_id = b.room_id
+       AND r.hotel_id = b.hotel_id
+     WHERE i.hotel_id = $1
+       AND ($2::date IS NULL OR i.generated_at >= $2)
+       AND ($3::date IS NULL OR i.generated_at < $3::date + 1)
+     ORDER BY i.generated_at DESC`,
     [
       hotelId,
       query.from || null,

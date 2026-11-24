@@ -5,24 +5,29 @@
  * move drags the room's status along with it. Every one of those pairs is a
  * transaction: both writes land, or neither does.
  */
-import { pool } from '../config/db.js'
-import { notFoundError, conflict, badRequest } from '../middleware/error.js'
-import { pagination } from '../utils/sql.js'
+import { pool } from "../config/db.js";
+import { notFoundError, conflict, badRequest } from "../middleware/error.js";
+import { pagination } from "../utils/sql.js";
 import {
   assertBookingValid,
   assertTransition,
   assertRoomReadyForCheckIn,
-} from '../lib/booking-rules.js'
-import { chargesFor, settlementFor } from '../lib/billing.js'
+} from "../lib/booking-rules.js";
+import { chargesFor, settlementFor } from "../lib/billing.js";
 
 /** Booking plus the guest and room names the UI always needs alongside it. */
 const SELECT = `
-  b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+  b.booking_id,
+  ROW_NUMBER() OVER (
+    PARTITION BY b.hotel_id
+    ORDER BY b.booking_id ASC
+  ) AS display_booking_number,
+  b.guest_id, b.room_id, b.check_in, b.check_out,
   b.booking_status, b.adults, b.children, b.special_request,
-  (b.check_out - b.check_in)          AS nights,
+  (b.check_out - b.check_in) AS nights,
   g.full_name AS guest_name, g.phone AS guest_phone,
   r.room_number, r.room_type, r.price_per_night,
-  (b.check_out - b.check_in) * r.price_per_night AS room_charge`
+  (b.check_out - b.check_in) * r.price_per_night AS room_charge`;
 
 const FROM = `
   FROM bookings b
@@ -31,10 +36,10 @@ const FROM = `
    AND g.hotel_id = b.hotel_id
   JOIN rooms r
     ON r.room_id = b.room_id
-   AND r.hotel_id = b.hotel_id`
+   AND r.hotel_id = b.hotel_id`;
 
 const RETURNING = `booking_id, guest_id, room_id, check_in, check_out,
-                   booking_status, adults, children, special_request`
+                   booking_status, adults, children, special_request`;
 
 /**
  * DATE columns already arrive as 'YYYY-MM-DD' strings - see the type parser in
@@ -43,28 +48,51 @@ const RETURNING = `booking_id, guest_id, room_id, check_in, check_out,
  * because that conversion is the bug this whole arrangement exists to prevent.
  */
 const asDate = (value) => {
-  if (typeof value === 'string') return value.slice(0, 10)
+  if (typeof value === "string") return value.slice(0, 10);
   if (value instanceof Date) {
-    const pad = (n) => String(n).padStart(2, '0')
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
   }
-  return String(value)
-}
+  return String(value);
+};
 
 export async function listBookings(query = {}, hotelId) {
-  const { limit, offset, page } = pagination(query)
+  const { limit, offset, page } = pagination(query);
 
   const { rows } = await pool.query(
-    `SELECT ${SELECT}, COUNT(*) OVER () AS total_count ${FROM}
-      WHERE b.hotel_id = $1
-        AND ($2::text IS NULL OR b.booking_status = $2)
-        AND ($3::int  IS NULL OR b.guest_id       = $3)
-        AND ($4::int  IS NULL OR b.room_id        = $4)
-        -- overlap, not containment: a stay spanning the window counts
-        AND ($5::date IS NULL OR b.check_out > $5)
-        AND ($6::date IS NULL OR b.check_in  < $6)
-      ORDER BY b.check_in DESC, b.booking_id DESC
-      LIMIT $7 OFFSET $8`,
+    `WITH numbered_bookings AS (
+   SELECT
+     b.*,
+     ROW_NUMBER() OVER (
+       PARTITION BY b.hotel_id
+       ORDER BY b.booking_id ASC
+     ) AS display_booking_number
+   FROM bookings b
+ )
+ SELECT
+   b.display_booking_number,
+   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_status, b.adults, b.children, b.special_request,
+   (b.check_out - b.check_in) AS nights,
+   g.full_name AS guest_name, g.phone AS guest_phone,
+   r.room_number, r.room_type, r.price_per_night,
+   (b.check_out - b.check_in) * r.price_per_night AS room_charge,
+   COUNT(*) OVER () AS total_count
+ FROM numbered_bookings b
+ JOIN guests g
+   ON g.guest_id = b.guest_id
+  AND g.hotel_id = b.hotel_id
+ JOIN rooms r
+   ON r.room_id = b.room_id
+  AND r.hotel_id = b.hotel_id
+ WHERE b.hotel_id = $1
+   AND ($2::text IS NULL OR b.booking_status = $2)
+   AND ($3::int IS NULL OR b.guest_id = $3)
+   AND ($4::int IS NULL OR b.room_id = $4)
+   AND ($5::date IS NULL OR b.check_out > $5)
+   AND ($6::date IS NULL OR b.check_in < $6)
+ ORDER BY b.check_in DESC, b.booking_id DESC
+ LIMIT $7 OFFSET $8`,
     [
       hotelId,
       query.status || null,
@@ -74,15 +102,15 @@ export async function listBookings(query = {}, hotelId) {
       query.to || null,
       limit,
       offset,
-    ]
-  )
+    ],
+  );
 
-  const total = rows.length ? Number(rows[0].total_count) : 0
+  const total = rows.length ? Number(rows[0].total_count) : 0;
 
   return {
     data: rows.map(({ total_count, ...b }) => b),
     meta: { page, limit, total, pages: Math.ceil(total / limit) },
-  }
+  };
 }
 
 /**
@@ -99,21 +127,20 @@ export async function listBookings(query = {}, hotelId) {
  * for an unbounded range. Cancelled bookings are dropped in SQL, not in the
  * client, so they never occupy a lane or the response.
  */
-const CALENDAR_MAX_DAYS = 92
+const CALENDAR_MAX_DAYS = 92;
 
 export async function calendarBookings({ from, to }, hotelId) {
   // from/to are already YYYY-MM-DD strings (validated by the controller).
-  if (from >= to) throw badRequest("`from` must be before `to`.")
+  if (from >= to) throw badRequest("`from` must be before `to`.");
 
   const span =
-    (Date.parse(`${to}T00:00:00Z`) -
-      Date.parse(`${from}T00:00:00Z`)) /
-    86_400_000
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+    86_400_000;
 
   if (span > CALENDAR_MAX_DAYS) {
     throw badRequest(
-      `The calendar window cannot exceed ${CALENDAR_MAX_DAYS} days.`
-    )
+      `The calendar window cannot exceed ${CALENDAR_MAX_DAYS} days.`,
+    );
   }
 
   const { rows } = await pool.query(
@@ -132,17 +159,17 @@ export async function calendarBookings({ from, to }, hotelId) {
         AND b.check_out > $2::date   -- overlaps the window...
         AND b.check_in  < $3::date   -- ...on the half-open interval
       ORDER BY r.room_number, b.check_in, b.booking_id`,
-    [hotelId, from, to]
-  )
+    [hotelId, from, to],
+  );
 
-  return rows
+  return rows;
 }
 
 async function findBooking(
   client,
   bookingId,
   hotelId,
-  { forUpdate = false } = {}
+  { forUpdate = false } = {},
 ) {
   const { rows } = await client.query(
     `SELECT booking_id, guest_id, room_id, check_in, check_out,
@@ -150,15 +177,15 @@ async function findBooking(
        FROM bookings
       WHERE booking_id = $1
         AND hotel_id = $2
-      ${forUpdate ? 'FOR UPDATE' : ''}`,
-    [bookingId, hotelId]
-  )
+      ${forUpdate ? "FOR UPDATE" : ""}`,
+    [bookingId, hotelId],
+  );
 
   if (!rows[0]) {
-    throw notFoundError(`No booking with id ${bookingId}.`)
+    throw notFoundError(`No booking with id ${bookingId}.`);
   }
 
-  return rows[0]
+  return rows[0];
 }
 
 /**
@@ -170,19 +197,41 @@ async function findBooking(
  * "balance".
  */
 export async function getBooking(bookingId, hotelId) {
-  const client = await pool.connect()
+  const client = await pool.connect();
 
   try {
     const { rows } = await client.query(
-      `SELECT ${SELECT}
-         ${FROM}
-        WHERE b.booking_id = $1
-          AND b.hotel_id = $2`,
-      [bookingId, hotelId]
-    )
+      `WITH numbered_bookings AS (
+   SELECT
+     b.*,
+     ROW_NUMBER() OVER (
+       PARTITION BY b.hotel_id
+       ORDER BY b.booking_id ASC
+     ) AS display_booking_number
+   FROM bookings b
+ )
+ SELECT
+   b.display_booking_number,
+   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_status, b.adults, b.children, b.special_request,
+   (b.check_out - b.check_in) AS nights,
+   g.full_name AS guest_name, g.phone AS guest_phone,
+   r.room_number, r.room_type, r.price_per_night,
+   (b.check_out - b.check_in) * r.price_per_night AS room_charge
+ FROM numbered_bookings b
+ JOIN guests g
+   ON g.guest_id = b.guest_id
+  AND g.hotel_id = b.hotel_id
+ JOIN rooms r
+   ON r.room_id = b.room_id
+  AND r.hotel_id = b.hotel_id
+ WHERE b.booking_id = $1
+   AND b.hotel_id = $2`,
+      [bookingId, hotelId],
+    );
 
     if (!rows[0]) {
-      throw notFoundError(`No booking with id ${bookingId}.`)
+      throw notFoundError(`No booking with id ${bookingId}.`);
     }
 
     const [charges, money, payments, invoice, food] = await Promise.all([
@@ -195,7 +244,7 @@ export async function getBooking(bookingId, hotelId) {
           WHERE booking_id = $1
             AND hotel_id = $2
           ORDER BY paid_at, payment_id`,
-        [bookingId, hotelId]
+        [bookingId, hotelId],
       ),
       client.query(
         `SELECT invoice_id, subtotal, gst, gst_percent, discount, grand_total,
@@ -203,7 +252,7 @@ export async function getBooking(bookingId, hotelId) {
            FROM invoices
           WHERE booking_id = $1
             AND hotel_id = $2`,
-        [bookingId, hotelId]
+        [bookingId, hotelId],
       ),
       client.query(
         `SELECT order_id, order_time, total_amount, status
@@ -211,11 +260,11 @@ export async function getBooking(bookingId, hotelId) {
           WHERE booking_id = $1
             AND hotel_id = $2
           ORDER BY order_time`,
-        [bookingId, hotelId]
+        [bookingId, hotelId],
       ),
-    ])
+    ]);
 
-    const invoiceRow = invoice.rows[0] ?? null
+    const invoiceRow = invoice.rows[0] ?? null;
 
     // The invoice is stamped at the moment it is raised (see invoice.service.js
     // and lib/billing.js) and deliberately never rewritten afterwards. But
@@ -229,7 +278,7 @@ export async function getBooking(bookingId, hotelId) {
     // no longer agree with the Subtotal/GST/Total below.
     const invoiceIsStale = invoiceRow
       ? Number(charges.subtotal) !== Number(invoiceRow.subtotal)
-      : false
+      : false;
 
     return {
       ...rows[0],
@@ -242,9 +291,9 @@ export async function getBooking(bookingId, hotelId) {
       invoice_stale: invoiceIsStale,
       payments: payments.rows,
       food_orders: food.rows,
-    }
+    };
   } finally {
-    client.release()
+    client.release();
   }
 }
 
@@ -271,21 +320,21 @@ export async function getBooking(bookingId, hotelId) {
  * server's, for the same reason the calendar queries elsewhere use it.
  */
 export async function createBooking(data, hotelId) {
-  const client = await pool.connect()
+  const client = await pool.connect();
 
   try {
-    await client.query('BEGIN')
+    await client.query("BEGIN");
 
     const { rows: dateCheck } = await client.query(
       `SELECT $1::date < CURRENT_DATE AS is_past`,
-      [data.check_in]
-    )
+      [data.check_in],
+    );
 
     if (dateCheck[0].is_past) {
-      throw badRequest('check_in cannot be before today.')
+      throw badRequest("check_in cannot be before today.");
     }
 
-    await assertBookingValid(client, data, { hotelId })
+    await assertBookingValid(client, data, { hotelId });
 
     const { rows } = await client.query(
       `INSERT INTO bookings
@@ -302,8 +351,8 @@ export async function createBooking(data, hotelId) {
         data.adults,
         data.children,
         data.special_request,
-      ]
-    )
+      ],
+    );
 
     // A booking starting today reserves the room now. A booking for next month
     // changes nothing today - availability is a question about this table, not
@@ -315,16 +364,16 @@ export async function createBooking(data, hotelId) {
           AND hotel_id = $3
           AND status = 'Available'
           AND $2::date = CURRENT_DATE`,
-      [data.room_id, data.check_in, hotelId]
-    )
+      [data.room_id, data.check_in, hotelId],
+    );
 
-    await client.query('COMMIT')
-    return rows[0]
+    await client.query("COMMIT");
+    return rows[0];
   } catch (err) {
-    await client.query('ROLLBACK')
-    throw err
+    await client.query("ROLLBACK");
+    throw err;
   } finally {
-    client.release()
+    client.release();
   }
 }
 
@@ -336,22 +385,19 @@ export async function createBooking(data, hotelId) {
  * smuggle an invalid combination past a rule that only looked at one field.
  */
 export async function updateBooking(bookingId, data, hotelId) {
-  const client = await pool.connect()
+  const client = await pool.connect();
 
   try {
-    await client.query('BEGIN')
+    await client.query("BEGIN");
 
-    const existing = await findBooking(
-      client,
-      bookingId,
-      hotelId,
-      { forUpdate: true }
-    )
+    const existing = await findBooking(client, bookingId, hotelId, {
+      forUpdate: true,
+    });
 
-    if (existing.booking_status !== 'Confirmed') {
+    if (existing.booking_status !== "Confirmed") {
       throw conflict(
-        `Only a Confirmed booking can be changed; this one is ${existing.booking_status}.`
-      )
+        `Only a Confirmed booking can be changed; this one is ${existing.booking_status}.`,
+      );
     }
 
     /**
@@ -370,12 +416,12 @@ export async function updateBooking(bookingId, data, hotelId) {
         data.special_request !== undefined
           ? data.special_request
           : existing.special_request,
-    }
+    };
 
     await assertBookingValid(client, merged, {
       bookingId,
       hotelId,
-    })
+    });
 
     /**
      * Every column is written, from the merged object. A dynamically built SET
@@ -400,8 +446,8 @@ export async function updateBooking(bookingId, data, hotelId) {
         merged.children,
         merged.special_request,
         hotelId,
-      ]
-    )
+      ],
+    );
 
     // Moving to a different room frees the old one if it was only held.
     if (merged.room_id !== existing.room_id) {
@@ -419,8 +465,8 @@ export async function updateBooking(bookingId, data, hotelId) {
                  AND check_in = CURRENT_DATE
                  AND booking_status = 'Confirmed'
             )`,
-        [existing.room_id, hotelId]
-      )
+        [existing.room_id, hotelId],
+      );
     }
 
     await client.query(
@@ -430,16 +476,16 @@ export async function updateBooking(bookingId, data, hotelId) {
           AND hotel_id = $3
           AND status = 'Available'
           AND $2::date = CURRENT_DATE`,
-      [merged.room_id, merged.check_in, hotelId]
-    )
+      [merged.room_id, merged.check_in, hotelId],
+    );
 
-    await client.query('COMMIT')
-    return rows[0]
+    await client.query("COMMIT");
+    return rows[0];
   } catch (err) {
-    await client.query('ROLLBACK')
-    throw err
+    await client.query("ROLLBACK");
+    throw err;
   } finally {
-    client.release()
+    client.release();
   }
 }
 
@@ -449,22 +495,19 @@ export async function updateBooking(bookingId, data, hotelId) {
  * updated" is not a state the database can be left in.
  */
 async function transition(bookingId, to, hotelId, mutate) {
-  const client = await pool.connect()
+  const client = await pool.connect();
 
   try {
-    await client.query('BEGIN')
+    await client.query("BEGIN");
 
-    const booking = await findBooking(
-      client,
-      bookingId,
-      hotelId,
-      { forUpdate: true }
-    )
+    const booking = await findBooking(client, bookingId, hotelId, {
+      forUpdate: true,
+    });
 
-    assertTransition(booking.booking_status, to)
+    assertTransition(booking.booking_status, to);
 
     // The guard runs BEFORE the write, so a refusal rolls back nothing.
-    if (mutate) await mutate(client, booking, hotelId)
+    if (mutate) await mutate(client, booking, hotelId);
 
     const { rows } = await client.query(
       `UPDATE bookings
@@ -472,16 +515,16 @@ async function transition(bookingId, to, hotelId, mutate) {
         WHERE booking_id = $1
           AND hotel_id = $3
         RETURNING ${RETURNING}`,
-      [bookingId, to, hotelId]
-    )
+      [bookingId, to, hotelId],
+    );
 
-    await client.query('COMMIT')
-    return rows[0]
+    await client.query("COMMIT");
+    return rows[0];
   } catch (err) {
-    await client.query('ROLLBACK')
-    throw err
+    await client.query("ROLLBACK");
+    throw err;
   } finally {
-    client.release()
+    client.release();
   }
 }
 
@@ -489,27 +532,27 @@ async function transition(bookingId, to, hotelId, mutate) {
 export async function checkIn(bookingId, hotelId) {
   return transition(
     bookingId,
-    'CheckedIn',
+    "CheckedIn",
     hotelId,
     async (client, booking, hotelId) => {
       const { rows } = await client.query(
         `SELECT CURRENT_DATE < $1::date AS too_early,
                 CURRENT_DATE >= $2::date AS already_over`,
-        [booking.check_in, booking.check_out]
-      )
+        [booking.check_in, booking.check_out],
+      );
 
       if (rows[0].too_early) {
         throw badRequest(
           `This booking starts on ${asDate(booking.check_in)}; ` +
-            `it cannot be checked in yet.`
-        )
+            `it cannot be checked in yet.`,
+        );
       }
 
       if (rows[0].already_over) {
         throw conflict(
           `This booking ended on ${asDate(booking.check_out)}. ` +
-            `Create a new booking instead of checking in against an expired one.`
-        )
+            `Create a new booking instead of checking in against an expired one.`,
+        );
       }
 
       // Maintenance, an unfinished clean, or another guest still in the room.
@@ -517,18 +560,18 @@ export async function checkIn(bookingId, hotelId) {
         client,
         booking.room_id,
         booking.booking_id,
-        hotelId
-      )
+        hotelId,
+      );
 
       await client.query(
         `UPDATE rooms
             SET status = 'Occupied'
           WHERE room_id = $1
             AND hotel_id = $2`,
-        [booking.room_id, hotelId]
-      )
-    }
-  )
+        [booking.room_id, hotelId],
+      );
+    },
+  );
 }
 
 /**
@@ -564,7 +607,7 @@ export async function checkIn(bookingId, hotelId) {
 export async function checkOut(bookingId, hotelId) {
   return transition(
     bookingId,
-    'CheckedOut',
+    "CheckedOut",
     hotelId,
     async (client, booking, hotelId) => {
       await client.query(
@@ -575,16 +618,16 @@ export async function checkOut(bookingId, hotelId) {
             AND hotel_id = $2
             AND CURRENT_DATE >= check_in
             AND CURRENT_DATE < check_out`,
-        [booking.booking_id, hotelId]
-      )
+        [booking.booking_id, hotelId],
+      );
 
       await client.query(
         `UPDATE rooms
             SET status = 'Cleaning'
           WHERE room_id = $1
             AND hotel_id = $2`,
-        [booking.room_id, hotelId]
-      )
+        [booking.room_id, hotelId],
+      );
 
       // One open task per departure, not one per click.
       await client.query(
@@ -601,17 +644,17 @@ export async function checkOut(bookingId, hotelId) {
           hotelId,
           booking.room_id,
           `Departure clean for booking #${booking.booking_id}`,
-        ]
-      )
-    }
-  )
+        ],
+      );
+    },
+  );
 }
 
 /** Cancel: the room goes back on sale immediately if it was only Reserved. */
 export async function cancelBooking(bookingId, hotelId) {
   return transition(
     bookingId,
-    'Cancelled',
+    "Cancelled",
     hotelId,
     async (client, booking, hotelId) => {
       await client.query(
@@ -629,10 +672,10 @@ export async function cancelBooking(bookingId, hotelId) {
                  AND check_in = CURRENT_DATE
                  AND booking_status = 'Confirmed'
             )`,
-        [booking.room_id, booking.booking_id, hotelId]
-      )
-    }
-  )
+        [booking.room_id, booking.booking_id, hotelId],
+      );
+    },
+  );
 }
 
 /**
@@ -645,22 +688,68 @@ export async function cancelBooking(bookingId, hotelId) {
 export async function todayMovements(hotelId) {
   const [arrivals, departures] = await Promise.all([
     pool.query(
-      `SELECT ${SELECT} ${FROM}
-        WHERE b.hotel_id = $1
-          AND b.check_in = CURRENT_DATE
-          AND b.booking_status = 'Confirmed'
-        ORDER BY r.room_number`,
-      [hotelId]
+     `WITH numbered_bookings AS (
+   SELECT
+     b.*,
+     ROW_NUMBER() OVER (
+       PARTITION BY b.hotel_id
+       ORDER BY b.booking_id ASC
+     ) AS display_booking_number
+   FROM bookings b
+ )
+ SELECT
+   b.display_booking_number,
+   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_status, b.adults, b.children, b.special_request,
+   (b.check_out - b.check_in) AS nights,
+   g.full_name AS guest_name, g.phone AS guest_phone,
+   r.room_number, r.room_type, r.price_per_night,
+   (b.check_out - b.check_in) * r.price_per_night AS room_charge
+ FROM numbered_bookings b
+ JOIN guests g
+   ON g.guest_id = b.guest_id
+  AND g.hotel_id = b.hotel_id
+ JOIN rooms r
+   ON r.room_id = b.room_id
+  AND r.hotel_id = b.hotel_id
+ WHERE b.hotel_id = $1
+   AND b.check_in = CURRENT_DATE
+   AND b.booking_status = 'Confirmed'
+ ORDER BY r.room_number`,
+      [hotelId],
     ),
     pool.query(
-      `SELECT ${SELECT} ${FROM}
-        WHERE b.hotel_id = $1
-          AND b.check_out = CURRENT_DATE
-          AND b.booking_status = 'CheckedIn'
-        ORDER BY r.room_number`,
-      [hotelId]
+     `WITH numbered_bookings AS (
+   SELECT
+     b.*,
+     ROW_NUMBER() OVER (
+       PARTITION BY b.hotel_id
+       ORDER BY b.booking_id ASC
+     ) AS display_booking_number
+   FROM bookings b
+ )
+ SELECT
+   b.display_booking_number,
+   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_status, b.adults, b.children, b.special_request,
+   (b.check_out - b.check_in) AS nights,
+   g.full_name AS guest_name, g.phone AS guest_phone,
+   r.room_number, r.room_type, r.price_per_night,
+   (b.check_out - b.check_in) * r.price_per_night AS room_charge
+ FROM numbered_bookings b
+ JOIN guests g
+   ON g.guest_id = b.guest_id
+  AND g.hotel_id = b.hotel_id
+ JOIN rooms r
+   ON r.room_id = b.room_id
+  AND r.hotel_id = b.hotel_id
+ WHERE b.hotel_id = $1
+  AND b.check_out = CURRENT_DATE
+  AND b.booking_status = 'CheckedIn'
+ORDER BY r.room_number`,
+      [hotelId],
     ),
-  ])
+  ]);
 
-  return { arrivals: arrivals.rows, departures: departures.rows }
+  return { arrivals: arrivals.rows, departures: departures.rows };
 }

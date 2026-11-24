@@ -228,60 +228,143 @@ export async function guestOverview(guestId, hotelId) {
 
   const [bookings, payments, invoices, foodOrders, invoiceFood] = await Promise.all([
     pool.query(
-      `SELECT b.booking_id, b.check_in, b.check_out, b.booking_status,
-              b.adults, b.children, r.room_number, r.room_type
-         FROM bookings b
-         JOIN rooms r
-           ON r.room_id = b.room_id
-          AND r.hotel_id = b.hotel_id
-        WHERE b.guest_id = $1
-          AND b.hotel_id = $2
-        ORDER BY b.check_in DESC, b.booking_id DESC`,
+      `WITH numbered_bookings AS (
+     SELECT
+       b.*,
+       ROW_NUMBER() OVER (
+         PARTITION BY b.hotel_id
+         ORDER BY b.booking_id ASC
+       ) AS display_booking_number
+     FROM bookings b
+   )
+   SELECT
+     b.booking_id,
+     b.display_booking_number,
+     b.check_in,
+     b.check_out,
+     b.booking_status,
+     b.adults,
+     b.children,
+     r.room_number,
+     r.room_type
+   FROM numbered_bookings b
+   JOIN rooms r
+     ON r.room_id = b.room_id
+    AND r.hotel_id = b.hotel_id
+   WHERE b.guest_id = $1
+     AND b.hotel_id = $2
+   ORDER BY b.check_in DESC, b.booking_id DESC`,
       [guestId, hotelId]
     ),
     pool.query(
-      `SELECT p.payment_id, p.booking_id, p.amount, p.payment_method,
-              p.payment_status, p.transaction_id, p.paid_at
-         FROM payments p
-         JOIN bookings b
-           ON b.booking_id = p.booking_id
-          AND b.hotel_id = p.hotel_id
-        WHERE b.guest_id = $1
-          AND b.hotel_id = $2
-        ORDER BY p.paid_at DESC, p.payment_id DESC`,
+      `WITH numbered_bookings AS (
+     SELECT
+       b.*,
+       ROW_NUMBER() OVER (
+         PARTITION BY b.hotel_id
+         ORDER BY b.booking_id ASC
+       ) AS display_booking_number
+     FROM bookings b
+   )
+   SELECT
+     p.payment_id,
+     p.booking_id,
+     b.display_booking_number,
+     p.amount,
+     p.payment_method,
+     p.payment_status,
+     p.transaction_id,
+     p.paid_at
+   FROM payments p
+   JOIN numbered_bookings b
+     ON b.booking_id = p.booking_id
+    AND b.hotel_id = p.hotel_id
+   WHERE b.guest_id = $1
+     AND b.hotel_id = $2
+   ORDER BY p.paid_at DESC, p.payment_id DESC`,
       [guestId, hotelId]
     ),
+
     pool.query(
-      `SELECT i.invoice_id, i.booking_id, i.subtotal, i.gst, i.gst_percent,
-              i.discount, i.grand_total, i.generated_at,
-              r.room_number, r.price_per_night,
-              b.check_out - b.check_in AS nights,
-              (b.check_out - b.check_in) * r.price_per_night AS room_charge
-         FROM invoices i
-         JOIN bookings b
-           ON b.booking_id = i.booking_id
-          AND b.hotel_id = i.hotel_id
-         JOIN rooms r
-           ON r.room_id = b.room_id
-          AND r.hotel_id = b.hotel_id
-        WHERE b.guest_id = $1
-          AND b.hotel_id = $2
-        ORDER BY i.generated_at DESC, i.invoice_id DESC`,
+      `WITH numbered_bookings AS (
+     SELECT
+       b.*,
+       ROW_NUMBER() OVER (
+         PARTITION BY b.hotel_id
+         ORDER BY b.booking_id ASC
+       ) AS display_booking_number
+     FROM bookings b
+   ),
+   numbered_invoices AS (
+     SELECT
+       i.invoice_id,
+       i.hotel_id,
+       ROW_NUMBER() OVER (
+         PARTITION BY i.hotel_id
+         ORDER BY i.invoice_id ASC
+       )::int AS display_invoice_number
+     FROM invoices i
+   )
+   SELECT
+     i.invoice_id,
+     ni.display_invoice_number,
+     i.booking_id,
+     b.display_booking_number,
+     i.subtotal,
+     i.gst,
+     i.gst_percent,
+     i.discount,
+     i.grand_total,
+     i.generated_at,
+     r.room_number,
+     r.price_per_night,
+     b.check_out - b.check_in AS nights,
+     (b.check_out - b.check_in) * r.price_per_night AS room_charge
+   FROM invoices i
+   JOIN numbered_invoices ni
+     ON ni.invoice_id = i.invoice_id
+    AND ni.hotel_id = i.hotel_id
+   JOIN numbered_bookings b
+     ON b.booking_id = i.booking_id
+    AND b.hotel_id = i.hotel_id
+   JOIN rooms r
+     ON r.room_id = b.room_id
+    AND r.hotel_id = b.hotel_id
+   WHERE b.guest_id = $1
+     AND b.hotel_id = $2
+   ORDER BY i.generated_at DESC, i.invoice_id DESC`,
       [guestId, hotelId]
     ),
+
     pool.query(
-      `SELECT fo.order_id, fo.booking_id, fo.room_id, fo.order_time,
-              fo.status, fo.total_amount, r.room_number
-         FROM food_orders fo
-         JOIN bookings b
-           ON b.booking_id = fo.booking_id
-          AND b.hotel_id = fo.hotel_id
-         JOIN rooms r
-           ON r.room_id = fo.room_id
-          AND r.hotel_id = fo.hotel_id
-        WHERE b.guest_id = $1
-          AND b.hotel_id = $2
-        ORDER BY fo.order_time DESC, fo.order_id DESC`,
+      `WITH numbered_bookings AS (
+     SELECT
+       b.*,
+       ROW_NUMBER() OVER (
+         PARTITION BY b.hotel_id
+         ORDER BY b.booking_id ASC
+       ) AS display_booking_number
+     FROM bookings b
+   )
+   SELECT
+     fo.order_id,
+     fo.booking_id,
+     b.display_booking_number,
+     fo.room_id,
+     fo.order_time,
+     fo.status,
+     fo.total_amount,
+     r.room_number
+   FROM food_orders fo
+   JOIN numbered_bookings b
+     ON b.booking_id = fo.booking_id
+    AND b.hotel_id = fo.hotel_id
+   JOIN rooms r
+     ON r.room_id = fo.room_id
+    AND r.hotel_id = fo.hotel_id
+   WHERE b.guest_id = $1
+     AND b.hotel_id = $2
+   ORDER BY fo.order_time DESC, fo.order_id DESC`,
       [guestId, hotelId]
     ),
     /**
@@ -298,31 +381,180 @@ export async function guestOverview(guestId, hotelId) {
      * own subtotal/GST/grand total are read as stamped.
      */
     pool.query(
-      `SELECT i.invoice_id, fo.order_id, fo.order_time, fo.total_amount,
-              COALESCE(
-                json_agg(json_build_object('food_name', fi.food_name,
-                                           'quantity', fi.quantity,
-                                           'price', fi.price)
-                         ORDER BY fi.item_id)
-                  FILTER (WHERE fi.item_id IS NOT NULL),
-                '[]'::json
-              ) AS items
-         FROM invoices i
-         JOIN bookings b
-           ON b.booking_id = i.booking_id
-          AND b.hotel_id = i.hotel_id
-         JOIN food_orders fo
-           ON fo.booking_id = i.booking_id
-          AND fo.hotel_id = i.hotel_id
-          AND fo.status <> 'Cancelled'
-          AND fo.order_time <= i.generated_at
-         LEFT JOIN food_order_items fi
-           ON fi.order_id = fo.order_id
-          AND fi.hotel_id = fo.hotel_id
-        WHERE b.guest_id = $1
-          AND b.hotel_id = $2
-        GROUP BY i.invoice_id, fo.order_id
-        ORDER BY i.invoice_id, fo.order_time, fo.order_id`,
+      `WITH numbered_bookings AS (
+     SELECT
+       b.*,
+       ROW_NUMBER() OVER (
+         PARTITION BY b.hotel_id
+         ORDER BY b.booking_id ASC
+       ) AS display_booking_number
+     FROM bookings b
+   )
+   SELECT
+     i.invoice_id,
+     fo.order_id,
+     fo.order_time,
+     fo.total_amount,
+     b.display_booking_number,
+     COALESCE(
+       json_agg(
+         json_build_object(
+           'food_name', fi.food_name,
+           'quantity', fi.quantity,
+           'price', fi.price
+         )
+         ORDER BY fi.item_id
+       ) FILTER (WHERE fi.item_id IS NOT NULL),
+       '[]'::json
+     ) AS items
+   FROM invoices i
+   JOIN numbered_bookings b
+     ON b.booking_id = i.booking_id
+    AND b.hotel_id = i.hotel_id
+   JOIN food_orders fo
+     ON fo.booking_id = i.booking_id
+    AND fo.hotel_id = i.hotel_id
+    AND fo.status <> 'Cancelled'
+    AND fo.order_time <= i.generated_at
+   LEFT JOIN food_order_items fi
+     ON fi.order_id = fo.order_id
+    AND fi.hotel_id = fo.hotel_id
+   WHERE b.guest_id = $1
+     AND b.hotel_id = $2
+   GROUP BY i.invoice_id, fo.order_id, b.display_booking_number
+   ORDER BY i.invoice_id, fo.order_time, fo.order_id`,
+      [guestId, hotelId]
+    ), pool.query(
+      `WITH numbered_bookings AS (
+     SELECT
+       b.*,
+       ROW_NUMBER() OVER (
+         PARTITION BY b.hotel_id
+         ORDER BY b.booking_id ASC
+       ) AS display_booking_number
+     FROM bookings b
+   )
+   SELECT
+     i.invoice_id,
+     fo.order_id,
+     fo.order_time,
+     fo.total_amount,
+     b.display_booking_number,
+     COALESCE(
+       json_agg(
+         json_build_object(
+           'food_name', fi.food_name,
+           'quantity', fi.quantity,
+           'price', fi.price
+         )
+         ORDER BY fi.item_id
+       ) FILTER (WHERE fi.item_id IS NOT NULL),
+       '[]'::json
+     ) AS items
+   FROM invoices i
+   JOIN numbered_bookings b
+     ON b.booking_id = i.booking_id
+    AND b.hotel_id = i.hotel_id
+   JOIN food_orders fo
+     ON fo.booking_id = i.booking_id
+    AND fo.hotel_id = i.hotel_id
+    AND fo.status <> 'Cancelled'
+    AND fo.order_time <= i.generated_at
+   LEFT JOIN food_order_items fi
+     ON fi.order_id = fo.order_id
+    AND fi.hotel_id = fo.hotel_id
+   WHERE b.guest_id = $1
+     AND b.hotel_id = $2
+   GROUP BY i.invoice_id, fo.order_id, b.display_booking_number
+   ORDER BY i.invoice_id, fo.order_time, fo.order_id`,
+      [guestId, hotelId]
+    ), pool.query(
+      `WITH numbered_bookings AS (
+     SELECT
+       b.*,
+       ROW_NUMBER() OVER (
+         PARTITION BY b.hotel_id
+         ORDER BY b.booking_id ASC
+       ) AS display_booking_number
+     FROM bookings b
+   )
+   SELECT
+     i.invoice_id,
+     fo.order_id,
+     fo.order_time,
+     fo.total_amount,
+     b.display_booking_number,
+     COALESCE(
+       json_agg(
+         json_build_object(
+           'food_name', fi.food_name,
+           'quantity', fi.quantity,
+           'price', fi.price
+         )
+         ORDER BY fi.item_id
+       ) FILTER (WHERE fi.item_id IS NOT NULL),
+       '[]'::json
+     ) AS items
+   FROM invoices i
+   JOIN numbered_bookings b
+     ON b.booking_id = i.booking_id
+    AND b.hotel_id = i.hotel_id
+   JOIN food_orders fo
+     ON fo.booking_id = i.booking_id
+    AND fo.hotel_id = i.hotel_id
+    AND fo.status <> 'Cancelled'
+    AND fo.order_time <= i.generated_at
+   LEFT JOIN food_order_items fi
+     ON fi.order_id = fo.order_id
+    AND fi.hotel_id = fo.hotel_id
+   WHERE b.guest_id = $1
+     AND b.hotel_id = $2
+   GROUP BY i.invoice_id, fo.order_id, b.display_booking_number
+   ORDER BY i.invoice_id, fo.order_time, fo.order_id`,
+      [guestId, hotelId]
+    ), pool.query(
+      `WITH numbered_bookings AS (
+     SELECT
+       b.*,
+       ROW_NUMBER() OVER (
+         PARTITION BY b.hotel_id
+         ORDER BY b.booking_id ASC
+       ) AS display_booking_number
+     FROM bookings b
+   )
+   SELECT
+     i.invoice_id,
+     fo.order_id,
+     fo.order_time,
+     fo.total_amount,
+     b.display_booking_number,
+     COALESCE(
+       json_agg(
+         json_build_object(
+           'food_name', fi.food_name,
+           'quantity', fi.quantity,
+           'price', fi.price
+         )
+         ORDER BY fi.item_id
+       ) FILTER (WHERE fi.item_id IS NOT NULL),
+       '[]'::json
+     ) AS items
+   FROM invoices i
+   JOIN numbered_bookings b
+     ON b.booking_id = i.booking_id
+    AND b.hotel_id = i.hotel_id
+   JOIN food_orders fo
+     ON fo.booking_id = i.booking_id
+    AND fo.hotel_id = i.hotel_id
+    AND fo.status <> 'Cancelled'
+    AND fo.order_time <= i.generated_at
+   LEFT JOIN food_order_items fi
+     ON fi.order_id = fo.order_id
+    AND fi.hotel_id = fo.hotel_id
+   WHERE b.guest_id = $1
+     AND b.hotel_id = $2
+   GROUP BY i.invoice_id, fo.order_id, b.display_booking_number
+   ORDER BY i.invoice_id, fo.order_time, fo.order_id`,
       [guestId, hotelId]
     ),
   ]);
@@ -351,6 +583,7 @@ export async function guestOverview(guestId, hotelId) {
   const current_stay = active
     ? {
       booking_id: active.booking_id,
+      display_booking_number: active.display_booking_number,
       room_number: active.room_number,
       check_in: active.check_in,
       check_out: active.check_out,

@@ -54,6 +54,21 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
+
+
+  async function register(payload) {
+    try {
+      await api.post("/auth/register", payload);
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        message: errorMessage(error),
+      };
+    }
+  }
+
+
   const logout = useCallback(() => {
     tokenStore.clear()
     setUser(null)
@@ -68,7 +83,7 @@ export function AuthProvider({ children }) {
    * because the value would be a brand-new object each time.
    */
   const value = useMemo(
-    () => ({ user, loading, login, logout, role: user?.role ?? null }),
+    () => ({ user, loading, login, register, logout, role: user?.role ?? null }),
     [user, loading, login, logout]
   )
 
