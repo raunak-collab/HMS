@@ -12,7 +12,7 @@
  * The running figure while you build the cart is labelled an estimate, because
  * the figure that reaches the bill is the one Postgres computes.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useResource, useMutation } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
 import { dateTime, money } from "../lib/format.js";
@@ -48,6 +48,8 @@ export default function Restaurant() {
 
   const [creating, setCreating] = useState(false);
   const [viewing, setViewing] = useState(null);
+
+  const [notice, setNotice] = useState("");
 
   const columns = [
     {
@@ -117,7 +119,13 @@ export default function Restaurant() {
             Open
           </Button>
           {canCook && NEXT[o.status]?.length > 0 && (
-            <StatusButtons order={o} onDone={orders.reload} />
+            <StatusButtons
+              order={o}
+              onDone={(message) => {
+                setNotice(message);
+                orders.reload();
+              }}
+            />
           )}
         </div>
       ),
@@ -175,6 +183,12 @@ export default function Restaurant() {
         </div>
       </div>
 
+      {notice && (
+        <Notice
+          message={notice}
+          onClear={() => setNotice("")}
+        />
+      )}
 
 
       <Card
@@ -264,7 +278,14 @@ function StatusButtons({ order, onDone }) {
     const result = await run((api) =>
       api.patch(`/food-orders/${order.order_id}/status`, { status })
     );
-    if (result.ok) onDone();
+
+    if (result.ok) {
+      const orderNumber = String(order.display_order_number).padStart(3, "0");
+
+      onDone(
+        `Order ORD-${orderNumber} status updated to ${status}.`
+      );
+    }
   }
 
   return next.map((s) => (
@@ -931,5 +952,56 @@ function OrderDetail({ order, onClose }) {
       )}
     </Modal>
 
+  );
+}
+
+function Notice({ message, onClear }) {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    ref.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+
+    const timer = setTimeout(onClear, 4000);
+
+    return () => clearTimeout(timer);
+  }, [message, onClear]);
+
+  return (
+    <div
+      ref={ref}
+      role="status"
+      className="
+        scroll-mt-24 flex items-start justify-between gap-3
+        rounded-xl border border-emerald-200 bg-emerald-50
+        px-4 py-3 text-sm text-emerald-800 shadow-sm
+      "
+    >
+      <div className="flex items-start gap-2">
+        <span className="
+          mt-0.5 flex h-5 w-5 shrink-0 items-center
+          justify-center rounded-full bg-emerald-100
+          text-xs font-bold text-emerald-700
+        ">
+          ✓
+        </span>
+
+        <span className="leading-5">{message}</span>
+      </div>
+
+      <button
+        type="button"
+        onClick={onClear}
+        className="
+          shrink-0 rounded-md p-1 text-emerald-600
+          transition hover:bg-emerald-100 hover:text-emerald-900
+        "
+        aria-label="Dismiss"
+      >
+        ✕
+      </button>
+    </div>
   );
 }

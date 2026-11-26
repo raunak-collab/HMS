@@ -29,6 +29,8 @@ import {
 
 import { motion } from "framer-motion";
 
+import { useToast } from "../components/common/ToastProvider";
+
 import {
   Plus,
   LogIn,
@@ -37,8 +39,11 @@ import {
 
 const STATUSES = ["", "Confirmed", "CheckedIn", "CheckedOut", "Cancelled"];
 
+
 export default function Bookings() {
   const { role } = useAuth();
+  const { showToast } = useToast();
+  
   const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);
 
   const [status, setStatus] = useState("");
@@ -237,6 +242,12 @@ export default function Bookings() {
             setCreating(false);
             refresh();
             setOpenId(id);
+
+            showToast({
+              title: "Booking Confirmed!",
+              message: "The booking has been successfully created.",
+              type: "success",
+            });
           }}
         />
       )}

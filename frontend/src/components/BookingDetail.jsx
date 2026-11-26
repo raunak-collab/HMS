@@ -26,6 +26,8 @@ import {
   Badge, Button, Card, Detail, Field, Input, Modal, Select, Table, EmptyState,
 } from "./ui.jsx";
 
+import { useToast } from "../components/common/ToastProvider.jsx";
+
 const PAYMENT_METHODS = ["Cash", "Card", "UPI", "NetBanking", "Wallet"];
 
 export default function BookingDetail({ bookingId, onClose, onChanged }) {
@@ -387,6 +389,7 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
  */
 function RefundForm({ payment, onClose, onSaved }) {
   const { run, busy, error } = useMutation();
+  const { showToast } = useToast();
   const [reason, setReason] = useState("");
 
   async function submit(event) {
@@ -395,7 +398,15 @@ function RefundForm({ payment, onClose, onSaved }) {
       payment_status: "Refunded",
       reason: reason.trim(),
     }));
-    if (result.ok) onSaved();
+    if (result.ok) {
+      showToast({
+        title: "Payment Refunded!",
+        message: `${money(payment.amount)} has been successfully refunded.`,
+        type: "success",
+      });
+
+      onSaved();
+    }
   }
 
   return (
@@ -437,6 +448,9 @@ function RefundForm({ payment, onClose, onSaved }) {
  */
 function PaymentForm({ booking, onClose, onSaved }) {
   const { run, busy, error } = useMutation();
+
+  const { showToast } = useToast();
+
   const [form, setForm] = useState({
     amount: booking.balance,
     payment_method: "Cash",
@@ -453,7 +467,15 @@ function PaymentForm({ booking, onClose, onSaved }) {
       payment_method: form.payment_method,
       transaction_id: form.transaction_id || undefined,
     }));
-    if (result.ok) onSaved();
+    if (result.ok) {
+      showToast({
+        title: "Payment Recorded!",
+        message: `${money(form.amount)} payment has been successfully recorded.`,
+        type: "success",
+      });
+
+      onSaved();
+    }
   }
 
   const over = Number(form.amount) > Number(booking.balance);
@@ -512,15 +534,30 @@ function InvoiceForm({ booking, onClose, onSaved }) {
   const [gstPercent, setGstPercent] = useState("");
   const { run, busy, error } = useMutation();
 
+  const { showToast } = useToast();
+
   const params = new URLSearchParams({ discount: discount || "0" });
   if (gstPercent !== "") params.set("gst_percent", gstPercent);
   const preview = useResource(`/invoices/preview/${booking.booking_id}?${params}`);
 
   async function submit() {
     const body = { discount: discount || "0" };
+
     if (gstPercent !== "") body.gst_percent = Number(gstPercent);
-    const result = await run((api) => api.post(`/invoices/${booking.booking_id}`, body));
-    if (result.ok) onSaved();
+
+    const result = await run((api) =>
+      api.post(`/invoices/${booking.booking_id}`, body)
+    );
+
+    if (result.ok) {
+      showToast({
+        title: "Invoice Generated!",
+        message: "The invoice has been successfully created.",
+        type: "success",
+      });
+
+      onSaved();
+    }
   }
 
   const p = preview.data;

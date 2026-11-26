@@ -398,7 +398,7 @@ export default function Reports() {
                     </svg>
                   </span>
                 </div>
-                <p className="mt-4 break-words text-lg font-bold tracking-tight text-(--text-primary)">
+                <p className="mt-4 wrap-break-word text-lg font-bold tracking-tight text-(--text-primary)">
                   {money(d.food_revenue)}
                 </p>
               </div>
@@ -416,12 +416,22 @@ export default function Reports() {
                       color: "var(--hotel-primary)",
                     }}
                   >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 19 19 5M7 7h.01M17 17h.01M5 5h14v14H5z" />
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-4 w-4"
+                    >
+                      <line x1="19" y1="5" x2="5" y2="19" />
+                      <circle cx="6.5" cy="6.5" r="2.5" />
+                      <circle cx="17.5" cy="17.5" r="2.5" />
                     </svg>
                   </span>
                 </div>
-                <p className="mt-4 break-words text-lg font-bold tracking-tight text-(--text-primary)">
+                <p className="mt-4 wrap-break-word text-lg font-bold tracking-tight text-(--text-primary)">
                   {money(d.tax)}
                 </p>
               </div>
@@ -439,8 +449,19 @@ export default function Reports() {
                       color: "var(--hotel-primary)",
                     }}
                   >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="m5 19 14-14M7 7h.01M17 17h.01M5 5h14v14H5z" />
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-4 w-4"
+                    >
+                      <path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" />
+                      <line x1="15" y1="9" x2="9" y2="15" />
+                      <circle cx="9.5" cy="9.5" r="1" />
+                      <circle cx="14.5" cy="14.5" r="1" />
                     </svg>
                   </span>
                 </div>

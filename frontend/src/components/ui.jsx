@@ -832,7 +832,7 @@ export function Detail({ label, children, strong }) {
           text-right text-sm tabular-nums
           ${strong
             ? "font-bold text-slate-900"
-            : "font-medium text-slate-700"
+            : "font-medium text-slate-600"
           }
         `}
       >

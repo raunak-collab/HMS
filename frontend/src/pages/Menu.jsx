@@ -936,33 +936,50 @@ function ItemForm({ item, categories, onClose, onSaved }) {
 
 /* ============================================================ shared */
 
+
 function Notice({ message, onClear }) {
   const ref = useRef(null);
 
-  // Bring the success message into view whenever it appears or changes,
-  // so the user sees the result of a toggle even if they were scrolled
-  // far down a long table.
   useEffect(() => {
-    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [message]);
+    ref.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+
+    const timer = setTimeout(onClear, 4000);
+
+    return () => clearTimeout(timer);
+  }, [message, onClear]);
 
   return (
     <div
       ref={ref}
       role="status"
-      className="scroll-mt-24 flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 shadow-sm"
+      className="
+        scroll-mt-24 flex items-start justify-between gap-3
+        rounded-xl border border-emerald-200 bg-emerald-50
+        px-4 py-3 text-sm text-emerald-800 shadow-sm
+      "
     >
       <div className="flex items-start gap-2">
-        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">
+        <span className="
+          mt-0.5 flex h-5 w-5 shrink-0 items-center
+          justify-center rounded-full bg-emerald-100
+          text-xs font-bold text-emerald-700
+        ">
           ✓
         </span>
+
         <span className="leading-5">{message}</span>
       </div>
 
       <button
         type="button"
         onClick={onClear}
-        className="shrink-0 rounded-md p-1 text-emerald-600 transition hover:bg-emerald-100 hover:text-emerald-900"
+        className="
+          shrink-0 rounded-md p-1 text-emerald-600
+          transition hover:bg-emerald-100 hover:text-emerald-900
+        "
         aria-label="Dismiss"
       >
         ✕

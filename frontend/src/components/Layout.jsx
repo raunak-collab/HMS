@@ -166,11 +166,10 @@ export default function Layout() {
                       group flex items-center gap-3 rounded-xl px-3.5 py-2.5
                       text-[13px] font-semibold
                       transition-all duration-200
-                      ${
-                        isActive
-                          ? "bg-brand-50 text-brand-700 shadow-sm shadow-brand-900/[0.03]"
-                          : "text-(--text-secondary) hover:bg-(--surface-muted) hover:text-(--text-primary)"
-                      }
+                      ${isActive
+                      ? "bg-brand-50 text-brand-700 shadow-sm shadow-brand-900/[0.03]"
+                      : "text-(--text-secondary) hover:bg-(--surface-muted) hover:text-(--text-primary)"
+                    }
                     `
                   }
                 >
@@ -180,10 +179,9 @@ export default function Layout() {
                         layout
                         className={`
                           h-1.5 w-1.5 shrink-0 rounded-full
-                          ${
-                            isActive
-                              ? "bg-brand-600"
-                              : "bg-slate-300 group-hover:bg-slate-500"
+                          ${isActive
+                            ? "bg-brand-600"
+                            : "bg-slate-300 group-hover:bg-slate-500"
                           }
                         `}
                         transition={{
@@ -209,10 +207,9 @@ export default function Layout() {
                         aria-hidden="true"
                         className={`
                           shrink-0 transition-all duration-200
-                          ${
-                            isActive
-                              ? "translate-x-0 opacity-100"
-                              : "-translate-x-1 opacity-0 group-hover:translate-x-0 group-hover:opacity-50"
+                          ${isActive
+                            ? "translate-x-0 opacity-100"
+                            : "-translate-x-1 opacity-0 group-hover:translate-x-0 group-hover:opacity-50"
                           }
                         `}
                       >
@@ -447,6 +444,41 @@ export default function Layout() {
             </PageTransition>
           </div>
         </main>
+
+        {/* Common Footer */}
+        <footer className="relative shrink-0 border-t border-(--border) bg-(--surface) px-4 py-5 sm:px-6 lg:px-8">
+          <div className="mx-auto flex w-full max-w-[1600px] flex-col items-center justify-center gap-2 sm:flex-row sm:gap-1.5">
+            <span className="text-[11px] font-medium tracking-wide text-(--text-secondary) sm:text-xs">
+              Developed and maintained by
+            </span>
+
+            <a
+              href="https://genmatrixo.co"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-(--text-primary) transition-colors duration-200 hover:text-brand-600"
+            >
+              Genmatrixo.co
+
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-3.5 w-3.5 opacity-50 transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100"
+                aria-hidden="true"
+              >
+                <path d="M11 4h5v5" />
+                <path d="M16 4 9 11" />
+                <path d="M14 11v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" />
+              </svg>
+            </a>
+          </div>
+        </footer>
+
       </div>
 
       {/* Logout confirmation modal */}
