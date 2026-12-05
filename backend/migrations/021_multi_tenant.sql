@@ -1,4 +1,3 @@
-
 -- 021  Multi-tenant hotel ownership
 --
 -- Every operational record belongs to exactly one hotel.
