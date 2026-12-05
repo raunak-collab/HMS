@@ -1,0 +1,246 @@
+
+import { pool } from "../config/db.js";
+import {
+  notFoundError,
+  conflict,
+} from "../middleware/error.js";
+
+const PLAN_COLUMNS = `
+  rate_plan_id,
+  hotel_id,
+  name,
+  code,
+  room_type,
+  description,
+  meal_plan,
+  cancellation_type,
+  cancellation_hours,
+  base_rate,
+  min_stay,
+  max_stay,
+  is_active,
+  created_at,
+  updated_at
+`;
+
+export async function listRatePlans(filters = {}, hotelId) {
+  const { rows } = await pool.query(
+    `SELECT ${PLAN_COLUMNS}
+       FROM rate_plans
+      WHERE hotel_id = $1
+        AND ($2::text IS NULL OR room_type = $2)
+        AND ($3::boolean IS NULL OR is_active = $3)
+      ORDER BY room_type, name`,
+    [
+      hotelId,
+      filters.room_type ?? null,
+      filters.is_active ?? null,
+    ]
+  );
+
+  return rows;
+}
+
+export async function getRatePlan(ratePlanId, hotelId) {
+  const { rows } = await pool.query(
+    `SELECT ${PLAN_COLUMNS}
+       FROM rate_plans
+      WHERE rate_plan_id = $1
+        AND hotel_id = $2`,
+    [ratePlanId, hotelId]
+  );
+
+  if (!rows.length) {
+    throw notFoundError("Rate plan not found.");
+  }
+
+  return rows[0];
+}
+
+export async function createRatePlan(data, hotelId) {
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO rate_plans (
+        hotel_id,
+        name,
+        code,
+        room_type,
+        description,
+        meal_plan,
+        cancellation_type,
+        cancellation_hours,
+        base_rate,
+        min_stay,
+        max_stay
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      RETURNING ${PLAN_COLUMNS}`,
+      [
+        hotelId,
+        data.name,
+        data.code,
+        data.room_type,
+        data.description,
+        data.meal_plan,
+        data.cancellation_type,
+        data.cancellation_hours,
+        data.base_rate,
+        data.min_stay,
+        data.max_stay,
+      ]
+    );
+
+    return rows[0];
+  } catch (err) {
+    if (err.constraint === "rate_plans_hotel_code_unique") {
+      throw conflict("A rate plan with this code already exists.");
+    }
+
+    throw err;
+  }
+}
+
+export async function updateRatePlan(ratePlanId, data, hotelId) {
+  const fields = Object.keys(data);
+
+  const allowed = new Set([
+    "name",
+    "code",
+    "room_type",
+    "description",
+    "meal_plan",
+    "cancellation_type",
+    "cancellation_hours",
+    "base_rate",
+    "min_stay",
+    "max_stay",
+    "is_active",
+  ]);
+
+  const updates = fields.filter((field) => allowed.has(field));
+
+  if (!updates.length) {
+    throw notFoundError("No valid rate plan fields were supplied.");
+  }
+
+  const values = [ratePlanId, hotelId];
+
+  const assignments = updates.map((field) => {
+    values.push(data[field]);
+    return `${field} = $${values.length}`;
+  });
+
+  assignments.push("updated_at = CURRENT_TIMESTAMP");
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE rate_plans
+          SET ${assignments.join(", ")}
+        WHERE rate_plan_id = $1
+          AND hotel_id = $2
+      RETURNING ${PLAN_COLUMNS}`,
+      values
+    );
+
+    if (!rows.length) {
+      throw notFoundError("Rate plan not found.");
+    }
+
+    return rows[0];
+  } catch (err) {
+    if (err.constraint === "rate_plans_hotel_code_unique") {
+      throw conflict("A rate plan with this code already exists.");
+    }
+
+    throw err;
+  }
+}
+
+export async function listDailyRates(
+  ratePlanId,
+  hotelId,
+  { from, to }
+) {
+  await getRatePlan(ratePlanId, hotelId);
+
+  const { rows } = await pool.query(
+    `SELECT
+       daily_rate_id,
+       rate_plan_id,
+       stay_date,
+       rate
+     FROM rate_plan_daily_rates
+     WHERE hotel_id = $1
+       AND rate_plan_id = $2
+       AND stay_date BETWEEN $3::date AND $4::date
+     ORDER BY stay_date`,
+    [hotelId, ratePlanId, from, to]
+  );
+
+  return rows;
+}
+
+export async function saveDailyRates(
+  ratePlanId,
+  hotelId,
+  rates
+) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const plan = await client.query(
+      `SELECT rate_plan_id
+         FROM rate_plans
+        WHERE rate_plan_id = $1
+          AND hotel_id = $2
+        FOR UPDATE`,
+      [ratePlanId, hotelId]
+    );
+
+    if (!plan.rowCount) {
+      throw notFoundError("Rate plan not found.");
+    }
+
+    const saved = [];
+
+    for (const item of rates) {
+      const { rows } = await client.query(
+        `INSERT INTO rate_plan_daily_rates (
+           hotel_id,
+           rate_plan_id,
+           stay_date,
+           rate
+         )
+         VALUES ($1,$2,$3,$4)
+         ON CONFLICT (hotel_id, rate_plan_id, stay_date)
+         DO UPDATE SET
+           rate = EXCLUDED.rate,
+           updated_at = CURRENT_TIMESTAMP
+         RETURNING
+           daily_rate_id,
+           rate_plan_id,
+           stay_date,
+           rate`,
+        [
+          hotelId,
+          ratePlanId,
+          item.stay_date,
+          item.rate,
+        ]
+      );
+
+      saved.push(rows[0]);
+    }
+
+    await client.query("COMMIT");
+
+    return saved;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}

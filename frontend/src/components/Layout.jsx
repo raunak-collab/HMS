@@ -1,65 +1,135 @@
-
-import { NavLink, Outlet } from "react-router-dom";
-import { useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import {
+  Home,
+  LayoutDashboard,
+  BriefcaseBusiness,
+  BedDouble,
+  CalendarDays,
+  Users,
+  CreditCard,
+  BarChart3,
+  Utensils,
+  ClipboardList,
+  Package,
+  Wrench,
+  UserCog,
+  Settings,
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
+  Tags,
+  Circle,
+} from "lucide-react";
 import { useAuth } from "../context/useAuth.js";
-import { navFor } from "../lib/permissions.js";
+import { navGroupsFor, navFor } from "../lib/permissions.js";
 import { useBranding } from "../context/BrandingContext.jsx";
 import { motion, AnimatePresence } from "framer-motion";
 import PageTransition from "./PageTransition.jsx";
 
-const sidebarVariants = {
-  hidden: {},
-  visible: {
-    transition: {
-      staggerChildren: 0.055,
-      delayChildren: 0.12,
-    },
-  },
+const NAV_ICONS = {
+  dashboard: LayoutDashboard,
+  overview: Home,
+  reservations: ClipboardList,
+  calendar: CalendarDays,
+  rooms: BedDouble,
+  guests: Users,
+  restaurant: Utensils,
+  menu: ClipboardList,
+  housekeeping: ClipboardList,
+  inventory: Package,
+  maintenance: Wrench,
+  billing: CreditCard,
+  ratePlans: Tags,
+  reports: BarChart3,
+  employees: UserCog,
+  users: Users,
+  settings: Settings,
 };
 
-const navItemVariants = {
-  hidden: {
-    opacity: 0,
-    x: -12,
-  },
-  visible: {
-    opacity: 1,
-    x: 0,
-    transition: {
-      duration: 0.3,
-      ease: [0.22, 1, 0.36, 1],
-    },
-  },
+const GROUP_ICONS = {
+  frontOffice: BriefcaseBusiness,
+  operations: ClipboardList,
+  finance: CreditCard,
+  administration: Settings,
 };
+
+function isPathActive(pathname, to) {
+  return pathname === to || (to !== "/" && to !== "/front-office" && pathname.startsWith(`${to}/`));
+}
+
+function SidebarLink({ item, collapsed, onNavigate }) {
+  const Icon = NAV_ICONS[item.icon] || Circle;
+  return (
+    <NavLink
+      to={item.to}
+      end
+      onClick={onNavigate}
+      title={collapsed ? item.label : undefined}
+      className={({ isActive }) => `
+        group relative flex min-h-10 items-center gap-3 rounded-xl px-3
+        text-[13px] font-semibold transition-all duration-200
+        ${collapsed ? "lg:justify-center lg:px-0" : ""}
+        ${isActive
+          ? "bg-brand-50 text-brand-700 shadow-sm shadow-brand-900/[0.04]"
+          : "text-(--text-secondary) hover:bg-(--surface-muted) hover:text-(--text-primary)"
+        }
+      `}
+    >
+      {({ isActive }) => (
+        <>
+          {isActive && <span className="absolute inset-y-2 left-0 w-0.75 rounded-r-full bg-brand-600" />}
+          <Icon size={18} strokeWidth={isActive ? 2.2 : 1.8} className="shrink-0" />
+          <span className={`${collapsed ? "lg:hidden" : ""} min-w-0 flex-1 truncate`}>{item.label}</span>
+          {!collapsed && isActive && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-600" />}
+        </>
+      )}
+    </NavLink>
+  );
+}
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
-
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem("hms_sidebar_collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [expandedGroup, setExpandedGroup] = useState("front-office");
   const { branding } = useBranding();
 
-  // Existing role-based navigation
-  const links = navFor(user.role);
+  const groups = navGroupsFor(user.role);
+  const dashboard = navFor(user.role).find((item) => item.to === "/");
+  const activeGroup = groups.find((group) => group.items.some((item) => isPathActive(location.pathname, item.to)));
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("hms_sidebar_collapsed", String(sidebarCollapsed));
+    } catch {
+      // Sidebar preference is optional; navigation still works without storage.
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    if (activeGroup) setExpandedGroup(activeGroup.id);
+  }, [location.pathname, activeGroup?.id]);
 
   const closeMenu = () => setMenuOpen(false);
-
   const confirmLogout = () => {
     setLogoutDialogOpen(false);
     logout();
   };
-
   const getInitials = (name = "") =>
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join("") || "U";
+    name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "U";
 
   return (
     <div className="flex h-full min-h-screen bg-(--app-bg)">
-      {/* Mobile backdrop */}
       <AnimatePresence>
         {menuOpen && (
           <motion.button
@@ -70,168 +140,126 @@ export default function Layout() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[3px] lg:hidden"
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[3px] lg:hidden"
           />
         )}
       </AnimatePresence>
 
-      {/* Sidebar */}
       <aside
         className={`
-          fixed inset-y-0 left-0 z-50 flex w-65 shrink-0 flex-col
+          fixed inset-y-0 left-0 z-50 flex w-68 shrink-0 flex-col
           border-r border-(--border) bg-(--surface)
-          transition-transform duration-300 ease-in-out
-          lg:static lg:z-auto lg:translate-x-0
+          transition-[width,transform] duration-300 ease-in-out
+          lg:sticky lg:top-0 lg:h-screen lg:translate-x-0
           ${menuOpen ? "translate-x-0" : "-translate-x-full"}
+          ${sidebarCollapsed ? "lg:w-19" : "lg:w-68"}
         `}
       >
-        {/* Brand */}
-        <div className="flex h-18 shrink-0 items-center justify-between border-b border-(--border) px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <motion.div
-              whileHover={{ y: -2, scale: 1.03 }}
-              transition={{ duration: 0.2 }}
-              className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-brand-200 bg-brand-50 text-lg font-bold text-brand-700 shadow-sm"
-            >
+        {/* Brand and desktop collapse control */}
+        <div className={`flex h-18 shrink-0 items-center justify-between border-b border-(--border) px-5 ${sidebarCollapsed ? "lg:justify-center lg:px-0" : ""}`}>
+          <div className={`flex min-w-0 items-center gap-3 ${sidebarCollapsed ? "lg:justify-center" : ""}`}>
+            {!sidebarCollapsed && <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-brand-200 bg-brand-50 text-lg font-bold text-brand-700 shadow-sm">
               {branding?.logo_url ? (
-                <img
-                  src={branding.logo_url}
-                  alt={`${branding.hotel_name || "Hotel"} logo`}
-                  className="h-full w-full object-contain"
-                />
-              ) : (
-                branding?.hotel_name?.charAt(0)?.toUpperCase() || "H"
-              )}
-            </motion.div>
-
-            <div className="min-w-0">
-              <p className="truncate text-base font-bold tracking-tight text-(--text-primary)">
-                {branding?.hotel_name || "HMS"}
-              </p>
-
-              <p className="mt-0.5 text-[10px] font-semibold tracking-[0.12em] text-(--text-secondary)">
-                HOTEL MANAGEMENT
-              </p>
+                <img src={branding.logo_url} alt={`${branding.hotel_name || "Hotel"} logo`} className="h-full w-full object-contain" />
+              ) : (branding?.hotel_name?.charAt(0)?.toUpperCase() || "H")}
+            </div>}
+            <div className={`${sidebarCollapsed ? "lg:hidden" : ""} min-w-0`}>
+              <p className="truncate text-[15px] font-bold tracking-tight text-(--text-primary)">{branding?.hotel_name || "HMS"}</p>
+              <p className="mt-0.5 text-[9px] font-semibold tracking-[0.13em] text-(--text-secondary)">HOTEL MANAGEMENT</p>
             </div>
           </div>
 
-          {/* Mobile close button */}
-          <button
-            type="button"
-            onClick={closeMenu}
-            aria-label="Close navigation menu"
-            className="rounded-lg p-2 text-(--text-secondary) transition-colors hover:bg-(--surface-muted) hover:text-(--text-primary) lg:hidden"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((value) => !value)}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="hidden h-9 w-9 items-center justify-center rounded-lg text-(--text-secondary) transition-colors hover:bg-(--surface-muted) hover:text-(--text-primary) lg:flex"
             >
-              <path d="m18 6-12 12M6 6l12 12" />
-            </svg>
-          </button>
+              {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </button>
+            <button type="button" onClick={closeMenu} aria-label="Close navigation menu" className="rounded-lg p-2 text-(--text-secondary) hover:bg-(--surface-muted) lg:hidden">
+              <X size={19} />
+            </button>
+          </div>
         </div>
 
-        {/* Navigation */}
-        <div className="flex-1 overflow-y-auto px-4 py-6">
-          <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-(--text-muted)">
-            Workspace
-          </p>
+        {/* Hierarchical navigation */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
+          <p className={`mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.15em] text-(--text-muted) ${sidebarCollapsed ? "lg:hidden" : ""}`}>Workspace</p>
 
-          <motion.nav
-            variants={sidebarVariants}
-            initial="hidden"
-            animate="visible"
-            className="flex flex-col gap-1"
-          >
-            {links.map((link) => (
-              <motion.div
-                key={link.to}
-                variants={navItemVariants}
-                whileHover={{ x: 3 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                <NavLink
-                  to={link.to}
-                  end={link.to === "/"}
-                  onClick={closeMenu}
-                  className={({ isActive }) =>
-                    `
-                      group flex items-center gap-3 rounded-xl px-3.5 py-2.5
-                      text-[13px] font-semibold
-                      transition-all duration-200
-                      ${isActive
-                      ? "bg-brand-50 text-brand-700 shadow-sm shadow-brand-900/[0.03]"
-                      : "text-(--text-secondary) hover:bg-(--surface-muted) hover:text-(--text-primary)"
-                    }
-                    `
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <motion.span
-                        layout
-                        className={`
-                          h-1.5 w-1.5 shrink-0 rounded-full
-                          ${isActive
-                            ? "bg-brand-600"
-                            : "bg-slate-300 group-hover:bg-slate-500"
-                          }
-                        `}
-                        transition={{
-                          type: "spring",
-                          stiffness: 500,
-                          damping: 30,
-                        }}
-                      />
+          {dashboard && (
+            <div className="mb-3">
+              <SidebarLink item={dashboard} collapsed={sidebarCollapsed} onNavigate={closeMenu} />
+            </div>
+          )}
 
-                      <span className="min-w-0 flex-1 truncate">
-                        {link.label}
-                      </span>
+          <div className="space-y-2">
+            {groups.map((group) => {
+              const GroupIcon = GROUP_ICONS[group.icon] || Circle;
+              const isActive = group.items.some((item) => isPathActive(location.pathname, item.to));
+              const isExpanded = expandedGroup === group.id;
+              return (
+                <section key={group.id} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (sidebarCollapsed && !menuOpen) {
+                        setSidebarCollapsed(false);
+                        setExpandedGroup(group.id);
+                      } else {
+                        setExpandedGroup((current) => current === group.id ? "" : group.id);
+                      }
+                    }}
+                    title={sidebarCollapsed ? group.label : undefined}
+                    aria-expanded={!sidebarCollapsed && isExpanded}
+                    className={`
+                      flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-left
+                      text-[12px] font-bold transition-colors duration-200
+                      ${sidebarCollapsed ? "lg:justify-center lg:px-0" : ""}
+                      ${isActive ? "text-brand-700" : "text-(--text-secondary) hover:bg-(--surface-muted) hover:text-(--text-primary)"}
+                    `}
+                  >
+                    <GroupIcon size={18} strokeWidth={isActive ? 2.2 : 1.8} className="shrink-0" />
+                    <span className={`${sidebarCollapsed ? "lg:hidden" : ""} min-w-0 flex-1 truncate`}>{group.label}</span>
+                    <ChevronDown size={15} className={`${sidebarCollapsed ? "lg:hidden" : ""} shrink-0 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`} />
+                  </button>
 
-                      <svg
-                        viewBox="0 0 20 20"
-                        width="15"
-                        height="15"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                        className={`
-                          shrink-0 transition-all duration-200
-                          ${isActive
-                            ? "translate-x-0 opacity-100"
-                            : "-translate-x-1 opacity-0 group-hover:translate-x-0 group-hover:opacity-50"
-                          }
-                        `}
+                  <AnimatePresence initial={false}>
+                    {(!sidebarCollapsed || menuOpen) && isExpanded && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.22, ease: "easeInOut" }}
+                        className="overflow-hidden"
                       >
-                        <path d="m7 4 6 6-6 6" />
-                      </svg>
-                    </>
-                  )}
-                </NavLink>
-              </motion.div>
-            ))}
-          </motion.nav>
+                        <div className="ml-[21px] space-y-1 border-l border-(--border) py-1 pl-3">
+                          {group.items.map((item) => (
+                            <SidebarLink key={item.to} item={item} collapsed={false} onNavigate={closeMenu} />
+                          ))}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </section>
+              );
+            })}
+          </div>
         </div>
 
         {/* Sidebar footer */}
-        <div className="shrink-0 border-t border-(--border) p-4">
-          <div className="rounded-xl border border-(--border) bg-(--surface-muted) px-3.5 py-3">
-            <p className="text-xs font-semibold text-(--text-primary)">
-              Hotel Management System
-            </p>
-            <p className="mt-1 text-[11px] text-(--text-secondary)">
-              Manage your hotel operations
-            </p>
+        <div className={`shrink-0 border-t border-(--border) p-3 ${sidebarCollapsed ? "lg:px-2" : ""}`}>
+          {sidebarCollapsed && (
+            <div className="hidden items-center justify-center py-2 lg:flex" title="Hotel Management System">
+              <BriefcaseBusiness size={19} className="text-(--text-muted)" />
+            </div>
+          )}
+          <div className={`${sidebarCollapsed ? "lg:hidden" : ""} rounded-xl border border-(--border) bg-(--surface-muted) px-3.5 py-3`}>
+            <p className="text-xs font-semibold text-(--text-primary)">Hotel Management System</p>
+            <p className="mt-1 text-[11px] text-(--text-secondary)">Manage your hotel operations</p>
           </div>
         </div>
       </aside>

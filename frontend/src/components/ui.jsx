@@ -178,19 +178,19 @@ export function Button({
 
   return (
     <button
-      type="button"
       {...props}
+      type={props.type ?? "button"}
       className={`
-        inline-flex items-center justify-center gap-2
-        whitespace-nowrap font-semibold
-        transition-all duration-200
-        focus-visible:outline-none focus-visible:ring-2
-        focus-visible:ring-brand-500 focus-visible:ring-offset-2
-        disabled:cursor-not-allowed
-        ${buttonVariant}
-        ${buttonSize}
-        ${className}
-      `}
+    inline-flex items-center justify-center gap-2
+    whitespace-nowrap font-semibold
+    transition-all duration-200
+    focus-visible:outline-none focus-visible:ring-2
+    focus-visible:ring-brand-500 focus-visible:ring-offset-2
+    disabled:cursor-not-allowed
+    ${buttonVariant}
+    ${buttonSize}
+    ${className}
+  `}
     />
   );
 }
@@ -781,7 +781,9 @@ export function Modal({
           rounded-2xl border border-slate-200/70
           bg-white shadow-2xl shadow-slate-950/20
           animate-in fade-in zoom-in-95 duration-200
-          ${wide ? "max-w-3xl" : "max-w-lg"}
+          ${wide
+            ? "w-[96vw] max-w-360"
+            : "w-[calc(100vw-2rem)] max-w-lg"}
         `}
       >
         <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">

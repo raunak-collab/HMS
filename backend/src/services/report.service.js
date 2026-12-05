@@ -97,22 +97,41 @@ export async function summary({ from, to }, hotelId) {
     // --- billed revenue: invoices generated in the window --------------------
     pool.query(
       `SELECT
-         COALESCE(SUM((b.check_out - b.check_in) * r.price_per_night), 0) AS room_revenue,
-         COALESCE(SUM(i.subtotal), 0)
-           - COALESCE(SUM((b.check_out - b.check_in) * r.price_per_night), 0) AS food_revenue,
-         COALESCE(SUM(i.gst), 0)         AS tax,
-         COALESCE(SUM(i.discount), 0)    AS discounts,
-         COALESCE(SUM(i.grand_total), 0) AS total_revenue
-       FROM invoices i
-       JOIN bookings b
-         ON b.booking_id = i.booking_id
-        AND b.hotel_id = i.hotel_id
-       JOIN rooms r
-         ON r.room_id = b.room_id
-        AND r.hotel_id = b.hotel_id
-       WHERE i.hotel_id = $3
-         AND i.generated_at >= $1::date
-         AND i.generated_at < $2::date`,
+     COALESCE(
+       SUM(
+         COALESCE(
+           (b.rate_plan_snapshot->>'room_total')::numeric,
+           (b.check_out - b.check_in) * r.price_per_night
+         )
+       ),
+       0
+     ) AS room_revenue,
+
+     COALESCE(SUM(i.subtotal), 0)
+       - COALESCE(
+           SUM(
+             COALESCE(
+               (b.rate_plan_snapshot->>'room_total')::numeric,
+               (b.check_out - b.check_in) * r.price_per_night
+             )
+           ),
+           0
+         ) AS food_revenue,
+
+     COALESCE(SUM(i.gst), 0) AS tax,
+     COALESCE(SUM(i.discount), 0) AS discounts,
+     COALESCE(SUM(i.grand_total), 0) AS total_revenue
+
+   FROM invoices i
+   JOIN bookings b
+     ON b.booking_id = i.booking_id
+    AND b.hotel_id = i.hotel_id
+   JOIN rooms r
+     ON r.room_id = b.room_id
+    AND r.hotel_id = b.hotel_id
+   WHERE i.hotel_id = $3
+     AND i.generated_at >= $1::date
+     AND i.generated_at < $2::date`,
       [from, to, hotelId]
     ),
 
@@ -130,39 +149,49 @@ export async function summary({ from, to }, hotelId) {
     // --- outstanding (snapshot): settlementFor definition, summed ------------
     pool.query(
       `SELECT COALESCE(SUM(balance), 0) AS outstanding
-         FROM (
-           SELECT
-             COALESCE(
-               i.grand_total,
-               (b.check_out - b.check_in) * r.price_per_night
-                 + COALESCE(
-                     (SELECT SUM(f.total_amount)
-                        FROM food_orders f
-                       WHERE f.booking_id = b.booking_id
-                         AND f.hotel_id = b.hotel_id
-                         AND f.status <> 'Cancelled'),
-                     0
-                   )
-             )
-             - COALESCE(
-                 (SELECT SUM(p.amount)
-                    FROM payments p
-                   WHERE p.booking_id = b.booking_id
-                     AND p.hotel_id = b.hotel_id
-                     AND p.payment_status = 'Completed'),
-                 0
-               ) AS balance
-           FROM bookings b
-           JOIN rooms r
-             ON r.room_id = b.room_id
-            AND r.hotel_id = b.hotel_id
-           LEFT JOIN invoices i
-             ON i.booking_id = b.booking_id
-            AND i.hotel_id = b.hotel_id
-           WHERE b.hotel_id = $1
-             AND b.booking_status <> 'Cancelled'
-         ) s
-        WHERE balance > 0`,
+     FROM (
+       SELECT
+         COALESCE(
+           i.grand_total,
+           COALESCE(
+             (b.rate_plan_snapshot->>'room_total')::numeric,
+             (b.check_out - b.check_in) * r.price_per_night
+           )
+           +
+           COALESCE(
+             (
+               SELECT SUM(f.total_amount)
+                 FROM food_orders f
+                WHERE f.booking_id = b.booking_id
+                  AND f.hotel_id = b.hotel_id
+                  AND f.status <> 'Cancelled'
+             ),
+             0
+           )
+         )
+         -
+         COALESCE(
+           (
+             SELECT SUM(p.amount)
+               FROM payments p
+              WHERE p.booking_id = b.booking_id
+                AND p.hotel_id = b.hotel_id
+                AND p.payment_status = 'Completed'
+           ),
+           0
+         ) AS balance
+
+       FROM bookings b
+       JOIN rooms r
+         ON r.room_id = b.room_id
+        AND r.hotel_id = b.hotel_id
+       LEFT JOIN invoices i
+         ON i.booking_id = b.booking_id
+        AND i.hotel_id = b.hotel_id
+       WHERE b.hotel_id = $1
+         AND b.booking_status <> 'Cancelled'
+     ) s
+    WHERE balance > 0`,
       [hotelId]
     ),
 
@@ -194,26 +223,52 @@ export async function summary({ from, to }, hotelId) {
 
     // --- occupancy basis: room-nights of non-cancelled stays in the window ---
     pool.query(
-      `SELECT
+      `WITH stay_nights AS (
+     SELECT
+       b.booking_id,
+       gs::date AS stay_date,
+       b.rate_plan_snapshot,
+       r.price_per_night
+     FROM bookings b
+     JOIN rooms r
+       ON r.room_id = b.room_id
+      AND r.hotel_id = b.hotel_id
+     CROSS JOIN LATERAL generate_series(
+       GREATEST(b.check_in, $1::date)::timestamp,
+       (LEAST(b.check_out, $2::date) - 1)::timestamp,
+       INTERVAL '1 day'
+     ) AS gs
+     WHERE b.hotel_id = $3
+       AND b.booking_status <> 'Cancelled'
+       AND b.check_in < $2::date
+       AND b.check_out > $1::date
+   )
+
+   SELECT
+     COUNT(*) AS occupied_nights,
+
+     COALESCE(
+       SUM(
          COALESCE(
-           SUM(GREATEST(0, LEAST(b.check_out, $2::date) - GREATEST(b.check_in, $1::date))),
-           0
-         ) AS occupied_nights,
-         COALESCE(
-           SUM(
-             GREATEST(0, LEAST(b.check_out, $2::date) - GREATEST(b.check_in, $1::date))
-             * r.price_per_night
+           (
+             SELECT (item.value->>'rate')::numeric
+               FROM jsonb_array_elements(
+                 COALESCE(
+                   sn.rate_plan_snapshot->'nightly_rates',
+                   '[]'::jsonb
+                 )
+               ) AS item(value)
+              WHERE item.value->>'stay_date' =
+                    to_char(sn.stay_date, 'YYYY-MM-DD')
+              LIMIT 1
            ),
-           0
-         ) AS stay_room_revenue
-       FROM bookings b
-       JOIN rooms r
-         ON r.room_id = b.room_id
-        AND r.hotel_id = b.hotel_id
-       WHERE b.hotel_id = $3
-         AND b.booking_status <> 'Cancelled'
-         AND b.check_in < $2::date
-         AND b.check_out > $1::date`,
+           sn.price_per_night
+         )
+       ),
+       0
+     ) AS stay_room_revenue
+
+   FROM stay_nights sn`,
       [from, to, hotelId]
     ),
 
@@ -308,25 +363,36 @@ export async function revenueSeries(
               ) AS gs
      ),
      agg AS (
-       SELECT DATE_TRUNC($3::text, i.generated_at)::date AS period,
-              SUM((b.check_out - b.check_in) * r.price_per_night) AS room_revenue,
-              SUM(i.subtotal) AS subtotal,
-              SUM(i.gst) AS tax,
-              SUM(i.discount) AS discounts,
-              SUM(i.grand_total) AS total_revenue,
-              COUNT(*)::int AS invoices
-         FROM invoices i
-         JOIN bookings b
-           ON b.booking_id = i.booking_id
-          AND b.hotel_id = i.hotel_id
-         JOIN rooms r
-           ON r.room_id = b.room_id
-          AND r.hotel_id = b.hotel_id
-        WHERE i.hotel_id = $4
-          AND i.generated_at >= $1::date
-          AND i.generated_at < $2::date
-        GROUP BY 1
-     )
+  SELECT
+    DATE_TRUNC($3::text, i.generated_at)::date AS period,
+
+    SUM(
+      COALESCE(
+        (b.rate_plan_snapshot->>'room_total')::numeric,
+        (b.check_out - b.check_in) * r.price_per_night
+      )
+    ) AS room_revenue,
+
+    SUM(i.subtotal) AS subtotal,
+    SUM(i.gst) AS tax,
+    SUM(i.discount) AS discounts,
+    SUM(i.grand_total) AS total_revenue,
+    COUNT(*)::int AS invoices
+
+  FROM invoices i
+  JOIN bookings b
+    ON b.booking_id = i.booking_id
+   AND b.hotel_id = i.hotel_id
+  JOIN rooms r
+    ON r.room_id = b.room_id
+   AND r.hotel_id = b.hotel_id
+
+  WHERE i.hotel_id = $4
+    AND i.generated_at >= $1::date
+    AND i.generated_at < $2::date
+
+  GROUP BY 1
+)
      SELECT bk.period,
             COALESCE(a.room_revenue, 0) AS room_revenue,
             COALESCE(a.subtotal, 0) - COALESCE(a.room_revenue, 0) AS food_revenue,
@@ -362,60 +428,140 @@ export async function roomPerformance({ from, to }, hotelId) {
   const windowDays = parseWindow(from, to);
 
   const perRoomCte = `
-    WITH per_room AS (
-      SELECT r.room_id, r.room_number, r.room_type, r.price_per_night,
-             /**
-              * The CASE is load-bearing. On a LEFT JOIN miss every b.* column
-              * is NULL, and Postgres's LEAST/GREATEST IGNORE NULLs — so
-              * LEAST(NULL, to) - GREATEST(NULL, from) silently returns the
-              * whole window and an empty room reads as 100% sold. Guard on the
-              * join actually matching before measuring any nights.
-              */
-             COALESCE(SUM(
-               CASE WHEN b.booking_id IS NULL THEN 0
-                    ELSE GREATEST(0, LEAST(b.check_out, $2::date) - GREATEST(b.check_in, $1::date))
-               END), 0) AS nights_sold
-        FROM rooms r
-        LEFT JOIN bookings b
-               ON b.room_id = r.room_id
-              AND b.hotel_id = r.hotel_id
-              AND b.booking_status <> 'Cancelled'
-              AND b.check_in < $2::date
-              AND b.check_out > $1::date
-       WHERE r.hotel_id = $3
-       GROUP BY r.room_id
-    )`;
+  WITH per_room AS (
+    SELECT
+      r.room_id,
+      r.room_number,
+      r.room_type,
+      r.price_per_night,
+
+      COUNT(n.stay_date)::int AS nights_sold,
+
+      COALESCE(
+        SUM(
+          CASE
+            WHEN n.stay_date IS NULL THEN 0
+            ELSE COALESCE(
+              (
+                SELECT (item.value->>'rate')::numeric
+                  FROM jsonb_array_elements(
+                    COALESCE(
+                      b.rate_plan_snapshot->'nightly_rates',
+                      '[]'::jsonb
+                    )
+                  ) AS item(value)
+                 WHERE item.value->>'stay_date' =
+                       to_char(n.stay_date, 'YYYY-MM-DD')
+                 LIMIT 1
+              ),
+              r.price_per_night
+            )
+          END
+        ),
+        0
+      ) AS room_revenue
+
+    FROM rooms r
+
+    LEFT JOIN bookings b
+      ON b.room_id = r.room_id
+     AND b.hotel_id = r.hotel_id
+     AND b.booking_status <> 'Cancelled'
+     AND b.check_in < $2::date
+     AND b.check_out > $1::date
+
+    LEFT JOIN LATERAL (
+      SELECT gs::date AS stay_date
+        FROM generate_series(
+          GREATEST(b.check_in, $1::date)::timestamp,
+          (LEAST(b.check_out, $2::date) - 1)::timestamp,
+          INTERVAL '1 day'
+        ) AS gs
+       WHERE b.booking_id IS NOT NULL
+    ) n ON TRUE
+
+    WHERE r.hotel_id = $3
+    GROUP BY r.room_id
+  )`;
 
   const [rooms, byType] = await Promise.all([
     pool.query(
       `${perRoomCte}
-       SELECT room_id, room_number, room_type, price_per_night,
-              $4::int AS nights_available,
-              nights_sold::int AS nights_sold,
-              (nights_sold * price_per_night) AS room_revenue,
-              COALESCE(ROUND(nights_sold::numeric / NULLIF($4::int, 0) * 100, 2), 0) AS occupancy_percent,
-              CASE WHEN nights_sold > 0 THEN price_per_night ELSE 0 END AS adr,
-              COALESCE(ROUND((nights_sold * price_per_night) / NULLIF($4::int, 0), 2), 0) AS revpar
-         FROM per_room
-        ORDER BY room_revenue DESC, room_number`,
+   SELECT
+     room_id,
+     room_number,
+     room_type,
+     price_per_night,
+
+     $4::int AS nights_available,
+     nights_sold::int AS nights_sold,
+     room_revenue,
+
+     COALESCE(
+       ROUND(
+         nights_sold::numeric / NULLIF($4::int, 0) * 100,
+         2
+       ),
+       0
+     ) AS occupancy_percent,
+
+     CASE
+       WHEN nights_sold > 0
+       THEN ROUND(room_revenue / nights_sold, 2)
+       ELSE 0
+     END AS adr,
+
+     COALESCE(
+       ROUND(room_revenue / NULLIF($4::int, 0), 2),
+       0
+     ) AS revpar
+
+   FROM per_room
+   ORDER BY room_revenue DESC, room_number`,
       [from, to, hotelId, windowDays]
     ),
 
     pool.query(
       `${perRoomCte}
-       SELECT room_type,
-              COUNT(*)::int AS room_count,
-              (COUNT(*) * $4::int)::int AS nights_available,
-              SUM(nights_sold)::int AS nights_sold,
-              SUM(nights_sold * price_per_night) AS room_revenue,
-              COALESCE(ROUND(SUM(nights_sold)::numeric / NULLIF(COUNT(*) * $4::int, 0) * 100, 2), 0) AS occupancy_percent,
-              CASE WHEN SUM(nights_sold) > 0
-                   THEN ROUND(SUM(nights_sold * price_per_night) / SUM(nights_sold), 2)
-                   ELSE 0 END AS adr,
-              COALESCE(ROUND(SUM(nights_sold * price_per_night) / NULLIF(COUNT(*) * $4::int, 0), 2), 0) AS revpar
-         FROM per_room
-        GROUP BY room_type
-        ORDER BY room_revenue DESC, room_type`,
+   SELECT
+     room_type,
+
+     COUNT(*)::int AS room_count,
+     (COUNT(*) * $4::int)::int AS nights_available,
+
+     SUM(nights_sold)::int AS nights_sold,
+     SUM(room_revenue) AS room_revenue,
+
+     COALESCE(
+       ROUND(
+         SUM(nights_sold)::numeric /
+         NULLIF(COUNT(*) * $4::int, 0) * 100,
+         2
+       ),
+       0
+     ) AS occupancy_percent,
+
+     CASE
+       WHEN SUM(nights_sold) > 0
+       THEN ROUND(
+         SUM(room_revenue) / SUM(nights_sold),
+         2
+       )
+       ELSE 0
+     END AS adr,
+
+     COALESCE(
+       ROUND(
+         SUM(room_revenue) /
+         NULLIF(COUNT(*) * $4::int, 0),
+         2
+       ),
+       0
+     ) AS revpar
+
+   FROM per_room
+   GROUP BY room_type
+   ORDER BY room_revenue DESC, room_type`,
       [from, to, hotelId, windowDays]
     ),
   ]);

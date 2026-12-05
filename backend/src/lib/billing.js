@@ -43,6 +43,7 @@ if (
  *
  * hotelId comes from the authenticated user, never from request data.
  */
+
 export async function chargesFor(client, bookingId, hotelId) {
   const { rows } = await client.query(
     `SELECT
@@ -51,10 +52,15 @@ export async function chargesFor(client, bookingId, hotelId) {
        b.check_in,
        b.check_out,
        (b.check_out - b.check_in) AS nights,
+       b.rate_plan_id,
+       b.rate_plan_snapshot,
        r.room_id,
        r.room_number,
        r.price_per_night,
-       (b.check_out - b.check_in) * r.price_per_night AS room_charge,
+       COALESCE(
+         (b.rate_plan_snapshot->>'room_total')::numeric,
+         (b.check_out - b.check_in) * r.price_per_night
+       ) AS room_charge,
        COALESCE((
          SELECT SUM(fo.total_amount)
            FROM food_orders fo
@@ -62,14 +68,16 @@ export async function chargesFor(client, bookingId, hotelId) {
             AND fo.hotel_id = b.hotel_id
             AND fo.status <> 'Cancelled'
        ), 0) AS food_total,
-       (b.check_out - b.check_in) * r.price_per_night
-         + COALESCE((
-           SELECT SUM(fo.total_amount)
-             FROM food_orders fo
-            WHERE fo.booking_id = b.booking_id
-              AND fo.hotel_id = b.hotel_id
-              AND fo.status <> 'Cancelled'
-         ), 0) AS subtotal
+       COALESCE(
+         (b.rate_plan_snapshot->>'room_total')::numeric,
+         (b.check_out - b.check_in) * r.price_per_night
+       ) + COALESCE((
+         SELECT SUM(fo.total_amount)
+           FROM food_orders fo
+          WHERE fo.booking_id = b.booking_id
+            AND fo.hotel_id = b.hotel_id
+            AND fo.status <> 'Cancelled'
+       ), 0) AS subtotal
      FROM bookings b
      JOIN rooms r
        ON r.room_id = b.room_id
@@ -77,13 +85,13 @@ export async function chargesFor(client, bookingId, hotelId) {
      WHERE b.booking_id = $1
        AND b.hotel_id = $2`,
     [bookingId, hotelId]
-  )
+  );
 
   if (!rows[0]) {
-    throw notFoundError(`No booking with id ${bookingId}.`)
+    throw notFoundError(`No booking with id ${bookingId}.`);
   }
 
-  return rows[0]
+  return rows[0];
 }
 
 /**
@@ -141,17 +149,20 @@ export async function settlementFor(
        b.booking_id,
        b.booking_status,
        i.invoice_id,
+       
        COALESCE(
-         i.grand_total,
-         (b.check_out - b.check_in) * r.price_per_night
-           + COALESCE((
-             SELECT SUM(fo.total_amount)
-               FROM food_orders fo
-              WHERE fo.booking_id = b.booking_id
-                AND fo.hotel_id = b.hotel_id
-                AND fo.status <> 'Cancelled'
-           ), 0)
-       ) AS payable,
+        i.grand_total,
+         COALESCE(
+           (b.rate_plan_snapshot->>'room_total')::numeric,
+           (b.check_out - b.check_in) * r.price_per_night
+           ) + COALESCE((
+         SELECT SUM(fo.total_amount)
+         FROM food_orders fo
+         WHERE fo.booking_id = b.booking_id
+         AND fo.hotel_id = b.hotel_id
+         AND fo.status <> 'Cancelled'
+  ), 0)
+) AS payable,
        COALESCE((
          SELECT SUM(p.amount)
            FROM payments p

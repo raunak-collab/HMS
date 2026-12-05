@@ -27,7 +27,11 @@ const SELECT = `
   (b.check_out - b.check_in) AS nights,
   g.full_name AS guest_name, g.phone AS guest_phone,
   r.room_number, r.room_type, r.price_per_night,
-  (b.check_out - b.check_in) * r.price_per_night AS room_charge`;
+  COALESCE(
+  (b.rate_plan_snapshot->>'room_total')::numeric,
+  (b.check_out - b.check_in) * r.price_per_night
+) AS room_charge
+`;
 
 const FROM = `
   FROM bookings b
@@ -38,8 +42,13 @@ const FROM = `
     ON r.room_id = b.room_id
    AND r.hotel_id = b.hotel_id`;
 
-const RETURNING = `booking_id, guest_id, room_id, check_in, check_out,
-                   booking_status, adults, children, special_request`;
+
+const RETURNING = `
+  booking_id, guest_id, room_id, check_in, check_out,
+  booking_status, adults, children, special_request,
+  rate_plan_id, rate_plan_snapshot
+`;
+
 
 /**
  * DATE columns already arrive as 'YYYY-MM-DD' strings - see the type parser in
@@ -56,8 +65,44 @@ const asDate = (value) => {
   return String(value);
 };
 
-export async function listBookings(query = {}, hotelId) {
-  const { limit, offset, page } = pagination(query);
+/** Escape LIKE wildcards so a search for "50%" means 50%, not "50 then anything". */
+const likeEscape = (text) => text.replace(/[\\%_]/g, "\\$&");
+
+/**
+ * "BKG-012", "bkg012" and "12" all mean booking number 12. Anything else is not
+ * a booking number, and the booking-number clause simply matches nothing.
+ */
+function bookingNumberFrom(search) {
+  const m = /^(?:bkg-?)?0*(\d{1,15})$/i.exec(search);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Digits of a phone-looking search, so "98765 43210" finds "+91-9876543210".
+ * Only used when the search is made of phone characters and has 3+ digits;
+ * a name search never turns into a phone search.
+ */
+function phoneDigitsFrom(search) {
+  if (!/^[\d\s+\-()]+$/.test(search)) return null;
+  const digits = search.replace(/\D/g, "");
+  return digits.length >= 3 ? digits : null;
+}
+
+/**
+ * Reservations list with search and filters.
+ *
+ * `query` must already have been through validateBookingListQuery - every
+ * value reaches Postgres as a bound parameter, never as SQL text.
+ *
+ * display_booking_number is numbered in the CTE BEFORE any filter runs, so
+ * "BKG-012" is the same booking whatever the search or filter is. Filtering
+ * the numbered rows (not numbering the filtered rows) is what keeps that true.
+ */
+
+export async function listBookings(query = {}, hotelId, rawPaging = {}) {
+  const { limit, offset, page } = pagination(rawPaging);
+
+  const search = query.search ?? null;
 
   const { rows } = await pool.query(
     `WITH numbered_bookings AS (
@@ -73,10 +118,14 @@ export async function listBookings(query = {}, hotelId) {
    b.display_booking_number,
    b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
    b.booking_status, b.adults, b.children, b.special_request,
+   b.created_at,
    (b.check_out - b.check_in) AS nights,
-   g.full_name AS guest_name, g.phone AS guest_phone,
+   g.full_name AS guest_name, g.phone AS guest_phone, g.email AS guest_email,
    r.room_number, r.room_type, r.price_per_night,
-   (b.check_out - b.check_in) * r.price_per_night AS room_charge,
+   COALESCE(
+  (b.rate_plan_snapshot->>'room_total')::numeric,
+  (b.check_out - b.check_in) * r.price_per_night
+) AS room_charge,
    COUNT(*) OVER () AS total_count
  FROM numbered_bookings b
  JOIN guests g
@@ -91,15 +140,41 @@ export async function listBookings(query = {}, hotelId) {
    AND ($4::int IS NULL OR b.room_id = $4)
    AND ($5::date IS NULL OR b.check_out > $5)
    AND ($6::date IS NULL OR b.check_in < $6)
+   AND ($7::date IS NULL OR b.check_in >= $7)
+   AND ($8::date IS NULL OR b.check_in <= $8)
+   AND ($9::date IS NULL OR b.check_out >= $9)
+   AND ($10::date IS NULL OR b.check_out <= $10)
+   AND ($11::date IS NULL OR b.created_at::date >= $11)
+   AND ($12::date IS NULL OR b.created_at::date <= $12)
+   AND (
+        $13::text IS NULL
+     OR g.full_name ILIKE $13
+     OR g.phone ILIKE $13
+     OR r.room_number ILIKE $13
+     OR ($14::bigint IS NOT NULL AND b.display_booking_number = $14::bigint)
+     OR ($15::text IS NOT NULL
+         AND regexp_replace(g.phone, '\\D', '', 'g') LIKE $15)
+   )
  ORDER BY b.check_in DESC, b.booking_id DESC
- LIMIT $7 OFFSET $8`,
+ LIMIT $16 OFFSET $17`,
     [
       hotelId,
-      query.status || null,
-      query.guest_id ? Number(query.guest_id) : null,
-      query.room_id ? Number(query.room_id) : null,
-      query.from || null,
-      query.to || null,
+      query.status ?? null,
+      query.guest_id ?? null,
+      query.room_id ?? null,
+      query.from ?? null,
+      query.to ?? null,
+      query.arrival_from ?? null,
+      query.arrival_to ?? null,
+      query.departure_from ?? null,
+      query.departure_to ?? null,
+      query.reserved_from ?? null,
+      query.reserved_to ?? null,
+      search ? `%${likeEscape(search)}%` : null,
+      search ? bookingNumberFrom(search) : null,
+      search && phoneDigitsFrom(search)
+        ? `%${phoneDigitsFrom(search)}%`
+        : null,
       limit,
       offset,
     ],
@@ -111,6 +186,53 @@ export async function listBookings(query = {}, hotelId) {
     data: rows.map(({ total_count, ...b }) => b),
     meta: { page, limit, total, pages: Math.ceil(total / limit) },
   };
+}
+
+/**
+ * Every stay occupying a room category on one night - what the Room Matrix's
+ * "booked" number is counting, as a list.
+ *
+ * The overlap rule is the calendar's own (check_in <= date < check_out,
+ * cancelled excluded), so the list and the number it opens from agree. The
+ * category match mirrors the matrix, which files a room with no type under
+ * "Other". room_type is optional: leave it out for the whole hotel.
+ */
+export async function occupancyForDate({ date, roomType }, hotelId) {
+  const { rows } = await pool.query(
+    `WITH numbered_bookings AS (
+   SELECT
+     b.*,
+     ROW_NUMBER() OVER (
+       PARTITION BY b.hotel_id
+       ORDER BY b.booking_id ASC
+     ) AS display_booking_number
+   FROM bookings b
+ )
+ SELECT
+   b.display_booking_number,
+   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_status, b.adults, b.children, b.special_request, b.created_at,
+   (b.check_out - b.check_in) AS nights,
+   g.full_name AS guest_name, g.phone AS guest_phone, g.email AS guest_email,
+   r.room_number, r.room_type
+ FROM numbered_bookings b
+ JOIN guests g
+   ON g.guest_id = b.guest_id
+  AND g.hotel_id = b.hotel_id
+ JOIN rooms r
+   ON r.room_id = b.room_id
+  AND r.hotel_id = b.hotel_id
+ WHERE b.hotel_id = $1
+   AND b.booking_status <> 'Cancelled'
+   AND b.check_in  <= $2::date
+   AND b.check_out >  $2::date
+   AND ($3::text IS NULL
+        OR COALESCE(NULLIF(r.room_type, ''), 'Other') = $3)
+ ORDER BY r.room_number, b.booking_id`,
+    [hotelId, date, roomType],
+  );
+
+  return { date, room_type: roomType, count: rows.length, data: rows };
 }
 
 /**
@@ -165,20 +287,22 @@ export async function calendarBookings({ from, to }, hotelId) {
   return rows;
 }
 
+
 async function findBooking(
   client,
   bookingId,
   hotelId,
-  { forUpdate = false } = {},
+  { forUpdate = false } = {}
 ) {
   const { rows } = await client.query(
     `SELECT booking_id, guest_id, room_id, check_in, check_out,
-            booking_status, adults, children
+            booking_status, adults, children, special_request,
+            rate_plan_id, rate_plan_snapshot
        FROM bookings
       WHERE booking_id = $1
         AND hotel_id = $2
       ${forUpdate ? "FOR UPDATE" : ""}`,
-    [bookingId, hotelId],
+    [bookingId, hotelId]
   );
 
   if (!rows[0]) {
@@ -187,6 +311,7 @@ async function findBooking(
 
   return rows[0];
 }
+
 
 /**
  * The full picture of one stay: the booking, what it costs, what has been
@@ -212,12 +337,17 @@ export async function getBooking(bookingId, hotelId) {
  )
  SELECT
    b.display_booking_number,
+   b.rate_plan_id,
+   b.rate_plan_snapshot,
    b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
-   b.booking_status, b.adults, b.children, b.special_request,
+   b.booking_status, b.adults, b.children, b.special_request, b.created_at,
    (b.check_out - b.check_in) AS nights,
-   g.full_name AS guest_name, g.phone AS guest_phone,
+   g.full_name AS guest_name, g.phone AS guest_phone, g.email AS guest_email,
    r.room_number, r.room_type, r.price_per_night,
-   (b.check_out - b.check_in) * r.price_per_night AS room_charge
+   COALESCE(
+  (b.rate_plan_snapshot->>'room_total')::numeric,
+  (b.check_out - b.check_in) * r.price_per_night
+) AS room_charge
  FROM numbered_bookings b
  JOIN guests g
    ON g.guest_id = b.guest_id
@@ -297,6 +427,129 @@ export async function getBooking(bookingId, hotelId) {
   }
 }
 
+
+
+
+/**
+ * Build an immutable pricing snapshot for a booking.
+ * All prices and totals are calculated by PostgreSQL (NUMERIC), not JS floats.
+ */
+async function buildRatePlanSnapshot(client, data, hotelId) {
+  if (!data.rate_plan_id) return null;
+
+  const { rows: plans } = await client.query(
+    `SELECT rate_plan_id, name, code, room_type, meal_plan,
+            cancellation_type, cancellation_hours,
+            base_rate, min_stay, max_stay
+       FROM rate_plans
+      WHERE rate_plan_id = $1
+        AND hotel_id = $2
+        AND is_active = TRUE
+      FOR SHARE`,
+    [data.rate_plan_id, hotelId],
+  );
+
+  const plan = plans[0];
+
+  if (!plan) {
+    throw badRequest("Selected rate plan is unavailable or inactive.");
+  }
+
+  const { rows: rooms } = await client.query(
+    `SELECT room_type
+       FROM rooms
+      WHERE room_id = $1
+        AND hotel_id = $2`,
+    [data.room_id, hotelId],
+  );
+
+  if (!rooms[0]) {
+    throw badRequest("Selected room was not found.");
+  }
+
+  if (rooms[0].room_type !== plan.room_type) {
+    throw badRequest(
+      "Selected rate plan does not belong to this room type.",
+    );
+  }
+
+  const nights =
+    (Date.parse(`${data.check_out}T00:00:00Z`) -
+      Date.parse(`${data.check_in}T00:00:00Z`)) /
+    86_400_000;
+
+  if (nights < Number(plan.min_stay)) {
+    throw badRequest(
+      `This rate plan requires a minimum stay of ${plan.min_stay} night(s).`,
+    );
+  }
+
+  if (
+    plan.max_stay !== null &&
+    nights > Number(plan.max_stay)
+  ) {
+    throw badRequest(
+      `This rate plan allows a maximum stay of ${plan.max_stay} night(s).`,
+    );
+  }
+
+  const { rows: pricingRows } = await client.query(
+    `WITH nightly AS (
+       SELECT
+         dates.stay_date::date AS stay_date,
+         COALESCE(daily.rate, $4::numeric) AS rate
+       FROM generate_series(
+         $2::date,
+         $3::date - 1,
+         INTERVAL '1 day'
+       ) AS dates(stay_date)
+       LEFT JOIN rate_plan_daily_rates daily
+         ON daily.hotel_id = $1
+        AND daily.rate_plan_id = $5
+        AND daily.stay_date = dates.stay_date::date
+     )
+     SELECT
+       COALESCE(
+         jsonb_agg(
+           jsonb_build_object(
+             'stay_date', to_char(stay_date, 'YYYY-MM-DD'),
+             'rate', rate::text
+           )
+           ORDER BY stay_date
+         ),
+         '[]'::jsonb
+       ) AS nightly_rates,
+       COALESCE(SUM(rate), 0)::text AS room_total
+     FROM nightly`,
+    [
+      hotelId,
+      data.check_in,
+      data.check_out,
+      plan.base_rate,
+      plan.rate_plan_id,
+    ],
+  );
+
+  const pricing = pricingRows[0];
+
+  return {
+    rate_plan_id: plan.rate_plan_id,
+    name: plan.name,
+    code: plan.code,
+    room_type: plan.room_type,
+    meal_plan: plan.meal_plan,
+    cancellation_type: plan.cancellation_type,
+    cancellation_hours: plan.cancellation_hours,
+    min_stay: plan.min_stay,
+    max_stay: plan.max_stay,
+    nightly_rates: pricing.nightly_rates,
+    room_total: pricing.room_total,
+    currency: "hotel_default",
+  };
+}
+
+
+
 /**
  * Create a booking.
  *
@@ -319,6 +572,9 @@ export async function getBooking(bookingId, hotelId) {
  * CURRENT_DATE (the database's own clock) is used rather than the API
  * server's, for the same reason the calendar queries elsewhere use it.
  */
+
+
+
 export async function createBooking(data, hotelId) {
   const client = await pool.connect();
 
@@ -334,14 +590,26 @@ export async function createBooking(data, hotelId) {
       throw badRequest("check_in cannot be before today.");
     }
 
+    // Existing guest, room, capacity and maintenance validations.
     await assertBookingValid(client, data, { hotelId });
+
+    // If a rate plan was selected, calculate and freeze its terms now.
+    const ratePlanSnapshot = await buildRatePlanSnapshot(
+      client,
+      data,
+      hotelId,
+    );
 
     const { rows } = await client.query(
       `INSERT INTO bookings
          (hotel_id, guest_id, room_id, check_in, check_out,
-          adults, children, special_request)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING ${RETURNING}`,
+          adults, children, special_request,
+          rate_plan_id, rate_plan_snapshot)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING
+         booking_id, guest_id, room_id, check_in, check_out,
+         booking_status, adults, children, special_request,
+         rate_plan_id, rate_plan_snapshot`,
       [
         hotelId,
         data.guest_id,
@@ -351,12 +619,12 @@ export async function createBooking(data, hotelId) {
         data.adults,
         data.children,
         data.special_request,
+        ratePlanSnapshot?.rate_plan_id ?? null,
+        ratePlanSnapshot,
       ],
     );
 
-    // A booking starting today reserves the room now. A booking for next month
-    // changes nothing today - availability is a question about this table, not
-    // about rooms.status.
+    // Preserve the existing room-status behavior.
     await client.query(
       `UPDATE rooms
           SET status = 'Reserved'
@@ -377,6 +645,7 @@ export async function createBooking(data, hotelId) {
   }
 }
 
+
 /**
  * Change dates, guests or room - and run EVERY rule creation runs.
  *
@@ -384,6 +653,7 @@ export async function createBooking(data, hotelId) {
  * merged result of what exists plus what was sent, so a partial update cannot
  * smuggle an invalid combination past a rule that only looked at one field.
  */
+
 export async function updateBooking(bookingId, data, hotelId) {
   const client = await pool.connect();
 
@@ -396,15 +666,11 @@ export async function updateBooking(bookingId, data, hotelId) {
 
     if (existing.booking_status !== "Confirmed") {
       throw conflict(
-        `Only a Confirmed booking can be changed; this one is ${existing.booking_status}.`,
+        `Only a Confirmed booking can be changed; this one is ${existing.booking_status}.`
       );
     }
 
-    /**
-     * Merge first, validate second. Validating only the supplied fields is how
-     * "children: 3" passes on its own and then puts five people in a room for
-     * two - each field legal, the combination not.
-     */
+    // Merge existing values with the partial update request.
     const merged = {
       guest_id: data.guest_id ?? existing.guest_id,
       room_id: data.room_id ?? existing.room_id,
@@ -418,23 +684,71 @@ export async function updateBooking(bookingId, data, hotelId) {
           : existing.special_request,
     };
 
+    // Detect changes that affect rate-plan pricing.
+    const roomChanged = merged.room_id !== existing.room_id;
+    const checkInChanged =
+      merged.check_in !== asDate(existing.check_in);
+    const checkOutChanged =
+      merged.check_out !== asDate(existing.check_out);
+
+    const stayChanged =
+      roomChanged || checkInChanged || checkOutChanged;
+
+    const ratePlanWasProvided =
+      data.rate_plan_id !== undefined;
+
+    // A rate-plan booking must be explicitly repriced when
+    // its room or stay dates change.
+    if (
+      existing.rate_plan_id !== null &&
+      existing.rate_plan_id !== undefined &&
+      stayChanged &&
+      !ratePlanWasProvided
+    ) {
+      throw badRequest(
+        "Room or stay dates changed. Please submit rate_plan_id again to reprice this booking, or send null to remove the rate plan."
+      );
+    }
+
+    // Preserve the existing rate plan unless the request explicitly
+    // supplies a new rate_plan_id or null.
+    const ratePlanId = ratePlanWasProvided
+      ? data.rate_plan_id
+      : existing.rate_plan_id;
+
+    merged.rate_plan_id = ratePlanId ?? null;
+
+    // Preserve the original snapshot when nothing affecting pricing changed.
+    // Recalculate when a rate plan is explicitly submitted.
+    let ratePlanSnapshot = existing.rate_plan_snapshot ?? null;
+
+    if (ratePlanWasProvided) {
+      ratePlanSnapshot = await buildRatePlanSnapshot(
+        client,
+        merged,
+        hotelId
+      );
+    }
+
+    // Validate guest, room, capacity and maintenance rules.
     await assertBookingValid(client, merged, {
       bookingId,
       hotelId,
     });
 
-    /**
-     * Every column is written, from the merged object. A dynamically built SET
-     * clause would update only what was sent - which is fine until you realise
-     * the validation above ran against the merged values, so the row must end
-     * up matching exactly what was validated. One shape, no gap.
-     */
     const { rows } = await client.query(
       `UPDATE bookings
-          SET guest_id = $2, room_id = $3, check_in = $4, check_out = $5,
-              adults = $6, children = $7, special_request = $8
+          SET guest_id = $2,
+              room_id = $3,
+              check_in = $4,
+              check_out = $5,
+              adults = $6,
+              children = $7,
+              special_request = $8,
+              rate_plan_id = $9,
+              rate_plan_snapshot = $10
         WHERE booking_id = $1
-          AND hotel_id = $9
+          AND hotel_id = $11
         RETURNING ${RETURNING}`,
       [
         bookingId,
@@ -445,12 +759,14 @@ export async function updateBooking(bookingId, data, hotelId) {
         merged.adults,
         merged.children,
         merged.special_request,
+        merged.rate_plan_id,
+        ratePlanSnapshot,
         hotelId,
-      ],
+      ]
     );
 
     // Moving to a different room frees the old one if it was only held.
-    if (merged.room_id !== existing.room_id) {
+    if (roomChanged) {
       await client.query(
         `UPDATE rooms
             SET status = 'Available'
@@ -465,10 +781,11 @@ export async function updateBooking(bookingId, data, hotelId) {
                  AND check_in = CURRENT_DATE
                  AND booking_status = 'Confirmed'
             )`,
-        [existing.room_id, hotelId],
+        [existing.room_id, hotelId]
       );
     }
 
+    // Preserve the existing same-day reservation status behavior.
     await client.query(
       `UPDATE rooms
           SET status = 'Reserved'
@@ -476,10 +793,11 @@ export async function updateBooking(bookingId, data, hotelId) {
           AND hotel_id = $3
           AND status = 'Available'
           AND $2::date = CURRENT_DATE`,
-      [merged.room_id, merged.check_in, hotelId],
+      [merged.room_id, merged.check_in, hotelId]
     );
 
     await client.query("COMMIT");
+
     return rows[0];
   } catch (err) {
     await client.query("ROLLBACK");
@@ -488,6 +806,7 @@ export async function updateBooking(bookingId, data, hotelId) {
     client.release();
   }
 }
+
 
 /**
  * The state machine. Every transition is validated, then the room is moved to
@@ -544,14 +863,14 @@ export async function checkIn(bookingId, hotelId) {
       if (rows[0].too_early) {
         throw badRequest(
           `This booking starts on ${asDate(booking.check_in)}; ` +
-            `it cannot be checked in yet.`,
+          `it cannot be checked in yet.`,
         );
       }
 
       if (rows[0].already_over) {
         throw conflict(
           `This booking ended on ${asDate(booking.check_out)}. ` +
-            `Create a new booking instead of checking in against an expired one.`,
+          `Create a new booking instead of checking in against an expired one.`,
         );
       }
 
@@ -688,7 +1007,7 @@ export async function cancelBooking(bookingId, hotelId) {
 export async function todayMovements(hotelId) {
   const [arrivals, departures] = await Promise.all([
     pool.query(
-     `WITH numbered_bookings AS (
+      `WITH numbered_bookings AS (
    SELECT
      b.*,
      ROW_NUMBER() OVER (
@@ -704,7 +1023,10 @@ export async function todayMovements(hotelId) {
    (b.check_out - b.check_in) AS nights,
    g.full_name AS guest_name, g.phone AS guest_phone,
    r.room_number, r.room_type, r.price_per_night,
-   (b.check_out - b.check_in) * r.price_per_night AS room_charge
+   COALESCE(
+  (b.rate_plan_snapshot->>'room_total')::numeric,
+  (b.check_out - b.check_in) * r.price_per_night
+) AS room_charge
  FROM numbered_bookings b
  JOIN guests g
    ON g.guest_id = b.guest_id
@@ -719,7 +1041,7 @@ export async function todayMovements(hotelId) {
       [hotelId],
     ),
     pool.query(
-     `WITH numbered_bookings AS (
+      `WITH numbered_bookings AS (
    SELECT
      b.*,
      ROW_NUMBER() OVER (
@@ -735,7 +1057,10 @@ export async function todayMovements(hotelId) {
    (b.check_out - b.check_in) AS nights,
    g.full_name AS guest_name, g.phone AS guest_phone,
    r.room_number, r.room_type, r.price_per_night,
-   (b.check_out - b.check_in) * r.price_per_night AS room_charge
+   COALESCE(
+  (b.rate_plan_snapshot->>'room_total')::numeric,
+  (b.check_out - b.check_in) * r.price_per_night
+) AS room_charge
  FROM numbered_bookings b
  JOIN guests g
    ON g.guest_id = b.guest_id

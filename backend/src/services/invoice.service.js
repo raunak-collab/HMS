@@ -179,7 +179,10 @@ export async function getInvoiceByBooking(bookingId, hotelId) {
               g.full_name AS guest_name, g.phone AS guest_phone,
               g.address AS guest_address,
               r.room_number, r.room_type, r.price_per_night,
-              (b.check_out - b.check_in) * r.price_per_night AS room_charge,
+              COALESCE(
+  (b.rate_plan_snapshot->>'room_total')::numeric,
+  (b.check_out - b.check_in) * r.price_per_night
+) AS room_charge,
               u.full_name AS generated_by_name
          FROM invoices i
          JOIN numbered_invoices ni

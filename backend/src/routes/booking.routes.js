@@ -10,6 +10,7 @@ const frontDesk = requireRole("Manager", "Receptionist");
 
 router.get("/today", canRead, controller.today);       // literal path before /:id
 router.get("/calendar", canRead, controller.calendar); // literal path before /:id
+router.get("/occupancy", canRead, controller.occupancy); // literal path before /:id
 
 router.get("/", canRead, controller.list);
 router.post("/", frontDesk, controller.create);

@@ -172,6 +172,7 @@ async function main() {
     ["GET", "/api/bookings", null, ["Manager", "Receptionist", "Accountant", "Restaurant"]],
     ["GET", "/api/bookings/today", null, ["Manager", "Receptionist", "Accountant", "Restaurant"]],
     ["GET", "/api/bookings/calendar?from=2030-01-01&to=2030-01-05", null, ["Manager", "Receptionist", "Accountant", "Restaurant"]],
+    ["GET", "/api/bookings/occupancy?date=2030-01-01&room_type=Deluxe", null, ["Manager", "Receptionist", "Accountant", "Restaurant"]],
     ["GET", "/api/bookings/1", null, ["Manager", "Receptionist", "Accountant", "Restaurant"]],
     ["POST", "/api/bookings", { guest_id: 1, room_id: 1, check_in: "2027-06-01", check_out: "2027-06-02" }, ["Manager", "Receptionist"]],
     ["PUT", "/api/bookings/1", { adults: 1 }, ["Manager", "Receptionist"]],

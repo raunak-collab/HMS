@@ -32,30 +32,34 @@ import { motion } from "framer-motion";
 import { useToast } from "../components/common/ToastProvider";
 
 import {
-  Plus,
-  LogIn,
-  LogOut,
+  Plus
 } from "lucide-react";
 
 const STATUSES = ["", "Confirmed", "CheckedIn", "CheckedOut", "Cancelled"];
 
+function getRoomBatchSize() {
+  if (typeof window === "undefined") return 12;
+
+  if (window.matchMedia("(max-width: 639px)").matches) return 5;
+  if (window.matchMedia("(max-width: 1023px)").matches) return 8;
+
+  return 12;
+}
 
 export default function Bookings() {
   const { role } = useAuth();
   const { showToast } = useToast();
-  
+
   const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);
 
   const [status, setStatus] = useState("");
   const list = useResource(`/bookings?limit=50${status ? `&status=${status}` : ""}`);
-  const movements = useResource("/bookings/today");
 
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState(null);
 
   function refresh() {
     list.reload();
-    movements.reload();
   }
 
   const columns = [
@@ -110,7 +114,7 @@ export default function Bookings() {
           </div>
 
           <h1 className="text-2xl font-bold tracking-[-0.035em] text-(--text-primary) sm:text-3xl">
-            Bookings
+            Reservations
           </h1>
 
           <p className="mt-1.5 text-sm leading-relaxed text-(--text-secondary)">
@@ -127,67 +131,6 @@ export default function Bookings() {
           </motion.div>
         )}
       </motion.div>
-
-      {/* Today's movements */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.17em] text-brand-600">
-                Daily overview
-              </span>
-            </div>
-
-            <h2 className="text-lg font-bold tracking-tight text-(--text-primary)">
-              Today's movements
-            </h2>
-
-            <p className="mt-1 text-xs text-(--text-secondary)">
-              Keep track of guests arriving and departing today.
-            </p>
-          </div>
-
-          <span
-            className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold"
-            style={{
-              borderColor: "color-mix(in srgb, var(--hotel-accent) 35%, var(--border))",
-              backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
-              color: "var(--hotel-primary)",
-            }}
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-40"
-                style={{ backgroundColor: "var(--hotel-accent)" }}
-              />
-              <span className="relative inline-flex h-2 w-2 rounded-full"
-                style={{ backgroundColor: "var(--hotel-primary)" }}
-              />
-            </span>
-            Live activity
-          </span>
-        </div>
-
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          <MovementCard
-            title="Arriving today"
-            empty="Nobody is due to arrive today."
-            rows={movements.data?.arrivals}
-            loading={movements.loading}
-            action={frontDesk ? "Check in" : null}
-            onOpen={setOpenId}
-          />
-
-          <MovementCard
-            title="Departing today"
-            empty="Nobody is due to leave today."
-            rows={movements.data?.departures}
-            loading={movements.loading}
-            action={frontDesk ? "Check out" : null}
-            onOpen={setOpenId}
-          />
-        </div>
-      </section>
 
       {/* All bookings */}
       <motion.section
@@ -235,19 +178,42 @@ export default function Bookings() {
       </motion.section>
 
       {/* Create booking */}
+
       {creating && (
         <BookingForm
           onClose={() => setCreating(false)}
-          onSaved={(id) => {
+          onSaved={(id, action, checkinError) => {
+            // Close the booking modal.
             setCreating(false);
+
+            // Refresh the booking and movement data.
             refresh();
+
+            // Open the newly created booking.
             setOpenId(id);
 
-            showToast({
-              title: "Booking Confirmed!",
-              message: "The booking has been successfully created.",
-              type: "success",
-            });
+            // Show the correct result.
+            if (action === "checked_in") {
+              showToast({
+                title: "Booking Confirmed & Checked In!",
+                message:
+                  "The reservation has been created and the guest has been successfully checked in.",
+                type: "success",
+              });
+            } else if (action === "checkin_failed") {
+              showToast({
+                title: "Booking Created — Check-in Incomplete",
+                message: checkinError || "The reservation was created, but check-in could not be completed. Please open the booking and retry.",
+                type: "error",
+              });
+            } else {
+              showToast({
+                title: "Reservation Confirmed!",
+                message:
+                  "The booking has been successfully created and the room has been reserved.",
+                type: "success",
+              });
+            }
           }}
         />
       )}
@@ -265,157 +231,66 @@ export default function Bookings() {
 
 }
 
-/* ---------------------------------------
-   Today's arrival / departure card
----------------------------------------- */
-
-
-
-function MovementCard({ title, rows, loading, empty, action, onOpen }) {
-  const arriving = title === "Arriving today";
-
-  return (
-    <Card>
-      <div className="relative overflow-hidden">
-        {/* Card heading */}
-        <div className="mb-4 flex items-center justify-between gap-3 border-b border-(--border) pb-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <div
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl"
-              style={{
-                backgroundColor: arriving
-                  ? "color-mix(in srgb, var(--hotel-primary) 12%, var(--surface))"
-                  : "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
-                color: "var(--hotel-primary)",
-              }}
-            >
-              {arriving ? (
-                <LogIn size={21} strokeWidth={1.8} />
-              ) : (
-                <LogOut size={21} strokeWidth={1.8} />
-              )}
-            </div>
-
-            <div className="min-w-0">
-              <h3 className="text-sm font-bold tracking-tight text-(--text-primary)">
-                {title}
-              </h3>
-              <p className="mt-1 text-[11px] text-(--text-secondary)">
-                {arriving ? "Expected check-ins" : "Expected check-outs"}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-(--text-muted) sm:inline">
-              Today
-            </span>
-            <span className="grid h-8 min-w-8 place-items-center rounded-xl border border-(--border) bg-(--surface-muted) px-2 text-xs font-bold tabular-nums text-(--text-primary)">
-              {rows?.length ?? 0}
-            </span>
-          </div>
-        </div>
-
-        {/* Card content */}
-        {loading ? (
-          <div className="py-5">
-            <Spinner label="Loading..." />
-          </div>
-        ) : !rows?.length ? (
-          <div className="rounded-xl border border-dashed border-(--border-strong) bg-(--surface-muted) px-4 py-6">
-            <EmptyState message={empty} />
-          </div>
-        ) : (
-          <ul className="space-y-2">
-            {rows.map((b, index) => (
-              <motion.li
-                key={b.booking_id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: index * 0.045 }}
-                className="
-                rounded-xl border border-transparent px-3 py-3
-                transition-[background-color,border-color,transform]
-                duration-300 ease-out
-                hover:-translate-y-0.5
-                hover:border-(--border)
-                hover:bg-(--surface-muted)
-                motion-reduce:transform-none
-                motion-reduce:transition-none
-                group flex items-center justify-between gap-3
-"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div
-                    className="
-                    rounded-xl border text-sm font-bold shadow-sm
-                    transition-transform duration-300
-                    group-hover:scale-105
-                    grid h-10 w-10 shrink-0 place-items-center
-  "
-                    style={{
-                      borderColor: "var(--border)",
-                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
-                      color: "var(--hotel-primary)",
-                    }}
-                  >
-                    {b.guest_name?.charAt(0)?.toUpperCase() || "G"}
-                  </div>
-
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-(--text-primary)">
-                      {b.guest_name}
-                    </p>
-
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-(--text-secondary)">
-                      <span>Room {b.room_number}</span>
-                      <span className="text-(--text-muted)">•</span>
-                      <span>{date(b.check_in)} → {date(b.check_out)}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <Button
-                  size="sm"
-                  variant={action ? "primary" : "secondary"}
-                  onClick={() => onOpen(b.booking_id)}
-                >
-                  {action ?? "Open"}
-                </Button>
-              </motion.li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </Card>
-  );
-}
-
-
 
 /* ---------------------------------------
    New booking form
 ---------------------------------------- */
 
-export function BookingForm({ onClose, onSaved }) {
+export function BookingForm({
+  onClose,
+  onSaved,
+  initialRoomId = null,
+  initialCheckIn = today(),
+  initialCheckOut = today(1),
+  initialRoomType = "",
+}) {
   const { run, busy, error } = useMutation();
+  const guestCreate = useMutation();
+  const { showToast } = useToast();
 
   const [guest, setGuest] = useState(null);
   const [guestSearch, setGuestSearch] = useState("");
   const [guestResults, setGuestResults] = useState([]);
+  const [showGuestCreate, setShowGuestCreate] = useState(false);
+  const [guestDraft, setGuestDraft] = useState({
+    full_name: "", phone: "", email: "", address: "", id_type: "Aadhaar", id_number: "",
+  });
+  const [submitMode, setSubmitMode] = useState("reserve");
 
   const [dates, setDates] = useState({
-    check_in: today(),
-    check_out: today(1),
+    check_in: initialCheckIn,
+    check_out: initialCheckOut,
   });
 
+  const [roomType, setRoomType] = useState(initialRoomType);
+
   const [party, setParty] = useState({ adults: 1, children: 0 });
-  const [roomId, setRoomId] = useState(null);
+  const [roomId, setRoomId] = useState(initialRoomId);
   const [request, setRequest] = useState("");
 
   const [rooms, setRooms] = useState(null);
   const [roomsError, setRoomsError] = useState("");
   const [loadedFor, setLoadedFor] = useState(null);
+
+  const [roomSearch, setRoomSearch] = useState("");
+  const [roomTypeFilter, setRoomTypeFilter] = useState("all");
+
+  const [roomBatchSize, setRoomBatchSize] = useState(getRoomBatchSize);
+  const [visibleRoomCount, setVisibleRoomCount] = useState(getRoomBatchSize);
+
+  // Responsive batch size: mobile 5, tablet 8, desktop 12.
+  useEffect(() => {
+    const handleResize = () => {
+      setRoomBatchSize(getRoomBatchSize());
+    };
+
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      window.removeEventListener("resize", handleResize);
+    };
+  }, []);
+
 
   // Guest search — existing debounced API lookup.
   useEffect(() => {
@@ -461,14 +336,22 @@ export function BookingForm({ onClose, onSaved }) {
       check_in: dates.check_in,
       check_out: dates.check_out,
       capacity: String(partySize),
+      ...(roomType ? { room_type: roomType } : {}),
     }).toString()
     : null;
+
+  // Reset visible count when screen size or availability query changes.
+  useEffect(() => {
+    setVisibleRoomCount(roomBatchSize);
+  }, [roomBatchSize, query]);
 
   const roomsLoading = datesValid && loadedFor !== query;
 
   // Availability is always checked by the server for the selected dates.
   useEffect(() => {
     if (!query) return undefined;
+    setRooms(null);
+    setRoomsError("");
 
     let cancelled = false;
 
@@ -487,6 +370,7 @@ export function BookingForm({ onClose, onSaved }) {
       .catch((err) => {
         if (cancelled) return;
 
+        setRooms(null);
         setRoomsError(
           err.response?.data?.message ?? "Could not load availability."
         );
@@ -501,26 +385,166 @@ export function BookingForm({ onClose, onSaved }) {
   const stayLength = nights(dates.check_in, dates.check_out);
   const chosen = rooms?.find((r) => r.room_id === roomId);
 
-  async function submit(event) {
+  async function createGuest() {
+    if (guestCreate.busy) return;
+
+    const fullName = guestDraft.full_name.trim();
+    const phone = guestDraft.phone.trim();
+    const idNumber = guestDraft.id_number.trim();
+
+    if (!fullName || !phone || !idNumber) return;
+
+    const result = await guestCreate.run((api) =>
+      api.post("/guests", {
+        ...guestDraft,
+        full_name: fullName,
+        phone,
+        id_number: idNumber,
+        email: guestDraft.email.trim() || undefined,
+        address: guestDraft.address.trim() || undefined,
+      })
+    );
+
+    if (!result.ok) return;
+
+    const createdGuest = result.data?.data ?? result.data;
+
+    if (!createdGuest?.guest_id) {
+      return;
+    }
+
+    setGuest(createdGuest);
+    setGuestSearch("");
+    setGuestResults([]);
+    setShowGuestCreate(false);
+
+    setGuestDraft({
+      full_name: "",
+      phone: "",
+      email: "",
+      address: "",
+      id_type: "Aadhaar",
+      id_number: "",
+    });
+
+    showToast({
+      title: "Guest created successfully!",
+      message: `${createdGuest.full_name} has been selected for this reservation.`,
+      type: "success",
+    });
+  }
+
+
+  async function submit(event, mode = submitMode) {
     event?.preventDefault();
 
-    const result = await run((api) =>
-      api.post("/bookings", {
+    if (busy || !ready) return;
+
+    setSubmitMode(mode);
+
+    const result = await run(async (api) => {
+      // Step 1: Create the reservation.
+      const created = await api.post("/bookings", {
         guest_id: guest.guest_id,
         room_id: roomId,
         check_in: dates.check_in,
         check_out: dates.check_out,
         adults: Number(party.adults),
         children: Number(party.children),
-        special_request: request || undefined,
-      })
-    );
+        special_request: request.trim() || undefined,
+      });
 
-    if (result.ok) onSaved(result.data.booking_id);
+      let booking = created.data;
+
+      // Step 2: Check in immediately, only when requested.
+      if (mode === "checkin") {
+        try {
+          await api.post(
+            `/bookings/${booking.booking_id}/check-in`
+          );
+
+          booking = {
+            ...booking,
+            front_desk_action: "checked_in",
+          };
+        } catch (checkInError) {
+          booking = {
+            ...booking,
+            front_desk_action: "checkin_failed",
+            checkin_error:
+              checkInError.response?.data?.message ||
+              "The reservation was created, but check-in could not be completed.",
+          };
+        }
+      }
+
+      // Important: useMutation expects an object containing `data`.
+      return { data: booking };
+    });
+
+    if (!result.ok) return;
+
+    const booking = result.data;
+
+    if (!booking?.booking_id) {
+      return;
+    }
+
+    onSaved(
+      booking.booking_id,
+      booking.front_desk_action,
+      booking.checkin_error
+    );
   }
 
-  const ready = guest && roomId && stayLength > 0 && datesValid;
 
+  const availableRoomTypes = [
+    ...new Set((rooms ?? []).map((room) => room.room_type).filter(Boolean)),
+  ];
+
+  const filteredRooms = (rooms ?? []).filter((room) => {
+    const search = roomSearch.trim().toLowerCase();
+
+    const matchesRoomNumber = String(room.room_number ?? "")
+      .toLowerCase()
+      .includes(search);
+
+    const matchesType =
+      roomTypeFilter === "all" ||
+      String(room.room_type ?? "").toLowerCase() ===
+      roomTypeFilter.toLowerCase();
+
+    return matchesRoomNumber && matchesType;
+  });
+
+  const isRoomSearchActive = Boolean(roomSearch.trim());
+
+  // Keep a preselected room visible even if it is beyond the initial limit.
+  const selectedRoomIndex = filteredRooms.findIndex(
+    (room) => room.room_id === roomId
+  );
+
+  const effectiveVisibleCount = Math.max(
+    visibleRoomCount,
+    selectedRoomIndex >= 0 && !isRoomSearchActive
+      ? selectedRoomIndex + 1
+      : 0
+  );
+
+  // Searching immediately displays all matching results.
+  const visibleRooms = isRoomSearchActive
+    ? filteredRooms
+    : filteredRooms.slice(0, effectiveVisibleCount);
+
+  const canShowMore =
+    !isRoomSearchActive &&
+    effectiveVisibleCount < filteredRooms.length;
+
+  const canShowLess =
+    !isRoomSearchActive &&
+    visibleRoomCount > roomBatchSize;
+
+  const ready = guest && roomId && stayLength > 0 && datesValid;
 
   return (
     <Modal
@@ -534,14 +558,17 @@ export function BookingForm({ onClose, onSaved }) {
             Cancel
           </Button>
 
-          <Button onClick={submit} disabled={busy || !ready}>
-            {busy ? "Booking..." : "Confirm booking"}
+          <Button variant="secondary" onClick={() => submit(null, "checkin")} disabled={busy || !ready || dates.check_in !== today()}>
+            {busy && submitMode === "checkin" ? "Checking in..." : "Confirm & check-in"}
+          </Button>
+          <Button onClick={() => submit(null, "reserve")} disabled={busy || !ready}>
+            {busy && submitMode === "reserve" ? "Booking..." : "Confirm reservation"}
           </Button>
         </>
       }
     >
       <form onSubmit={submit} className="space-y-6">
-        <ErrorBanner message={error} />
+        <ErrorBanner message={error || guestCreate.error} />
 
         {/* Booking progress */}
         <div className="rounded-2xl border border-(--border) bg-(--surface-muted) p-4">
@@ -666,8 +693,52 @@ export function BookingForm({ onClose, onSaved }) {
 
               {guestSearch.trim().length >= 2 && guestResults.length === 0 && (
                 <p className="rounded-xl border border-dashed border-(--border-strong) bg-(--surface-muted) px-4 py-3 text-xs text-(--text-secondary)">
-                  Nobody matches. Add them on the Guests page first.
+                  No matching guest found. You can create a guest without leaving this reservation.
                 </p>
+              )}
+              <Button type="button" variant="secondary" size="sm" onClick={() => setShowGuestCreate((v) => !v)}>
+                {showGuestCreate ? "Close guest form" : "+ Create new guest"}
+              </Button>
+              {showGuestCreate && (
+                <div className="space-y-3 rounded-2xl border border-(--border) bg-(--surface-muted) p-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Full name" required>
+                      <Input value={guestDraft.full_name} onChange={(e) => setGuestDraft((v) => ({ ...v, full_name: e.target.value }))} required maxLength={100} />
+                    </Field>
+                    <Field label="Phone number" required>
+                      <Input value={guestDraft.phone} onChange={(e) => setGuestDraft((v) => ({ ...v, phone: e.target.value }))} required />
+                    </Field>
+                    <Field label="Email">
+                      <Input type="email" value={guestDraft.email} onChange={(e) => setGuestDraft((v) => ({ ...v, email: e.target.value }))} />
+                    </Field>
+                    <Field label="Address">
+                      <Input value={guestDraft.address} onChange={(e) => setGuestDraft((v) => ({ ...v, address: e.target.value }))} />
+                    </Field>
+                    <Field label="ID type" required>
+                      <Select value={guestDraft.id_type} onChange={(e) => setGuestDraft((v) => ({ ...v, id_type: e.target.value }))}>
+                        {['Aadhaar', 'PAN', 'Passport', 'DrivingLicence', 'VoterID'].map((type) => <option key={type} value={type}>{type}</option>)}
+                      </Select>
+                    </Field>
+                    <Field label="ID number" required>
+                      <Input value={guestDraft.id_number} onChange={(e) => setGuestDraft((v) => ({ ...v, id_number: e.target.value }))} required />
+                    </Field>
+                  </div>
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={createGuest}
+                      disabled={
+                        guestCreate.busy ||
+                        !guestDraft.full_name.trim() ||
+                        !guestDraft.phone.trim() ||
+                        !guestDraft.id_number.trim()
+                      }
+                    >
+                      {guestCreate.busy ? "Creating guest..." : "Save & select guest"}
+                    </Button>
+                  </div>
+                </div>
               )}
             </div>
           )}
@@ -758,12 +829,13 @@ export function BookingForm({ onClose, onSaved }) {
 
         <div className="border-t border-(--border)" />
 
+
         {/* Step 3: Available rooms */}
         <section className="space-y-4">
           <StepHeading
             number="03"
             title="Choose a room"
-            description="Available rooms are checked for your selected dates and guest capacity."
+            description="Search by room number or filter by room type to find an available room."
           />
 
           <ErrorBanner message={roomsError} />
@@ -777,68 +849,187 @@ export function BookingForm({ onClose, onSaved }) {
           ) : rooms.length === 0 ? (
             <EmptyState message="No room is free for those dates and that many guests." />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {rooms.map((r, index) => {
-                const selected = roomId === r.room_id;
+            <div className="space-y-4">
+              {/* Room filters */}
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-(--border) bg-(--surface-muted) p-3 sm:grid-cols-[1fr_220px_auto] sm:items-end">
+                <Field label="Search room number">
+                  <Input
+                    value={roomSearch}
+                    onChange={(e) => {
+                      setRoomSearch(e.target.value);
+                      setVisibleRoomCount(roomBatchSize);
+                    }}
+                    placeholder="Search room e.g. 101..."
+                  />
+                </Field>
 
-                return (
-                  <motion.button
-                    key={r.room_id}
-                    type="button"
-                    onClick={() => setRoomId(r.room_id)}
-                    aria-pressed={selected}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, delay: index * 0.035 }}
-                    whileHover={{ y: -2 }}
-                    whileTap={{ scale: 0.985 }}
-                    className={`
-                    rounded-2xl border p-4 text-left
-                    transition-all duration-200
-                    ${selected
-                        ? "border-brand-500 bg-brand-50/70 ring-2 ring-brand-100 shadow-sm"
-                        : "border-(--border) bg-(--surface) hover:border-brand-200 hover:shadow-sm"
-                      }
-                  `}
+                <Field label="Room type">
+                  <Select
+                    value={roomTypeFilter}
+                    onChange={(e) => {
+                      setRoomTypeFilter(e.target.value);
+                      setVisibleRoomCount(roomBatchSize);
+                    }}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-(--text-primary)">
-                        Room {r.room_number}
-                      </span>
+                    <option value="all">All room types</option>
 
-                      {selected ? (
-                        <Badge tone="green">Selected</Badge>
-                      ) : (
-                        <span className="rounded-lg bg-(--surface-muted) px-2 py-1 text-[10px] font-semibold text-(--text-secondary)">
-                          Available
-                        </span>
+                    {availableRoomTypes.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setRoomSearch("");
+                    setRoomTypeFilter("all");
+                    setVisibleRoomCount(roomBatchSize);
+                  }}
+                >
+                  Reset filters
+                </Button>
+              </div>
+              {/* Available room count */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-(--text-secondary)">
+                  Showing {visibleRooms.length} of {filteredRooms.length} matching rooms
+                  <span className="ml-1 font-normal text-(--text-muted)">
+                    ({rooms.length} total available)
+                  </span>
+                </p>
+
+                {roomId && (
+                  <span className="text-xs font-semibold text-brand-700">
+                    Selected room:{" "}
+                    {rooms.find((r) => r.room_id === roomId)?.room_number}
+                  </span>
+                )}
+              </div>
+
+              {/* Room cards */}
+              {filteredRooms.length === 0 ? (
+                <EmptyState message="No available rooms match your search or selected room type." />
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                    {visibleRooms.map((r, index) => {
+                      const selected = roomId === r.room_id;
+
+                      return (
+                        <motion.button
+                          key={r.room_id}
+                          type="button"
+                          onClick={() => setRoomId(r.room_id)}
+                          aria-pressed={selected}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{
+                            duration: 0.2,
+                            delay: index * 0.02,
+                          }}
+                          whileHover={{ y: -2 }}
+                          whileTap={{ scale: 0.985 }}
+                          className={`
+              min-w-0 rounded-xl border p-2.5 text-left
+              transition-all duration-200
+              ${selected
+                              ? "border-brand-500 bg-brand-50/70 ring-2 ring-brand-100 shadow-sm"
+                              : "border-(--border) bg-(--surface) hover:border-brand-200 hover:shadow-sm"
+                            }
+            `}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-sm font-bold text-(--text-primary)">
+                              Room {r.room_number}
+                            </span>
+
+                            {selected ? (
+                              <Badge tone="green">Selected</Badge>
+                            ) : (
+                              <span className="shrink-0 rounded-lg bg-(--surface-muted) px-2 py-1 text-[10px] font-semibold text-(--text-secondary)">
+                                Available
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="mt-1.5 text-base font-bold tabular-nums text-brand-700">
+                            {money(r.price_per_night)}
+                            <span className="ml-1 text-[10px] font-medium text-(--text-secondary)">
+                              / night
+                            </span>
+                          </p>
+
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            <span className="rounded-md bg-(--surface-muted) px-1.5 py-1 text-[10px] font-medium text-(--text-secondary)">
+                              {r.room_type}
+                            </span>
+
+                            <span className="rounded-md bg-(--surface-muted) px-1.5 py-1 text-[10px] font-medium text-(--text-secondary)">
+                              Floor {r.floor}
+                            </span>
+
+                            <span className="rounded-md bg-(--surface-muted) px-1.5 py-1 text-[10px] font-medium text-(--text-secondary)">
+                              Sleeps {r.capacity}
+                            </span>
+                          </div>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Show More / Show Less */}
+                  {!isRoomSearchActive && (
+                    <div className="flex flex-wrap items-center justify-center gap-3 border-t border-(--border) pt-4">
+                      {canShowMore && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setVisibleRoomCount((current) =>
+                              Math.min(
+                                Math.max(current, effectiveVisibleCount) + roomBatchSize,
+                                filteredRooms.length
+                              )
+                            );
+                          }}
+                        >
+                          Show More Available Rooms
+                          <span className="ml-1 text-(--text-muted)">
+                            (+{Math.min(roomBatchSize, filteredRooms.length - effectiveVisibleCount)})
+                          </span>
+                        </Button>
+                      )}
+
+                      {canShowLess && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setVisibleRoomCount(roomBatchSize)}
+                        >
+                          Show Less
+                        </Button>
+                      )}
+
+                      {!canShowMore && !canShowLess && filteredRooms.length > roomBatchSize && (
+                        <p className="text-xs text-(--text-muted)">
+                          All available rooms are displayed.
+                        </p>
                       )}
                     </div>
-
-                    <p className="mt-3 text-xl font-bold tabular-nums text-brand-700">
-                      {money(r.price_per_night)}
-                      <span className="ml-1 text-[11px] font-medium text-(--text-secondary)">
-                        / night
-                      </span>
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <span className="rounded-lg bg-(--surface-muted) px-2 py-1 text-[10px] font-medium text-(--text-secondary)">
-                        {r.room_type}
-                      </span>
-                      <span className="rounded-lg bg-(--surface-muted) px-2 py-1 text-[10px] font-medium text-(--text-secondary)">
-                        Floor {r.floor}
-                      </span>
-                      <span className="rounded-lg bg-(--surface-muted) px-2 py-1 text-[10px] font-medium text-(--text-secondary)">
-                        Sleeps {r.capacity}
-                      </span>
-                    </div>
-                  </motion.button>
-                );
-              })}
+                  )}
+                </>
+              )}
             </div>
           )}
         </section>
+
 
         {/* Special request */}
         <section className="border-t border-(--border) pt-5">

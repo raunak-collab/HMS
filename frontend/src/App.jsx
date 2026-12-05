@@ -6,6 +6,7 @@ import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Bookings from "./pages/Bookings.jsx";
+import FrontOffice from "./pages/FrontOffice.jsx";
 import Guests from "./pages/Guests.jsx";
 import Rooms from "./pages/Rooms.jsx";
 import Billing from "./pages/Billing.jsx";
@@ -21,6 +22,7 @@ import Users from "./pages/Users.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import GuestRoute from "./components/GuestRoute.jsx";
 import Settings from "./pages/Settings.jsx";
+import RatePlans from "./pages/RatePlans.jsx";
 
 /**
  * The route table.
@@ -37,20 +39,22 @@ import Settings from "./pages/Settings.jsx";
  * this table ships to it. The server's requireRole() is the check that holds.
  */
 const PAGES = [
-  ["/bookings", "bookings", Bookings],
-  ["/calendar", "calendar", Calendar],
-  ["/guests", "guests", Guests],
-  ["/rooms", "rooms", Rooms],
-  ["/billing", "billing", Billing],
-  ["/reports", "reports", Reports],
-  ["/restaurant", "restaurant", Restaurant],
-  ["/menu", "menu", Menu],
-  ["/housekeeping", "housekeeping", Housekeeping],
-  ["/inventory", "inventory", Inventory],
-  ["/maintenance", "maintenance", Maintenance],
-  ["/employees", "employees", Employees],
-  ["/users", "users", Users],
-  ["/settings", "settings", Settings],
+  ["/front-office", FrontOffice],
+  ["/front-office/reservations", Bookings],
+  ["/front-office/calendar", Calendar],
+  ["/front-office/room-rack", Rooms],
+  ["/guests", Guests],
+  ["/billing", Billing],
+  ["/rate-plans", RatePlans],
+  ["/reports", Reports],
+  ["/restaurant", Restaurant],
+  ["/menu", Menu],
+  ["/housekeeping", Housekeeping],
+  ["/inventory", Inventory],
+  ["/maintenance", Maintenance],
+  ["/employees", Employees],
+  ["/users", Users],
+  ["/settings", Settings],
 ];
 
 export default function App() {
@@ -82,13 +86,16 @@ export default function App() {
         }
       >
         <Route index element={<Dashboard />} />
+        <Route path="bookings" element={<Navigate to="/front-office/reservations" replace />} />
+        <Route path="calendar" element={<Navigate to="/front-office/calendar" replace />} />
+        <Route path="rooms" element={<Navigate to="/front-office/room-rack" replace />} />
 
-        {PAGES.map(([navPath, routePath, Page]) => (
+        {PAGES.map(([path, Page]) => (
           <Route
-            key={routePath}
-            path={routePath}
+            key={path}
+            path={path}
             element={
-              <ProtectedRoute roles={rolesFor(navPath)}>
+              <ProtectedRoute roles={rolesFor(path)}>
                 <Page />
               </ProtectedRoute>
             }

@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { useResource, useMutation } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
-import { money, STATUS_TONE } from "../lib/format.js";
+import { money, STATUS_TONE, today, date } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import {
@@ -24,10 +24,13 @@ import {
   Modal,
   PageHeader,
   Select,
-  Table,
 } from "../components/ui.jsx";
 
 import { motion } from "framer-motion";
+import { BedDouble, CalendarDays, Search, UserRound, RefreshCw, Plus } from "lucide-react";
+import { BookingForm } from "./Bookings.jsx";
+import BookingDetail from "../components/BookingDetail.jsx";
+import { useToast } from "../components/common/ToastProvider";
 
 /**
  * Mirrors MANUAL_TRANSITIONS in the server's lib/room-state.js.
@@ -48,280 +51,176 @@ const ROOM_TYPES = ["Standard", "Deluxe", "Suite"];
 
 export default function Rooms() {
   const { role } = useAuth();
+  const { showToast } = useToast();
   const canManage = role === "Admin" || role === "Manager";
-  const canSetStatus =
-    canManage || role === "Receptionist" || role === "Housekeeping";
+  const canSetStatus = canManage || role === "Receptionist" || role === "Housekeeping";
+  const canReserve = ["Admin", "Manager", "Receptionist"].includes(role);
 
   const [filter, setFilter] = useState("");
-  const rooms = useResource(`/rooms${filter ? `?status=${filter}` : ""}`);
-  const stats = useResource("/rooms/stats");
-
-  const [editing, setEditing] = useState(null); // room being created/edited
+  const [search, setSearch] = useState("");
+  const [floorFilter, setFloorFilter] = useState("all");
+  const [stay, setStay] = useState({ check_in: today(), check_out: today(1) });
+  const [editing, setEditing] = useState(null);
   const [statusFor, setStatusFor] = useState(null);
+  const [reservationRoom, setReservationRoom] = useState(null);
+  const [openBookingId, setOpenBookingId] = useState(null);
+
+  const rooms = useResource("/rooms");
+  const stats = useResource("/rooms/stats");
+  const bookings = useResource("/bookings?limit=100", { enabled: canReserve || role === "Restaurant" || role === "Accountant" });
+  const stayValid = Boolean(stay.check_in && stay.check_out && stay.check_out > stay.check_in);
+  const availabilityPath = stayValid
+    ? `/rooms/available?${new URLSearchParams({ check_in: stay.check_in, check_out: stay.check_out, capacity: "1" }).toString()}`
+    : null;
+  const availability = useResource(availabilityPath, { enabled: stayValid });
+
+  const bookingRows = bookings.data?.data ?? [];
+  const availableRoomIds = new Set((stayValid ? availability.data ?? [] : []).map((room) => Number(room.room_id)));
+  const roomRows = rooms.data ?? [];
+  const floors = [...new Set(roomRows.map((room) => String(room.floor)))].sort((a, b) => Number(a) - Number(b));
+
+  const visibleRooms = roomRows.filter((room) => {
+    const booking = bookingRows.find((item) => Number(item.room_id) === Number(room.room_id) && ["Confirmed", "CheckedIn"].includes(item.booking_status) && item.check_in < stay.check_out && item.check_out > stay.check_in);
+    const displayStatus = roomDisplayStatus(room, booking);
+    const matchesSearch = !search || [room.room_number, room.room_type, room.floor].some((value) => String(value ?? "").toLowerCase().includes(search.toLowerCase()));
+    const matchesFloor = floorFilter === "all" || String(room.floor) === floorFilter;
+    const matchesStatus = !filter || displayStatus === filter;
+    return matchesSearch && matchesFloor && matchesStatus;
+  });
 
   function refresh() {
     rooms.reload();
     stats.reload();
+    bookings.reload();
   }
 
-  const columns = [
-    {
-      key: "room_number",
-      header: "Room",
-      nowrap: true,
-      render: (r) => (
-        <span className="font-semibold text-slate-900">{r.room_number}</span>
-      ),
-    },
-    { key: "floor", header: "Floor" },
-    { key: "room_type", header: "Type" },
-    { key: "capacity", header: "Sleeps", align: "right" },
-    {
-      key: "price_per_night",
-      header: "Per night",
-      align: "right",
-      render: (r) => (
-        <span className="font-medium text-slate-700">
-          {money(r.price_per_night)}
-        </span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      nowrap: true,
-      render: (r) => <Badge status={r.status} />,
-    },
-    {
-      key: "actions",
-      header: "",
-      align: "right",
-      nowrap: true,
-      render: (r) => (
-        <div className="flex justify-end gap-1.5">
-          {canSetStatus && MANUAL_TRANSITIONS[r.status]?.length > 0 && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setStatusFor(r)}
-            >
-              Status
-            </Button>
-          )}
-          {canManage && (
-            <Button size="sm" variant="ghost" onClick={() => setEditing(r)}>
-              Edit
-            </Button>
-          )}
-        </div>
-      ),
-    },
-  ];
+  function bookingForRoom(room) {
+    const matching = bookingRows.filter((booking) =>
+      Number(booking.room_id) === Number(room.room_id) &&
+      ["Confirmed", "CheckedIn"].includes(booking.booking_status) &&
+      booking.check_in < stay.check_out && booking.check_out > stay.check_in
+    );
+    return matching.find((booking) => booking.booking_status === "CheckedIn") || matching[0] || null;
+  }
+
+  function roomDisplayStatus(room, booking) {
+    if (booking?.booking_status === "CheckedIn") return "Occupied";
+    if (booking?.booking_status === "Confirmed") return "Reserved";
+    if (room.status === "Cleaning" || room.status === "Maintenance") return room.status;
+    if (availableRoomIds.has(Number(room.room_id))) return "Available";
+    if (room.status === "Available") return "Unavailable";
+    return room.status;
+  }
+
+  function openRoom(room, booking, displayStatus) {
+    if (displayStatus === "Occupied" || displayStatus === "Reserved") {
+      if (booking?.booking_id) setOpenBookingId(booking.booking_id);
+      return;
+    }
+    if (displayStatus === "Cleaning" || displayStatus === "Maintenance") {
+      if (canSetStatus) setStatusFor(room);
+      return;
+    }
+    if (displayStatus === "Unavailable") return;
+    if (canReserve) setReservationRoom(room);
+  }
 
   return (
     <div className="space-y-6">
       <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-sm sm:p-6">
-        <div
-          className="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full blur-3xl"
-          style={{
-            background: "var(--hotel-accent)",
-            opacity: 0.16,
-          }}
-        />
-
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full blur-3xl" style={{ background: "var(--hotel-accent)", opacity: 0.16 }} />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3.5">
-            <div
-              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1"
-              style={{
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
-                color: "var(--hotel-primary)",
-                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
-              }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-6 w-6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M3 21V8l9-5 9 5v13" />
-                <path d="M3 10h18M7 21v-7h10v7" />
-                <path d="M9 7h.01M15 7h.01" />
-              </svg>
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1" style={{ backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))", color: "var(--hotel-primary)", borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))" }}>
+              <BedDouble size={23} />
             </div>
-
             <div className="min-w-0">
-              <PageHeader
-                title="Rooms"
-                subtitle="Manage room details, availability and housekeeping status."
-              />
-              <p className="mt-2 text-[11px] font-medium tracking-wide text-(--text-muted)">
-                ROOM MANAGEMENT
-              </p>
+              <PageHeader title="Room Rack" subtitle="Manage room availability, reservations and in-house stays from one live workspace." />
+              <p className="-mt-4 text-[11px] font-medium tracking-wide text-(--text-muted)">FRONT OFFICE · ROOM CONTROL</p>
             </div>
           </div>
-
-          {canManage && (
-            <Button onClick={() => setEditing({})}>
-              <span className="flex items-center gap-2">
-                <span className="text-lg leading-none">+</span>
-                Add room
-              </span>
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={refresh}><RefreshCw size={15} /> Refresh</Button>
+            {canManage && <Button onClick={() => setEditing({})}><Plus size={16} /> Add room</Button>}
+          </div>
         </div>
       </div>
 
-
-      {/* Room status overview */}
       {stats.data && (
-        <motion.div
-          initial="hidden"
-          animate="visible"
-          variants={{
-            hidden: {},
-            visible: {
-              transition: {
-                staggerChildren: 0.12,
-                delayChildren: 0.2,
-              },
-            },
-          }}
-          className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"
-        >
-          <motion.div
-            variants={{
-              hidden: { opacity: 0, y: 24 },
-              visible: {
-                opacity: 1,
-                y: 0,
-                transition: {
-                  duration: 0.7,
-                  ease: [0.22, 1, 0.36, 1],
-                },
-              },
-            }}
-          >
-            <StatTile
-              label="All rooms"
-              value={stats.data.total}
-              active={filter === ""}
-              onClick={() => setFilter("")}
-            />
-          </motion.div>
-
-          {["Available", "Reserved", "Occupied", "Cleaning", "Maintenance"].map(
-            (s) => (
-              <motion.div
-                key={s}
-                variants={{
-                  hidden: { opacity: 0, y: 24 },
-                  visible: {
-                    opacity: 1,
-                    y: 0,
-                    transition: {
-                      duration: 0.7,
-                      ease: [0.22, 1, 0.36, 1],
-                    },
-                  },
-                }}
-              >
-                <StatTile
-                  label={s}
-                  value={stats.data[s]}
-                  tone={STATUS_TONE[s]}
-                  active={filter === s}
-                  onClick={() => setFilter(filter === s ? "" : s)}
-                />
-              </motion.div>
-            ),
-          )}
+        <motion.div initial="hidden" animate="visible" variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.07 } } }} className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <motion.div variants={{ hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } }}><StatTile label="All rooms" value={stats.data.total} active={filter === ""} onClick={() => setFilter("")} /></motion.div>
+          {["Available", "Reserved", "Occupied", "Cleaning", "Maintenance"].map((status) => (
+            <motion.div key={status} variants={{ hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } }}>
+              <StatTile label={status} value={stats.data[status]} tone={STATUS_TONE[status]} active={filter === status} onClick={() => setFilter(filter === status ? "" : status)} />
+            </motion.div>
+          ))}
         </motion.div>
       )}
 
+      <ErrorBanner message={rooms.error || bookings.error || availability.error} onRetry={refresh} />
 
-      <ErrorBanner message={rooms.error} onRetry={rooms.reload} />
+      <Card title={<div className="flex items-center gap-2"><CalendarDays size={17} className="text-(--text-secondary)" /> <span>Stay-date availability</span></div>}>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_0.8fr] lg:items-end">
+          <Field label="Check-in date">
+            <Input type="date" min={today()} value={stay.check_in} onChange={(e) => setStay((v) => ({ ...v, check_in: e.target.value }))} />
+          </Field>
+          <Field label="Check-out date">
+            <Input type="date" min={stay.check_in} value={stay.check_out} onChange={(e) => setStay((v) => ({ ...v, check_out: e.target.value }))} />
+          </Field>
+          <Field label="Find a room">
+            <div className="relative"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)" /><Input className="pl-9" placeholder="Room number or type..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+          </Field>
+          <Field label="Floor">
+            <Select value={floorFilter} onChange={(e) => setFloorFilter(e.target.value)}><option value="all">All floors</option>{floors.map((floor) => <option key={floor} value={floor}>Floor {floor}</option>)}</Select>
+          </Field>
+        </div>
+        {!stayValid && <p className="mt-2 text-xs text-rose-600">Check-out must be after check-in.</p>}
+        <p className="mt-3 text-[11px] text-(--text-muted)">Availability is verified by the server for the selected dates. A room may be occupied today but available after the current guest checks out.</p>
+      </Card>
 
-      <Card
-        title={
-          <div className="flex min-w-0 items-center gap-3">
-            <div
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl ring-1"
-              style={{
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
-                color: "var(--hotel-primary)",
-                borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
-              }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M3 10h18M8 4v6M16 4v6M8 15h3M8 18h8" />
-              </svg>
-            </div>
-
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold tracking-tight text-(--text-primary)">
-                {filter ? `${filter} rooms` : "Room directory"}
-              </h2>
-              <p className="mt-0.5 text-[11px] font-normal text-(--text-secondary)">
-                {filter
-                  ? `Showing rooms with ${filter.toLowerCase()} status`
-                  : "Manage and monitor all your hotel rooms"}
-              </p>
-            </div>
+      <Card title={<div className="flex flex-wrap items-center gap-2"><span>Room inventory · selected dates</span><Badge tone="slate">{visibleRooms.length} rooms</Badge></div>} actions={<div className="flex flex-wrap gap-1.5">{["", "Available", "Reserved", "Occupied", "Cleaning", "Maintenance", "Unavailable"].map((status) => <button key={status || "all"} onClick={() => setFilter(status)} className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition ${filter === status ? "bg-brand-600 text-white" : "bg-(--surface-muted) text-(--text-secondary) hover:bg-brand-50"}`}>{status || "All"}</button>)}</div>}>
+        {rooms.loading || availability.loading ? <div className="flex min-h-48 items-center justify-center"><Spinner label="Loading room rack..." /></div> : visibleRooms.length === 0 ? <div className="py-10 text-center text-sm text-(--text-secondary)">No rooms match these filters.</div> : (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {visibleRooms.map((room, index) => {
+              const booking = bookingForRoom(room);
+              const displayStatus = roomDisplayStatus(room, booking);
+              const tone = { Available: "green", Reserved: "amber", Occupied: "blue", Cleaning: "violet", Maintenance: "red", Unavailable: "slate" }[displayStatus];
+              const isActionable = canReserve && displayStatus === "Available";
+              return (
+                <motion.div key={room.room_id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.018 }} whileHover={{ y: -2 }} className="group rounded-2xl border border-(--border) bg-(--surface) p-3 shadow-sm transition hover:border-brand-300 hover:shadow-md">
+                  <button type="button" onClick={() => openRoom(room, booking, displayStatus)} className="block w-full rounded-xl p-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="grid h-10 w-10 place-items-center rounded-xl bg-(--surface-muted) text-(--text-secondary)"><BedDouble size={19} /></div>
+                        <div><p className="text-base font-bold text-(--text-primary)">Room {room.room_number}</p><p className="text-[11px] text-(--text-muted)">Floor {room.floor} · {room.room_type}</p></div>
+                      </div>
+                      <Badge tone={tone}>{displayStatus}</Badge>
+                    </div>
+                    <div className="mt-4 flex items-end justify-between gap-3">
+                      <div><p className="text-lg font-bold tabular-nums text-(--text-primary)">{money(room.price_per_night)}</p><p className="text-[10px] text-(--text-muted)">per night · Sleeps {room.capacity}</p></div>
+                      <span className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold ${isActionable ? "bg-brand-50 text-brand-700" : "bg-(--surface-muted) text-(--text-secondary)"}`}>{isActionable ? "＋ New reservation" : displayStatus === "Occupied" ? "Open in-house stay" : displayStatus === "Reserved" ? "Open reservation" : displayStatus === "Unavailable" ? "Not available for dates" : "Room details"}</span>
+                    </div>
+                    {booking && <div className="mt-3 flex items-center gap-2 border-t border-(--border) pt-3"><div className="grid h-7 w-7 place-items-center rounded-full bg-(--surface-muted) text-(--text-secondary)"><UserRound size={13} /></div><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-(--text-primary)">{booking.guest_name || "Guest assigned"}</p><p className="text-[10px] text-(--text-muted)">{date(booking.check_in)} – {date(booking.check_out)}</p></div></div>}
+                  </button>
+                  {canSetStatus && !["Occupied", "Reserved"].includes(room.status) && <div className="mt-2 flex justify-end border-t border-(--border) pt-2"><button type="button" onClick={() => setStatusFor(room)} className="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-(--text-secondary) transition hover:bg-(--surface-muted) hover:text-(--text-primary)">Update room status</button></div>}
+                </motion.div>
+              );
+            })}
           </div>
-        }
-        className="hover:translate-y-0"
-      >
-        {rooms.loading ? (
-          <div className="flex min-h-48 items-center justify-center">
-            <Spinner label="Loading rooms..." />
-          </div>
-        ) : (
-          <Table
-            columns={columns}
-            rows={rooms.data ?? []}
-            keyOf={(r) => r.room_id}
-            empty={
-              filter ? `No rooms are ${filter.toLowerCase()}.` : "No rooms yet."
-            }
-          />
         )}
       </Card>
 
-      {editing && (
-        <RoomForm
-          room={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            refresh();
-          }}
-        />
-      )}
-
-      {statusFor && (
-        <StatusForm
-          room={statusFor}
-          onClose={() => setStatusFor(null)}
-          onSaved={() => {
-            setStatusFor(null);
-            refresh();
-          }}
-        />
-      )}
+      {editing && <RoomForm room={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
+      {statusFor && <StatusForm room={statusFor} onClose={() => setStatusFor(null)} onSaved={() => { setStatusFor(null); refresh(); }} />}
+      {reservationRoom && <BookingForm initialRoomId={reservationRoom.room_id} onClose={() => setReservationRoom(null)} onSaved={(id, action) => {
+        setReservationRoom(null);
+        refresh();
+        setOpenBookingId(id);
+        if (action === "checked_in") showToast({ title: "Guest checked in", message: "Reservation confirmed and check-in completed.", type: "success" });
+        else if (action === "checkin_failed") showToast({ title: "Reservation created", message: "Check-in could not be completed. Open the reservation to review and retry.", type: "error" });
+        else showToast({ title: "Reservation confirmed", message: "The room has been assigned to the guest.", type: "success" });
+      }} />}
+      {openBookingId && <BookingDetail bookingId={openBookingId} onClose={() => setOpenBookingId(null)} onChanged={refresh} />}
     </div>
   );
 }

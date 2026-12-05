@@ -3,12 +3,31 @@ import { idParam, dateOnly } from "../validators/common.js";
 import {
   validateCreateBooking,
   validateUpdateBooking,
+  validateBookingListQuery,
+  validateOccupancyQuery,
 } from "../validators/booking.validator.js";
 import { badRequest } from "../middleware/error.js";
 
 export async function list(req, res) {
   res.json(
-    await bookings.listBookings(req.query, req.user.hotel_id)
+    await bookings.listBookings(
+      validateBookingListQuery(req.query),
+      req.user.hotel_id,
+      req.query // page / limit - clamped by pagination()
+    )
+  );
+}
+
+/**
+ * All reservations behind one Room Matrix cell: a night, and a room category.
+ * The matrix's "booked" number is a count of these.
+ */
+export async function occupancy(req, res) {
+  res.json(
+    await bookings.occupancyForDate(
+      validateOccupancyQuery(req.query),
+      req.user.hotel_id
+    )
   );
 }
 

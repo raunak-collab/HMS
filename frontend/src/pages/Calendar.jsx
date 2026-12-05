@@ -26,6 +26,8 @@ import { date, money, today } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import BookingDetail from "../components/BookingDetail.jsx";
+import RoomDayReservations from "../components/RoomDayReservations.jsx";
+import GuestProfile from "../components/GuestProfile.jsx";
 import { BookingForm } from "./Bookings.jsx";
 import {
   Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Table,
@@ -36,6 +38,9 @@ import {
   ChevronRight,
   Grid2X2,
   Search,
+  Printer,
+  FileSpreadsheet,
+  RefreshCw,
 } from "lucide-react";
 
 // Layout constants for the timeline grid.
@@ -67,40 +72,35 @@ const BAR_TONE = {
 };
 
 export default function Calendar() {
-  const [tab, setTab] = useState("calendar");
+  const [tab, setTab] = useState("matrix");
 
   return (
     <div className="space-y-6">
-
       <PageHeader
         title="Reservation Calendar"
-        subtitle="Track room bookings, stay dates and room availability."
+        subtitle="Monitor room inventory, daily reservations and hotel availability."
       >
-        <div className="inline-flex w-full items-center gap-1 rounded-xl border border-(--border) bg-(--surface) p-1 shadow-(--shadow-card) sm:w-auto">
-          <TabButton
-            active={tab === "calendar"}
-            onClick={() => setTab("calendar")}
-          >
-            <span className="inline-flex items-center gap-2">
-              <CalendarDays size={15} />
-              Timeline
-            </span>
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-(--border) bg-(--surface) p-1 shadow-(--shadow-card)">
+          <TabButton active={tab === "matrix"} onClick={() => setTab("matrix")}>
+            <Grid2X2 size={15} />
+            Room Matrix
           </TabButton>
 
-          <TabButton
-            active={tab === "availability"}
-            onClick={() => setTab("availability")}
-          >
-            <span className="inline-flex items-center gap-2">
-              <Grid2X2 size={15} />
-              Availability
-            </span>
+          <TabButton active={tab === "calendar"} onClick={() => setTab("calendar")}>
+            <CalendarDays size={15} />
+            Timeline
+          </TabButton>
+
+          <TabButton active={tab === "availability"} onClick={() => setTab("availability")}>
+            <Search size={15} />
+            Availability
           </TabButton>
         </div>
       </PageHeader>
 
-
-      {tab === "calendar" ? <Timeline /> : <Availability />}
+      {tab === "matrix" && <RoomMatrix />}
+      {tab === "calendar" && <Timeline />}
+      {tab === "availability" && <Availability />}
     </div>
   );
 }
@@ -126,8 +126,611 @@ function TabButton({ active, children, ...props }) {
     </button>
   );
 }
-/* ============================================================ timeline */
 
+
+/* ============================================================
+   ROOM CATEGORY AVAILABILITY MATRIX
+============================================================ */
+
+function RoomMatrix() {
+  const { role } = useAuth();
+  const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);
+
+  const [start, setStart] = useState(today());
+  const [days, setDays] = useState(14);
+  const [booking, setBooking] = useState(null);
+  const [openId, setOpenId] = useState(null);
+  // The matrix cell whose reservations are open: { roomType, day, booked }.
+  const [dayView, setDayView] = useState(null);
+  const [viewingGuest, setViewingGuest] = useState(null);
+  // Bumped whenever a booking changes, so an open reservations list reloads.
+  const [dayReload, setDayReload] = useState(0);
+  const canSeeGuests = ["Admin", "Manager", "Receptionist", "Accountant"].includes(role);
+
+  const end = addDays(start, days);
+
+  const rooms = useResource("/rooms");
+  const calendar = useResource(
+    `/bookings/calendar?from=${start}&to=${end}`
+  );
+
+  const loading = rooms.loading || calendar.loading;
+
+  const refresh = () => {
+    rooms.reload();
+    calendar.reload();
+  };
+
+  const dayList = useMemo(
+    () => Array.from({ length: days }, (_, i) => addDays(start, i)),
+    [start, days]
+  );
+
+  /*
+   * Group physical rooms by room category.
+   * Booking counts are based on room_id and the actual booking dates.
+   */
+  const matrix = useMemo(() => {
+    const roomList = rooms.data ?? [];
+    const bookingList = calendar.data ?? [];
+
+    const groups = new Map();
+
+    roomList.forEach((room) => {
+      const type = room.room_type || "Other";
+
+      if (!groups.has(type)) {
+        groups.set(type, []);
+      }
+
+      groups.get(type).push(room);
+    });
+
+    const blockedStatuses = [
+      "blocked",
+      "maintenance",
+      "outoforder",
+      "out_of_order",
+    ];
+
+    const categories = [...groups.entries()].map(([type, categoryRooms]) => {
+      const daily = dayList.map((day) => {
+        const bookedRoomIds = new Set(
+          bookingList
+            .filter((b) =>
+              b.check_in <= day &&
+              b.check_out > day &&
+              b.booking_status !== "Cancelled"
+            )
+            .map((b) => b.room_id)
+        );
+
+        const blockedRooms = categoryRooms.filter((room) =>
+          blockedStatuses.includes(
+            String(room.status || "").toLowerCase().replaceAll(" ", "")
+          )
+        );
+
+        const blockedIds = new Set(
+          blockedRooms.map((room) => room.room_id)
+        );
+
+        const booked = categoryRooms.filter((room) =>
+          bookedRoomIds.has(room.room_id) && !blockedIds.has(room.room_id)
+        ).length;
+
+        const blocked = blockedRooms.length;
+        const available = Math.max(
+          0,
+          categoryRooms.length - booked - blocked
+        );
+
+        return {
+          day,
+          booked,
+          blocked,
+          available,
+          total: categoryRooms.length,
+        };
+      });
+
+      return {
+        type,
+        total: categoryRooms.length,
+        roomIds: categoryRooms.map((room) => room.room_id),
+        daily,
+      };
+    });
+
+    const totals = dayList.map((day, index) => ({
+      day,
+      booked: categories.reduce(
+        (sum, category) => sum + category.daily[index].booked,
+        0
+      ),
+      blocked: categories.reduce(
+        (sum, category) => sum + category.daily[index].blocked,
+        0
+      ),
+      available: categories.reduce(
+        (sum, category) => sum + category.daily[index].available,
+        0
+      ),
+      total: roomList.length,
+    }));
+
+    return { categories, totals };
+  }, [rooms.data, calendar.data, dayList]);
+
+  const totalRooms = (rooms.data ?? []).length;
+
+  // The open cell's booked number as the matrix counts it NOW (it moves when a
+  // booking is cancelled from inside the list), falling back to what was clicked.
+  const dayBooked = dayView
+    ? matrix.categories
+        .find((c) => c.type === dayView.roomType)
+        ?.daily.find((d) => d.day === dayView.day)?.booked ?? dayView.booked
+    : 0;
+
+  function openBooking(roomType, checkIn) {
+    if (!frontDesk) return;
+
+    setBooking({
+      roomType,
+      checkIn,
+      checkOut: addDays(checkIn, 1),
+    });
+  }
+
+  function exportExcel() {
+    const escapeXml = (value) =>
+      String(value ?? "").replace(/[<>&'"]/g, (char) => ({
+        "<": "&lt;",
+        ">": "&gt;",
+        "&": "&amp;",
+        "'": "&apos;",
+        '"': "&quot;",
+      })[char]);
+
+    const rows = [];
+
+    rows.push([
+      "Room Category",
+      ...dayList.flatMap((day) => [
+        day,
+        "Booked",
+        "Blocked",
+        "Available",
+      ]),
+    ]);
+
+    matrix.categories.forEach((category) => {
+      rows.push([
+        category.type,
+        ...category.daily.flatMap((item) => [
+          item.day,
+          item.booked,
+          item.blocked,
+          item.available,
+        ]),
+      ]);
+    });
+
+    rows.push([
+      "TOTAL",
+      ...matrix.totals.flatMap((item) => [
+        item.day,
+        item.booked,
+        item.blocked,
+        item.available,
+      ]),
+    ]);
+
+    const xmlRows = rows.map((row) => `
+      <Row>
+        ${row.map((value) => {
+      const numeric = typeof value === "number";
+      return `
+            <Cell>
+              <Data ss:Type="${numeric ? "Number" : "String"}">
+                ${escapeXml(value)}
+              </Data>
+            </Cell>
+          `;
+    }).join("")}
+      </Row>
+    `).join("");
+
+    const xml = `<?xml version="1.0"?>
+      <?mso-application progid="Excel.Sheet"?>
+      <Workbook
+        xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+        xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+        <Worksheet ss:Name="Room Availability">
+          <Table>${xmlRows}</Table>
+        </Worksheet>
+      </Workbook>
+    `;
+
+    const blob = new Blob([xml], {
+      type: "application/vnd.ms-excel;charset=utf-8",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `HMS-Room-Availability-${start}.xls`;
+    link.click();
+
+    URL.revokeObjectURL(url);
+  }
+
+  function printCalendar() {
+    const printWindow = window.open("", "_blank");
+
+    if (!printWindow) {
+      window.alert("Please allow pop-ups to print the calendar.");
+      return;
+    }
+
+    const headers = dayList.map((day) => `
+      <th>${new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
+      day: "2-digit",
+      month: "short",
+      timeZone: "UTC",
+    })}</th>
+    `).join("");
+
+    const categoryRows = matrix.categories.map((category) => `
+      <tr>
+        <td><strong>${category.type}</strong><br/>${category.total} rooms</td>
+        ${category.daily.map((item) => `
+          <td>
+            <span class="available">${item.available} available</span><br/>
+            <span class="booked">${item.booked} booked</span><br/>
+            <span class="blocked">${item.blocked} blocked</span>
+          </td>
+        `).join("")}
+      </tr>
+    `).join("");
+
+    const totalRow = `
+      <tr class="total">
+        <td><strong>TOTAL (${totalRooms})</strong></td>
+        ${matrix.totals.map((item) => `
+          <td>
+            <strong>${item.available} available</strong><br/>
+            ${item.booked} booked<br/>
+            ${item.blocked} blocked
+          </td>
+        `).join("")}
+      </tr>
+    `;
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Reservation Calendar</title>
+          <style>
+            body {
+              font-family: Arial, sans-serif;
+              padding: 20px;
+              color: #222;
+            }
+            h2 { margin-bottom: 5px; }
+            .period { color: #666; margin-bottom: 20px; }
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              font-size: 10px;
+            }
+            th, td {
+              border: 1px solid #ccc;
+              padding: 7px 4px;
+              text-align: center;
+            }
+            th {
+              background: #333;
+              color: white;
+            }
+            td:first-child {
+              text-align: left;
+              min-width: 110px;
+            }
+            .available { color: #15803d; font-weight: bold; }
+            .booked { color: #b45309; }
+            .blocked { color: #64748b; }
+            .total { background: #eee; }
+            @media print {
+              body { padding: 0; }
+              @page { size: landscape; margin: 10mm; }
+            }
+          </style>
+        </head>
+        <body>
+          <h2>Reservation Calendar</h2>
+          <p class="period">${start} to ${addDays(start, days - 1)}</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Room Category</th>
+                ${headers}
+              </tr>
+            </thead>
+            <tbody>
+              ${categoryRows}
+              ${totalRow}
+            </tbody>
+          </table>
+          <script>
+            window.onload = () => window.print();
+          </script>
+        </body>
+      </html>
+    `);
+
+    printWindow.document.close();
+  }
+
+  return (
+    <>
+      <Card
+        title="Room availability matrix"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={printCalendar}>
+              <Printer size={15} />
+              Print / PDF
+            </Button>
+
+            <Button size="sm" variant="secondary" onClick={exportExcel}>
+              <FileSpreadsheet size={15} />
+              Excel
+            </Button>
+
+            <Button size="sm" variant="ghost" onClick={refresh}>
+              <RefreshCw size={15} />
+            </Button>
+          </div>
+        }
+      >
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setStart(addDays(start, -days))}
+            >
+              <ChevronLeft size={15} />
+            </Button>
+
+            <Input
+              type="date"
+              value={start}
+              onChange={(e) => setStart(e.target.value || today())}
+              className="w-40"
+            />
+
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setStart(addDays(start, days))}
+            >
+              <ChevronRight size={15} />
+            </Button>
+
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setStart(today())}
+            >
+              Today
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-(--text-secondary)">Days</span>
+            <Select
+              value={String(days)}
+              onChange={(e) => setDays(Number(e.target.value))}
+              className="w-24"
+            >
+              <option value="7">7 days</option>
+              <option value="14">14 days</option>
+              <option value="21">21 days</option>
+              <option value="30">30 days</option>
+            </Select>
+          </div>
+        </div>
+
+        <div className="mb-4 flex flex-wrap items-center gap-4 text-xs">
+          <Legend tone="bg-emerald-500" label="Available" />
+          <Legend tone="bg-amber-400" label="Booked" />
+          <Legend tone="bg-slate-400" label="Blocked" />
+
+          <span className="text-(--text-secondary)">
+            {frontDesk ? "Click an available count to create a reservation. " : ""}
+            Click a booked count to see all its reservations.
+          </span>
+        </div>
+
+        <ErrorBanner
+          message={rooms.error || calendar.error}
+          onRetry={refresh}
+        />
+
+        {loading ? (
+          <Spinner label="Loading room availability..." />
+        ) : totalRooms === 0 ? (
+          <EmptyState message="No rooms are available in the room inventory." />
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-(--border)">
+            <table className="w-full min-w-max border-collapse text-sm">
+              <thead>
+                <tr className="bg-(--surface-muted)">
+                  <th className="sticky left-0 z-20 min-w-44 border-b border-r border-(--border) bg-(--surface-muted) px-4 py-3 text-left text-xs font-bold uppercase tracking-wide">
+                    Room Category
+                  </th>
+
+                  {dayList.map((day) => (
+                    <th
+                      key={day}
+                      className={`min-w-24 border-b border-r border-(--border) px-2 py-3 text-center ${day === today() ? "bg-brand-50" : ""
+                        }`}
+                    >
+                      <span className="block text-[10px] font-medium text-(--text-secondary)">
+                        {new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
+                          weekday: "short",
+                          timeZone: "UTC",
+                        })}
+                      </span>
+                      <span className="mt-1 block text-sm font-bold text-(--text-primary)">
+                        {new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
+                          day: "numeric",
+                          month: "short",
+                          timeZone: "UTC",
+                        })}
+                      </span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {matrix.categories.map((category) => (
+                  <tr key={category.type}>
+                    <td className="sticky left-0 z-10 border-b border-r border-(--border) bg-(--surface) px-4 py-3">
+                      <p className="font-bold text-(--text-primary)">
+                        {category.type}
+                      </p>
+                      <p className="mt-1 text-xs text-(--text-secondary)">
+                        {category.total} rooms
+                      </p>
+                    </td>
+
+                    {category.daily.map((item) => (
+                      <td
+                        key={item.day}
+                        className="border-b border-r border-(--border) p-2 text-center"
+                      >
+                        <div className="flex min-w-16 flex-col items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={!frontDesk || item.available === 0}
+                            onClick={() => openBooking(category.type, item.day)}
+                            title={
+                              item.available > 0
+                                ? `Book ${category.type} · ${item.day}`
+                                : "No rooms available"
+                            }
+                            className="w-full rounded-md bg-emerald-600 px-2 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
+                          >
+                            {item.available}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={item.booked === 0}
+                            onClick={() =>
+                              setDayView({
+                                roomType: category.type,
+                                day: item.day,
+                                booked: item.booked,
+                              })
+                            }
+                            title={
+                              item.booked > 0
+                                ? `View ${item.booked} reservation${item.booked === 1 ? "" : "s"} · ${item.day}`
+                                : "No reservations"
+                            }
+                            className="w-full rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-200 disabled:cursor-default"
+                          >
+                            {item.booked}
+                          </button>
+
+                          <span className="w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">
+                            {item.blocked}
+                          </span>
+                        </div>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+
+                <tr className="bg-(--surface-muted)">
+                  <td className="sticky left-0 z-10 border-r border-(--border) px-4 py-3 font-bold text-(--text-primary)">
+                    TOTAL AVAILABLE
+                  </td>
+
+                  {matrix.totals.map((item) => (
+                    <td
+                      key={item.day}
+                      className="border-r border-(--border) px-2 py-3 text-center"
+                    >
+                      <span className="text-lg font-bold tabular-nums text-emerald-700">
+                        {item.available}
+                      </span>
+                      <span className="mt-1 block text-[10px] text-(--text-secondary)">
+                        {item.booked} booked · {item.blocked} blocked
+                      </span>
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {booking && (
+        <BookingForm
+          initialCheckIn={booking.checkIn}
+          initialCheckOut={booking.checkOut}
+          initialRoomType={booking.roomType}
+          onClose={() => setBooking(null)}
+          onSaved={(id) => {
+            setBooking(null);
+            refresh();
+            setOpenId(id);
+          }}
+        />
+      )}
+
+      {dayView && (
+        <RoomDayReservations
+          key={dayReload}
+          day={dayView.day}
+          roomType={dayView.roomType}
+          expectedCount={dayBooked}
+          canSeeGuests={canSeeGuests}
+          onClose={() => setDayView(null)}
+          onOpenBooking={setOpenId}
+          onOpenGuest={setViewingGuest}
+        />
+      )}
+
+      {viewingGuest && (
+        <GuestProfile guest={viewingGuest} onClose={() => setViewingGuest(null)} />
+      )}
+
+      {openId && (
+        <BookingDetail
+          bookingId={openId}
+          onClose={() => setOpenId(null)}
+          onChanged={() => {
+            refresh();
+            setDayReload((n) => n + 1);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+
+/* ============================================================ timeline */
 function Timeline() {
   const { role } = useAuth();
   const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);

@@ -30,6 +30,7 @@ import menuRoutes from "./menu.routes.js";
 import housekeepingRoutes from "./housekeeping.routes.js";
 import reportRoutes from "./report.routes.js";
 import hotelRoutes from "./hotel.routes.js";
+import ratePlanRoutes from "./rate-plan.routes.js";
 
 const router = Router();
 
@@ -42,6 +43,9 @@ router.use(requireAuth);
 router.use("/hotel", hotelRoutes);
 router.use("/guests", guestRoutes);
 router.use("/rooms", roomRoutes);
+
+router.use("/rate-plans", ratePlanRoutes);
+
 router.use("/employees", employeeRoutes);
 router.use("/inventory", inventoryRoutes);
 router.use("/maintenance", maintenanceRoutes);

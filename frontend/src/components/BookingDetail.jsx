@@ -20,6 +20,7 @@ import { useState } from "react";
 import { useResource, useMutation } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
 import { date, dateTime, money } from "../lib/format.js";
+import GuestProfile from "./GuestProfile.jsx";
 import Spinner from "./Spinner.jsx";
 import ErrorBanner from "./ErrorBanner.jsx";
 import {
@@ -27,11 +28,15 @@ import {
 } from "./ui.jsx";
 
 import { useToast } from "../components/common/ToastProvider.jsx";
+import { useBranding } from "../context/BrandingContext.jsx";
+import { printReservationConfirmation } from "../lib/printDocuments.js";
+import { Printer } from "lucide-react";
 
 const PAYMENT_METHODS = ["Cash", "Card", "UPI", "NetBanking", "Wallet"];
 
 export default function BookingDetail({ bookingId, onClose, onChanged }) {
   const { role } = useAuth();
+  const { branding } = useBranding();
   const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);
   const money_roles = ["Admin", "Manager", "Accountant", "Receptionist"];
   const canTakeMoney = money_roles.includes(role);
@@ -47,6 +52,9 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
   const [paying, setPaying] = useState(false);
   const [refunding, setRefunding] = useState(null);
   const [invoicing, setInvoicing] = useState(false);
+  const [viewingGuest, setViewingGuest] = useState(false);
+  // Same readers the server allows on GET /guests/:id/overview.
+  const canSeeGuests = ["Admin", "Manager", "Receptionist", "Accountant"].includes(role);
 
   function refresh() {
     booking.reload();
@@ -93,6 +101,16 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
       footer={
         <div className="flex w-full flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
+            {status !== "Cancelled" && (
+              <Button variant="secondary" onClick={() => printReservationConfirmation(b, branding)}>
+                <span className="inline-flex items-center gap-2"><Printer size={15} /> Print confirmation</span>
+              </Button>
+            )}
+            {canSeeGuests && (
+              <Button variant="secondary" onClick={() => setViewingGuest(true)}>
+                Guest history
+              </Button>
+            )}
             {/* Only the transitions the server allows from this status. */}
             {frontDesk && status === "Confirmed" && (
               <>
@@ -189,6 +207,8 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
             <div className="grid gap-x-5 gap-y-1 sm:grid-cols-2">
               <Detail label="Guest">{b.guest_name}</Detail>
               <Detail label="Phone">{b.guest_phone || "—"}</Detail>
+              <Detail label="Email">{b.guest_email || "—"}</Detail>
+              <Detail label="Reserved on">{dateTime(b.created_at)}</Detail>
               <Detail label="Room">{b.room_number} · {b.room_type}</Detail>
               <Detail label="Nights">{b.nights}</Detail>
               <Detail label="Check in">{date(b.check_in)}</Detail>
@@ -361,6 +381,13 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
           </Card>
         )}
       </div>
+
+      {viewingGuest && (
+        <GuestProfile
+          guest={{ guest_id: b.guest_id, full_name: b.guest_name }}
+          onClose={() => setViewingGuest(false)}
+        />
+      )}
 
       {paying && (
         <PaymentForm booking={b} onClose={() => setPaying(false)}
