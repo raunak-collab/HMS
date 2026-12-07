@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://hms-1-et4t.onrender.com/api/$1"
+      "destination": "https://hms-2vjy.onrender.com/api/$1"
     },
     {
       "source": "/(.*)",
