@@ -31,6 +31,7 @@ import { useToast } from "../components/common/ToastProvider.jsx";
 import { useBranding } from "../context/BrandingContext.jsx";
 import { printReservationConfirmation } from "../lib/printDocuments.js";
 import { Printer } from "lucide-react";
+import { Plus, Pencil, Ban, History } from "lucide-react";
 
 const PAYMENT_METHODS = ["Cash", "Card", "UPI", "NetBanking", "Wallet"];
 
@@ -47,6 +48,13 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
   const canRefund = ["Admin", "Manager", "Accountant"].includes(role);
 
   const booking = useResource(`/bookings/${bookingId}`);
+  const canReadCharges = [
+    "Admin", "Manager", "Receptionist", "Accountant",
+  ].includes(role);
+
+  const chargesResource = useResource(
+    `/bookings/${bookingId}/charges`
+  );
   const { run, busy, error, setError } = useMutation();
 
   const [paying, setPaying] = useState(false);
@@ -58,6 +66,7 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
 
   function refresh() {
     booking.reload();
+    if (canReadCharges) chargesResource.reload();
     onChanged?.();
   }
 
@@ -208,6 +217,78 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
               <Detail label="Guest">{b.guest_name}</Detail>
               <Detail label="Phone">{b.guest_phone || "—"}</Detail>
               <Detail label="Email">{b.guest_email || "—"}</Detail>
+
+              {b.rate_plan_snapshot && (
+                <div className="mt-4 rounded-xl border border-(--border) bg-(--surface-muted) p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold uppercase tracking-wide text-(--text-secondary)">
+                      Rate plan
+                    </p>
+                    <Badge status="Active">Snapshot</Badge>
+                  </div>
+
+                  <p className="mt-2 text-sm font-bold text-(--text-primary)">
+                    {b.rate_plan_snapshot.name}
+                  </p>
+
+                  <div className="mt-2 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+                    <div>
+                      <p className="text-(--text-muted)">Plan code</p>
+                      <p className="mt-1 font-semibold text-(--text-primary)">
+                        {b.rate_plan_snapshot.code || "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-(--text-muted)">Meal plan</p>
+                      <p className="mt-1 font-semibold text-(--text-primary)">
+                        {b.rate_plan_snapshot.meal_plan || "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-(--text-muted)">Cancellation</p>
+                      <p className="mt-1 font-semibold text-(--text-primary)">
+                        {b.rate_plan_snapshot.cancellation_type || "—"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {b.pricing_override_snapshot && (
+                <div className="mt-3 rounded-xl border border-(--border) bg-(--surface-muted) p-4">
+                  <p className="text-xs font-bold uppercase tracking-wide text-(--text-secondary)">
+                    Pricing adjustment
+                  </p>
+
+                  <div className="mt-3 space-y-2">
+                    <Detail label="Pricing mode">
+                      {b.pricing_override_snapshot.pricing_mode}
+                    </Detail>
+                    <Detail label="Original room total">
+                      {money(b.pricing_override_snapshot.original_room_total)}
+                    </Detail>
+                    {b.pricing_override_snapshot.custom_room_total != null && (
+                      <Detail label="Custom room total">
+                        {money(b.pricing_override_snapshot.custom_room_total)}
+                      </Detail>
+                    )}
+                    {Number(b.pricing_override_snapshot.discount_amount) > 0 && (
+                      <Detail label="Pricing discount">
+                        − {money(b.pricing_override_snapshot.discount_amount)}
+                      </Detail>
+                    )}
+                    <Detail label="Final room total" strong>
+                      {money(b.pricing_override_snapshot.final_room_total)}
+                    </Detail>
+                    {b.pricing_override_snapshot.reason && (
+                      <p className="border-t border-(--border) pt-2 text-xs text-(--text-secondary)">
+                        Reason: {b.pricing_override_snapshot.reason}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <Detail label="Reserved on">{dateTime(b.created_at)}</Detail>
               <Detail label="Room">{b.room_number} · {b.room_type}</Detail>
               <Detail label="Nights">{b.nights}</Detail>
@@ -260,7 +341,12 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
               <Detail label={`Room · ${b.nights} night${b.nights === 1 ? "" : "s"}`}>
                 {money(b.room_charge)}
               </Detail>
-              <Detail label="Food and extras">{money(b.food_total)}</Detail>
+              <Detail label="Food / Room service">
+                {money(b.food_total)}
+              </Detail>
+              <Detail label="Additional charges">
+                {money(b.additional_total ?? "0")}
+              </Detail>
 
               {b.invoice ? (
                 <>
@@ -331,6 +417,15 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
             </div>
           </Card>
         </div>
+
+        {canReadCharges && (
+          <AdditionalChargesCard
+            booking={b}
+            resource={chargesResource}
+            canManage={frontDesk && !b.invoice && status !== "Cancelled"}
+            onChanged={refresh}
+          />
+        )}
 
         <Card title="Payment history">
           <Table
@@ -404,6 +499,500 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
     </Modal>
   );
 }
+
+
+
+
+const CHARGE_TYPES = [
+  "ExtraAdult",
+  "ExtraChild",
+  "EarlyCheckIn",
+  "LateCheckout",
+  "DayUse",
+  "Custom",
+];
+
+function AdditionalChargesCard({
+  booking,
+  resource,
+  canManage,
+  onChanged,
+}) {
+  const [editing, setEditing] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const { run, busy } = useMutation();
+  const { showToast } = useToast();
+
+  const charges = resource.data?.charges ?? [];
+  const audit = resource.data?.audit ?? [];
+
+  async function voidCharge(charge) {
+    const reason = window.prompt(
+      `Why are you voiding "${charge.description}"?`
+    );
+
+    if (!reason?.trim()) return;
+
+    const result = await run((api) =>
+      api.post(
+        `/bookings/${booking.booking_id}/charges/${charge.charge_id}/void`,
+        { reason: reason.trim() }
+      )
+    );
+
+    if (result.ok) {
+      showToast({
+        title: "Charge voided",
+        message: `${charge.description} has been voided.`,
+        type: "success",
+      });
+      onChanged();
+    }
+  }
+
+  return (
+    <>
+      <Card
+        title="Additional charges"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setAuditOpen(true)}
+            >
+              <History size={14} />
+              Audit history
+            </Button>
+
+            {canManage && (
+              <Button
+                size="sm"
+                onClick={() => setCreating(true)}
+              >
+                <Plus size={14} />
+                Add charge
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <ErrorBanner
+          message={resource.error}
+          onRetry={resource.reload}
+        />
+
+        {resource.loading ? (
+          <Spinner label="Loading additional charges..." />
+        ) : charges.length === 0 ? (
+          <EmptyState message="No additional charges have been recorded for this stay." />
+        ) : (
+          <Table
+            columns={[
+              {
+                key: "description",
+                header: "Charge",
+                render: (charge) => (
+                  <div>
+                    <p className="font-semibold text-(--text-primary)">
+                      {charge.description}
+                    </p>
+                    <p className="mt-1 text-xs text-(--text-muted)">
+                      {charge.charge_type}
+                      {charge.charge_date
+                        ? ` · ${date(charge.charge_date)}`
+                        : ""}
+                    </p>
+                    {charge.notes && (
+                      <p className="mt-1 max-w-64 text-xs text-(--text-secondary)">
+                        {charge.notes}
+                      </p>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                key: "quantity",
+                header: "Qty",
+                align: "right",
+                render: (charge) => charge.quantity,
+              },
+              {
+                key: "unit_price",
+                header: "Unit price",
+                align: "right",
+                render: (charge) => money(charge.unit_price),
+              },
+              {
+                key: "total_amount",
+                header: "Total",
+                align: "right",
+                render: (charge) => (
+                  <span className="font-semibold tabular-nums">
+                    {money(charge.total_amount)}
+                  </span>
+                ),
+              },
+              {
+                key: "charge_status",
+                header: "Status",
+                render: (charge) => (
+                  <Badge status={charge.charge_status} />
+                ),
+              },
+              {
+                key: "actions",
+                header: "",
+                align: "right",
+                nowrap: true,
+                render: (charge) =>
+                  canManage && charge.charge_status === "Active" ? (
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setEditing(charge)}
+                        disabled={busy}
+                      >
+                        <Pencil size={13} />
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => voidCharge(charge)}
+                        disabled={busy}
+                      >
+                        <Ban size={13} />
+                        Void
+                      </Button>
+                    </div>
+                  ) : null,
+              },
+            ]}
+            rows={charges}
+            keyOf={(charge) => charge.charge_id}
+            empty="No additional charges."
+          />
+        )}
+
+        {!canManage && !booking.invoice && booking.booking_status !== "Cancelled" && (
+          <p className="mt-3 text-xs text-(--text-muted)">
+            You have read-only access to additional charges.
+          </p>
+        )}
+
+        {booking.invoice && (
+          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            An invoice has already been generated. Additional charges can no longer be changed.
+          </p>
+        )}
+      </Card>
+
+      {creating && (
+        <AdditionalChargeForm
+          bookingId={booking.booking_id}
+          onClose={() => setCreating(false)}
+          onSaved={() => {
+            setCreating(false);
+            onChanged();
+          }}
+        />
+      )}
+
+      {editing && (
+        <AdditionalChargeForm
+          bookingId={booking.booking_id}
+          charge={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            onChanged();
+          }}
+        />
+      )}
+
+      {auditOpen && (
+        <Modal
+          open
+          title="Additional charge audit history"
+          onClose={() => setAuditOpen(false)}
+          footer={
+            <Button
+              variant="secondary"
+              onClick={() => setAuditOpen(false)}
+            >
+              Close
+            </Button>
+          }
+        >
+          {audit.length === 0 ? (
+            <EmptyState message="No additional charge changes have been recorded." />
+          ) : (
+            <div className="max-h-[65vh] space-y-3 overflow-y-auto">
+              {audit.map((entry) => (
+                <div
+                  key={entry.audit_id}
+                  className="rounded-xl border border-(--border) bg-(--surface) p-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-(--text-primary)">
+                        {entry.action.replace("AdditionalCharge", "")}
+                      </p>
+                      <p className="mt-1 text-xs text-(--text-secondary)">
+                        {entry.changed_by_name || "System"} · {dateTime(entry.created_at)}
+                      </p>
+                    </div>
+                    <Badge status={entry.action} />
+                  </div>
+
+                  {entry.reason && (
+                    <p className="mt-3 text-xs text-(--text-secondary)">
+                      <strong>Reason:</strong> {entry.reason}
+                    </p>
+                  )}
+
+                  {entry.previous_data && (
+                    <div className="mt-3 rounded-lg bg-(--surface-muted) p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-(--text-muted)">
+                        Previous values
+                      </p>
+                      <AuditChargeData data={entry.previous_data} />
+                    </div>
+                  )}
+
+                  {entry.new_data && (
+                    <div className="mt-2 rounded-lg bg-(--surface-muted) p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-(--text-muted)">
+                        New values
+                      </p>
+                      <AuditChargeData data={entry.new_data} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function AuditChargeData({ data }) {
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+      <Detail label="Description">
+        {data.description || "—"}
+      </Detail>
+      <Detail label="Type">
+        {data.charge_type || "—"}
+      </Detail>
+      <Detail label="Quantity">
+        {data.quantity ?? "—"}
+      </Detail>
+      <Detail label="Unit price">
+        {data.unit_price != null ? money(data.unit_price) : "—"}
+      </Detail>
+      <Detail label="Total">
+        {data.total_amount != null ? money(data.total_amount) : "—"}
+      </Detail>
+      <Detail label="Status">
+        {data.charge_status || "—"}
+      </Detail>
+    </div>
+  );
+}
+
+function AdditionalChargeForm({
+  bookingId,
+  charge = null,
+  onClose,
+  onSaved,
+}) {
+  const { run, busy, error } = useMutation();
+  const { showToast } = useToast();
+  const editing = Boolean(charge);
+
+  const [form, setForm] = useState({
+    charge_type: charge?.charge_type || "Custom",
+    description: charge?.description || "",
+    charge_date: charge?.charge_date
+      ? String(charge.charge_date).slice(0, 10)
+      : "",
+    quantity: charge?.quantity ?? "1",
+    unit_price: charge?.unit_price ?? "",
+    notes: charge?.notes || "",
+    reason: "",
+  });
+
+  function set(key, value) {
+    setForm((current) => ({
+      ...current,
+      [key]: value,
+    }));
+  }
+
+  async function submit(event) {
+    event?.preventDefault();
+
+    const body = {
+      charge_type: form.charge_type,
+      description: form.description.trim(),
+      quantity: form.quantity,
+      unit_price: form.unit_price,
+      reason: form.reason.trim(),
+      ...(form.charge_date
+        ? { charge_date: form.charge_date }
+        : {}),
+      ...(form.notes.trim()
+        ? { notes: form.notes.trim() }
+        : {}),
+    };
+
+    const result = await run((api) =>
+      editing
+        ? api.put(
+            `/bookings/${bookingId}/charges/${charge.charge_id}`,
+            body
+          )
+        : api.post(`/bookings/${bookingId}/charges`, body)
+    );
+
+    if (result.ok) {
+      showToast({
+        title: editing ? "Charge updated" : "Charge added",
+        message: editing
+          ? "The additional charge has been updated."
+          : "The additional charge has been recorded.",
+        type: "success",
+      });
+
+      onSaved();
+    }
+  }
+
+  const valid =
+    form.description.trim().length > 0 &&
+    form.reason.trim().length >= 3 &&
+    Number(form.quantity) > 0 &&
+    Number(form.unit_price) >= 0 &&
+    form.quantity !== "" &&
+    form.unit_price !== "";
+
+  return (
+    <Modal
+      open
+      title={editing ? "Edit additional charge" : "Add additional charge"}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={submit}
+            disabled={busy || !valid}
+          >
+            {busy
+              ? "Saving..."
+              : editing
+                ? "Save changes"
+                : "Add charge"}
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={submit} className="space-y-4">
+        <ErrorBanner message={error} />
+
+        <Field label="Charge type" required>
+          <Select
+            value={form.charge_type}
+            onChange={(e) => set("charge_type", e.target.value)}
+          >
+            {CHARGE_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type.replace(/([A-Z])/g, " $1").trim()}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
+        <Field label="Description" required>
+          <Input
+            value={form.description}
+            onChange={(e) => set("description", e.target.value)}
+            maxLength={200}
+            placeholder="e.g. Extra bed, late checkout..."
+            required
+          />
+        </Field>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Charge date">
+            <Input
+              type="date"
+              value={form.charge_date}
+              onChange={(e) => set("charge_date", e.target.value)}
+            />
+          </Field>
+
+          <Field label="Quantity" required>
+            <Input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={form.quantity}
+              onChange={(e) => set("quantity", e.target.value)}
+              required
+            />
+          </Field>
+
+          <Field label="Unit price" required>
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.unit_price}
+              onChange={(e) => set("unit_price", e.target.value)}
+              required
+            />
+          </Field>
+        </div>
+
+        <Field label="Notes">
+          <Input
+            value={form.notes}
+            onChange={(e) => set("notes", e.target.value)}
+            maxLength={500}
+            placeholder="Optional internal note"
+          />
+        </Field>
+
+        <Field
+          label="Reason"
+          required
+          hint="Required for the audit record."
+        >
+          <Input
+            value={form.reason}
+            onChange={(e) => set("reason", e.target.value)}
+            minLength={3}
+            maxLength={500}
+            placeholder="Why is this charge being added or changed?"
+            required
+          />
+        </Field>
+      </form>
+    </Modal>
+  );
+}
+
+
+
 
 /**
  * §5 (Refunds)  Reversing a payment.
@@ -620,10 +1209,15 @@ function InvoiceForm({ booking, onClose, onSaved }) {
           </div>
         ) : p ? (
           <Card title="What the guest will be billed">
-            <Detail label={`Room · ${p.nights} night${p.nights === 1 ? "" : "s"} × ${money(p.price_per_night)}`}>
+            <Detail label={`Room · ${p.nights} night${p.nights === 1 ? "" : "s"}`}>
               {money(p.room_charge)}
             </Detail>
-            <Detail label="Food and extras">{money(p.food_total)}</Detail>
+            <Detail label="Food / Room service">
+              {money(p.food_total)}
+            </Detail>
+            <Detail label="Additional charges">
+              {money(p.additional_charge ?? "0")}
+            </Detail>
             <div className="my-3 border-t border-dashed border-slate-200" />
             <Detail label="Subtotal">{money(p.subtotal)}</Detail>
             <Detail label={`GST at ${p.gst_percent}%`}>{money(p.gst)}</Detail>

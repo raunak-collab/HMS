@@ -23,16 +23,16 @@
  * chargesFor: subtotal = room_charge + food_total). So the split is taken FROM
  * that subtotal, never added on top of it:
  *
- *     room_revenue  = Σ (nights × price_per_night)          -- the room part
- *     food_revenue  = Σ invoice.subtotal − room_revenue     -- the remainder
- *     tax           = Σ invoice.gst
- *     discounts     = Σ invoice.discount
- *     total_revenue = Σ invoice.grand_total
- *
- * Because the database guarantees grand_total = subtotal + gst − discount
- * (invoices_total_check), the identity
- *
- *     total_revenue = room_revenue + food_revenue + tax − discounts
+ * 
+ *  room_revenue       = Σ invoice.room_charge (with legacy fallback)
+ *  food_revenue       = Σ invoice.food_charge (with legacy fallback)
+ *  additional_revenue = Σ invoice.additional_charge
+ *  tax                = Σ invoice.gst
+ *  discounts          = Σ invoice.discount
+ *  total_revenue      = Σ invoice.grand_total
+
+ total_revenue = room_revenue + food_revenue
+                + additional_revenue + tax - discounts
  *
  * holds exactly. Food appears once — inside the invoiced subtotal — and is
  * never summed a second time from food_orders. That is the proof that
@@ -95,11 +95,13 @@ export async function summary({ from, to }, hotelId) {
 
   const [revenue, cash, receivable, counts, occ, rooms] = await Promise.all([
     // --- billed revenue: invoices generated in the window --------------------
+
     pool.query(
       `SELECT
      COALESCE(
        SUM(
          COALESCE(
+           i.room_charge,
            (b.rate_plan_snapshot->>'room_total')::numeric,
            (b.check_out - b.check_in) * r.price_per_night
          )
@@ -107,16 +109,23 @@ export async function summary({ from, to }, hotelId) {
        0
      ) AS room_revenue,
 
-     COALESCE(SUM(i.subtotal), 0)
-       - COALESCE(
-           SUM(
-             COALESCE(
-               (b.rate_plan_snapshot->>'room_total')::numeric,
-               (b.check_out - b.check_in) * r.price_per_night
-             )
-           ),
-           0
-         ) AS food_revenue,
+     COALESCE(
+       SUM(
+         COALESCE(
+           i.food_charge,
+           i.subtotal
+             - COALESCE(
+                 i.room_charge,
+                 (b.rate_plan_snapshot->>'room_total')::numeric,
+                 (b.check_out - b.check_in) * r.price_per_night
+               )
+             - COALESCE(i.additional_charge, 0)
+         )
+       ),
+       0
+     ) AS food_revenue,
+
+     COALESCE(SUM(i.additional_charge), 0) AS additional_revenue,
 
      COALESCE(SUM(i.gst), 0) AS tax,
      COALESCE(SUM(i.discount), 0) AS discounts,
@@ -134,6 +143,7 @@ export async function summary({ from, to }, hotelId) {
      AND i.generated_at < $2::date`,
       [from, to, hotelId]
     ),
+
 
     // --- cash collected: Completed payments by paid_at -----------------------
     pool.query(
@@ -304,6 +314,7 @@ export async function summary({ from, to }, hotelId) {
     // billed revenue
     room_revenue: r.room_revenue,
     food_revenue: r.food_revenue,
+    additional_revenue: r.additional_revenue,
     total_revenue: r.total_revenue,
     tax: r.tax,
     discounts: r.discounts,
@@ -361,19 +372,34 @@ export async function revenueSeries(
                 DATE_TRUNC($3::text, ($2::date - 1)::timestamp),
                 ('1 ' || $3::text)::interval
               ) AS gs
-     ),
-     agg AS (
-  SELECT
+     ), 
+    agg AS (
+    SELECT
     DATE_TRUNC($3::text, i.generated_at)::date AS period,
 
     SUM(
       COALESCE(
+        i.room_charge,
         (b.rate_plan_snapshot->>'room_total')::numeric,
         (b.check_out - b.check_in) * r.price_per_night
       )
     ) AS room_revenue,
 
-    SUM(i.subtotal) AS subtotal,
+    SUM(
+      COALESCE(
+        i.food_charge,
+        i.subtotal
+          - COALESCE(
+              i.room_charge,
+              (b.rate_plan_snapshot->>'room_total')::numeric,
+              (b.check_out - b.check_in) * r.price_per_night
+            )
+          - COALESCE(i.additional_charge, 0)
+      )
+    ) AS food_revenue,
+
+    SUM(COALESCE(i.additional_charge, 0)) AS additional_revenue,
+
     SUM(i.gst) AS tax,
     SUM(i.discount) AS discounts,
     SUM(i.grand_total) AS total_revenue,
@@ -392,10 +418,11 @@ export async function revenueSeries(
     AND i.generated_at < $2::date
 
   GROUP BY 1
-)
+  )
      SELECT bk.period,
             COALESCE(a.room_revenue, 0) AS room_revenue,
-            COALESCE(a.subtotal, 0) - COALESCE(a.room_revenue, 0) AS food_revenue,
+            COALESCE(a.additional_revenue, 0) AS additional_revenue,
+            COALESCE(a.food_revenue, 0) AS food_revenue,
             COALESCE(a.tax, 0) AS tax,
             COALESCE(a.discounts, 0) AS discounts,
             COALESCE(a.total_revenue, 0) AS total_revenue,

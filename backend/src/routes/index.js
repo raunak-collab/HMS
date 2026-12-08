@@ -32,6 +32,9 @@ import reportRoutes from "./report.routes.js";
 import hotelRoutes from "./hotel.routes.js";
 import ratePlanRoutes from "./rate-plan.routes.js";
 
+import bookingAdditionalChargeRoutes from "./booking-additional-charge.routes.js";
+
+
 const router = Router();
 
 // --- public / self-guarding ------------------------------------------------
@@ -49,7 +52,10 @@ router.use("/rate-plans", ratePlanRoutes);
 router.use("/employees", employeeRoutes);
 router.use("/inventory", inventoryRoutes);
 router.use("/maintenance", maintenanceRoutes);
+
 router.use("/bookings", bookingRoutes);
+router.use("/bookings", bookingAdditionalChargeRoutes);
+
 router.use("/payments", paymentRoutes);
 router.use("/invoices", invoiceRoutes);
 router.use("/menu", menuRoutes);

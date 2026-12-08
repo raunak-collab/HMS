@@ -13,7 +13,7 @@
  * 0.1 + 0.2 is 0.30000000000000004. Fine for a progress bar, wrong for a bill.
  * Values cross the boundary as STRINGS for exactly that reason.
  */
-import { notFoundError } from '../middleware/error.js'
+import { notFoundError, badRequest } from "../middleware/error.js";
 import { optional } from '../config/env.js'
 
 /**
@@ -44,6 +44,7 @@ if (
  * hotelId comes from the authenticated user, never from request data.
  */
 
+
 export async function chargesFor(client, bookingId, hotelId) {
   const { rows } = await client.query(
     `SELECT
@@ -54,13 +55,17 @@ export async function chargesFor(client, bookingId, hotelId) {
        (b.check_out - b.check_in) AS nights,
        b.rate_plan_id,
        b.rate_plan_snapshot,
+       b.pricing_override_snapshot,
        r.room_id,
        r.room_number,
        r.price_per_night,
+
        COALESCE(
+         (b.pricing_override_snapshot->>'final_room_total')::numeric,
          (b.rate_plan_snapshot->>'room_total')::numeric,
          (b.check_out - b.check_in) * r.price_per_night
        ) AS room_charge,
+
        COALESCE((
          SELECT SUM(fo.total_amount)
            FROM food_orders fo
@@ -68,16 +73,33 @@ export async function chargesFor(client, bookingId, hotelId) {
             AND fo.hotel_id = b.hotel_id
             AND fo.status <> 'Cancelled'
        ), 0) AS food_total,
+
+       COALESCE((
+         SELECT SUM(ac.total_amount)
+           FROM booking_additional_charges ac
+          WHERE ac.booking_id = b.booking_id
+            AND ac.charge_status = 'Active'
+       ), 0) AS additional_total,
+
        COALESCE(
+         (b.pricing_override_snapshot->>'final_room_total')::numeric,
          (b.rate_plan_snapshot->>'room_total')::numeric,
          (b.check_out - b.check_in) * r.price_per_night
-       ) + COALESCE((
+       )
+       + COALESCE((
          SELECT SUM(fo.total_amount)
            FROM food_orders fo
           WHERE fo.booking_id = b.booking_id
             AND fo.hotel_id = b.hotel_id
             AND fo.status <> 'Cancelled'
+       ), 0)
+       + COALESCE((
+         SELECT SUM(ac.total_amount)
+           FROM booking_additional_charges ac
+          WHERE ac.booking_id = b.booking_id
+            AND ac.charge_status = 'Active'
        ), 0) AS subtotal
+
      FROM bookings b
      JOIN rooms r
        ON r.room_id = b.room_id
@@ -100,20 +122,54 @@ export async function chargesFor(client, bookingId, hotelId) {
  */
 export async function applyTax(
   client,
-  { subtotal, gst_percent, discount = '0' }
+  {
+    subtotal,
+    gst_percent = DEFAULT_GST_PERCENT,
+    discount = "0",
+  }
 ) {
   const { rows } = await client.query(
-    `SELECT
-       $1::numeric AS subtotal,
-       $2::numeric AS gst_percent,
-       ROUND($1::numeric * $2::numeric / 100, 2) AS gst,
-       $3::numeric AS discount,
-       $1::numeric + ROUND($1::numeric * $2::numeric / 100, 2)
-         - $3::numeric AS grand_total`,
-    [subtotal, gst_percent, discount]
-  )
+    `
+      SELECT
+        $1::numeric AS subtotal,
+        $2::numeric AS gst_percent,
+        $3::numeric AS discount,
 
-  return rows[0]
+        ($1::numeric - $3::numeric) AS taxable_amount,
+
+        ROUND(
+          (($1::numeric - $3::numeric) * $2::numeric) / 100,
+          2
+        ) AS gst,
+
+        ($1::numeric - $3::numeric)
+        +
+        ROUND(
+          (($1::numeric - $3::numeric) * $2::numeric) / 100,
+          2
+        ) AS grand_total
+    `,
+    [subtotal, gst_percent, discount]
+  );
+
+  const result = rows[0];
+
+  if (
+    Number(result.subtotal) < 0 ||
+    Number(result.discount) < 0 ||
+    Number(result.discount) > Number(result.subtotal)
+  ) {
+    throw badRequest("Invalid invoice discount or subtotal");
+  }
+
+  if (
+    Number(result.gst_percent) < 0 ||
+    Number(result.gst_percent) > 100
+  ) {
+    throw badRequest("GST percentage must be between 0 and 100");
+  }
+
+  return result;
 }
 
 /**
@@ -138,6 +194,7 @@ export async function applyTax(
  *
  * hotelId comes from the authenticated user, never from request data.
  */
+
 export async function settlementFor(
   client,
   bookingId,
@@ -149,20 +206,29 @@ export async function settlementFor(
        b.booking_id,
        b.booking_status,
        i.invoice_id,
-       
+
        COALESCE(
-        i.grand_total,
+         i.grand_total,
          COALESCE(
+           (b.pricing_override_snapshot->>'final_room_total')::numeric,
            (b.rate_plan_snapshot->>'room_total')::numeric,
            (b.check_out - b.check_in) * r.price_per_night
-           ) + COALESCE((
-         SELECT SUM(fo.total_amount)
-         FROM food_orders fo
-         WHERE fo.booking_id = b.booking_id
-         AND fo.hotel_id = b.hotel_id
-         AND fo.status <> 'Cancelled'
-  ), 0)
-) AS payable,
+         )
+         + COALESCE((
+           SELECT SUM(fo.total_amount)
+             FROM food_orders fo
+            WHERE fo.booking_id = b.booking_id
+              AND fo.hotel_id = b.hotel_id
+              AND fo.status <> 'Cancelled'
+         ), 0)
+         + COALESCE((
+           SELECT SUM(ac.total_amount)
+             FROM booking_additional_charges ac
+            WHERE ac.booking_id = b.booking_id
+              AND ac.charge_status = 'Active'
+         ), 0)
+       ) AS payable,
+
        COALESCE((
          SELECT SUM(p.amount)
            FROM payments p
@@ -170,6 +236,7 @@ export async function settlementFor(
             AND p.hotel_id = b.hotel_id
             AND p.payment_status = 'Completed'
        ), 0) AS paid,
+
        COALESCE((
          SELECT SUM(p.amount)
            FROM payments p
@@ -177,6 +244,7 @@ export async function settlementFor(
             AND p.hotel_id = b.hotel_id
             AND p.payment_status = 'Refunded'
        ), 0) AS refunded
+
      FROM bookings b
      JOIN rooms r
        ON r.room_id = b.room_id
@@ -188,10 +256,10 @@ export async function settlementFor(
        AND b.hotel_id = $2
      ${forUpdate ? 'FOR UPDATE OF b' : ''}`,
     [bookingId, hotelId]
-  )
+  );
 
   if (!rows[0]) {
-    throw notFoundError(`No booking with id ${bookingId}.`)
+    throw notFoundError(`No booking with id ${bookingId}.`);
   }
 
   const { rows: computed } = await client.query(
@@ -199,7 +267,7 @@ export async function settlementFor(
        ($1::numeric - $2::numeric) AS balance,
        ($1::numeric - $2::numeric) <= 0 AS settled`,
     [rows[0].payable, rows[0].paid]
-  )
+  );
 
-  return { ...rows[0], ...computed[0] }
+  return { ...rows[0], ...computed[0] };
 }

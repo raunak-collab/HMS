@@ -1,5 +1,6 @@
 
 import { requireFields, str, int, decimal, oneOf } from "./common.js";
+import { badRequest } from "../middleware/error.js";
 
 export const PAYMENT_METHODS = ["Cash", "Card", "UPI", "NetBanking", "Wallet"];
 export const PAYMENT_STATUSES = ["Pending", "Completed", "Failed", "Refunded"];
@@ -33,21 +34,32 @@ export function validateCreatePayment(body = {}) {
   };
 }
 
+
 export function validatePaymentStatus(body = {}) {
   requireFields(body, ["payment_status"]);
 
-  return {
-    payment_status: oneOf(
-      body.payment_status,
-      "payment_status",
-      PAYMENT_STATUSES
-    ),
+  const paymentStatus = oneOf(
+    body.payment_status,
+    "payment_status",
+    PAYMENT_STATUSES
+  );
 
-    // Required for a refund; the service enforces that, because only it knows
-    // which transition is being made.
-    reason:
-      body.reason === undefined || body.reason === null
-        ? null
-        : str(body.reason, "reason", { max: 300 }),
+  let reason = null;
+
+  if (body.reason !== undefined && body.reason !== null) {
+    reason = str(body.reason, "reason", {
+      min: 3,
+      max: 300,
+    });
+  }
+
+  if (paymentStatus === "Refunded" && !reason) {
+    throw badRequest("A refund needs a reason of at least 3 characters.");
+  }
+
+  return {
+    payment_status: paymentStatus,
+    reason,
   };
 }
+

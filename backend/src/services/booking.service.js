@@ -28,9 +28,10 @@ const SELECT = `
   g.full_name AS guest_name, g.phone AS guest_phone,
   r.room_number, r.room_type, r.price_per_night,
   COALESCE(
+  (b.pricing_override_snapshot->>'final_room_total')::numeric,
   (b.rate_plan_snapshot->>'room_total')::numeric,
   (b.check_out - b.check_in) * r.price_per_night
-) AS room_charge
+  ) AS room_charge
 `;
 
 const FROM = `
@@ -46,7 +47,7 @@ const FROM = `
 const RETURNING = `
   booking_id, guest_id, room_id, check_in, check_out,
   booking_status, adults, children, special_request,
-  rate_plan_id, rate_plan_snapshot
+  rate_plan_id, rate_plan_snapshot, pricing_override_snapshot
 `;
 
 
@@ -123,6 +124,7 @@ export async function listBookings(query = {}, hotelId, rawPaging = {}) {
    g.full_name AS guest_name, g.phone AS guest_phone, g.email AS guest_email,
    r.room_number, r.room_type, r.price_per_night,
    COALESCE(
+  (b.pricing_override_snapshot->>'final_room_total')::numeric,
   (b.rate_plan_snapshot->>'room_total')::numeric,
   (b.check_out - b.check_in) * r.price_per_night
 ) AS room_charge,
@@ -297,7 +299,8 @@ async function findBooking(
   const { rows } = await client.query(
     `SELECT booking_id, guest_id, room_id, check_in, check_out,
             booking_status, adults, children, special_request,
-            rate_plan_id, rate_plan_snapshot
+            rate_plan_id, rate_plan_snapshot,
+            pricing_override_snapshot
        FROM bookings
       WHERE booking_id = $1
         AND hotel_id = $2
@@ -339,12 +342,14 @@ export async function getBooking(bookingId, hotelId) {
    b.display_booking_number,
    b.rate_plan_id,
    b.rate_plan_snapshot,
+   b.pricing_override_snapshot,
    b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
    b.booking_status, b.adults, b.children, b.special_request, b.created_at,
    (b.check_out - b.check_in) AS nights,
    g.full_name AS guest_name, g.phone AS guest_phone, g.email AS guest_email,
    r.room_number, r.room_type, r.price_per_night,
    COALESCE(
+  (b.pricing_override_snapshot->>'final_room_total')::numeric,
   (b.rate_plan_snapshot->>'room_total')::numeric,
   (b.check_out - b.check_in) * r.price_per_night
 ) AS room_charge
@@ -406,13 +411,21 @@ export async function getBooking(bookingId, hotelId) {
     // catches all of them the same way. The Money panel's "Room" and "Food
     // and extras" lines are always live; this flag is what tells the UI they
     // no longer agree with the Subtotal/GST/Total below.
-    const invoiceIsStale = invoiceRow
-      ? Number(charges.subtotal) !== Number(invoiceRow.subtotal)
-      : false;
+    let invoiceIsStale = false;
+
+    if (invoiceRow) {
+      const { rows: staleCheck } = await client.query(
+        `SELECT $1::numeric <> $2::numeric AS is_stale`,
+        [charges.subtotal, invoiceRow.subtotal]
+      );
+
+      invoiceIsStale = staleCheck[0].is_stale;
+    }
 
     return {
       ...rows[0],
       food_total: charges.food_total,
+      additional_total: charges.additional_total,
       payable: money.payable,
       paid: money.paid,
       refunded: money.refunded,
@@ -549,6 +562,189 @@ async function buildRatePlanSnapshot(client, data, hotelId) {
 }
 
 
+/**
+ * Build a custom pricing snapshot.
+ * All monetary calculations happen in PostgreSQL NUMERIC.
+ */
+async function buildPricingOverrideSnapshot(
+  client,
+  data,
+  ratePlanSnapshot,
+  hotelId,
+  override
+) {
+
+  // For a new booking there is no booking row yet.
+  // Calculate the original amount directly from the room and stay.
+  const { rows: originalRows } = await client.query(
+    `SELECT
+       ( $2::date - $1::date ) * price_per_night AS original_room_total
+     FROM rooms
+     WHERE room_id = $3
+       AND hotel_id = $4`,
+    [
+      data.check_in,
+      data.check_out,
+      data.room_id,
+      hotelId,
+    ]
+  );
+
+  if (!originalRows[0]) {
+    throw badRequest("Selected room was not found.");
+  }
+
+  const originalRoomTotal = ratePlanSnapshot?.room_total ??
+    String(originalRows[0].original_room_total);
+
+  let grossExpression;
+  let grossParams;
+
+  if (override.pricing_mode === "Nightly") {
+    const { rows } = await client.query(
+      `WITH supplied AS (
+         SELECT stay_date::date, rate::numeric
+         FROM jsonb_to_recordset($1::jsonb)
+           AS x(stay_date text, rate numeric)
+       ),
+       expected AS (
+         SELECT d::date AS stay_date
+         FROM generate_series(
+           $2::date,
+           $3::date - 1,
+           INTERVAL '1 day'
+         ) d
+       )
+       SELECT
+         COUNT(*) AS supplied_count,
+         COUNT(DISTINCT stay_date) AS distinct_count,
+         COUNT(*) FILTER (
+           WHERE EXISTS (
+             SELECT 1 FROM expected e
+             WHERE e.stay_date = supplied.stay_date
+           )
+         ) AS matching_count,
+         COALESCE(SUM(rate), 0)::text AS gross_total
+       FROM supplied`,
+      [
+        JSON.stringify(override.nightly_rates),
+        data.check_in,
+        data.check_out,
+      ]
+    );
+
+    const expectedNights =
+      (Date.parse(`${data.check_out}T00:00:00Z`) -
+        Date.parse(`${data.check_in}T00:00:00Z`)) / 86400000;
+
+    if (
+      Number(rows[0].supplied_count) !== expectedNights ||
+      Number(rows[0].distinct_count) !== expectedNights ||
+      Number(rows[0].matching_count) !== expectedNights
+    ) {
+      throw badRequest(
+        "Nightly pricing must contain exactly one rate for every booking night."
+      );
+    }
+
+    grossExpression = "$1::numeric";
+    grossParams = [rows[0].gross_total];
+  } else {
+    grossExpression = "$1::numeric";
+    grossParams = [override.custom_room_total];
+  }
+
+  const { rows: calculationRows } = await client.query(
+    `WITH pricing AS (
+       SELECT
+         $1::numeric AS gross,
+         $2::text AS discount_type,
+         $3::numeric AS discount_value
+     ),
+     calculated AS (
+       SELECT
+         gross,
+         CASE
+           WHEN discount_type = 'Percentage'
+             THEN ROUND(gross * discount_value / 100, 2)
+           WHEN discount_type = 'Fixed'
+             THEN discount_value
+           ELSE 0::numeric
+         END AS discount_amount
+       FROM pricing
+     )
+     SELECT
+       gross::text,
+       discount_amount::text,
+       (gross - discount_amount)::text AS final_room_total,
+       (discount_amount > gross) AS discount_exceeds_total
+     FROM calculated`,
+    [
+      grossParams[0],
+      override.discount_type ?? null,
+      override.discount_value ?? null,
+    ]
+  );
+
+  const calculation = calculationRows[0];
+
+  if (calculation.discount_exceeds_total) {
+    throw badRequest(
+      "Discount cannot exceed the custom room amount."
+    );
+  }
+
+  return {
+    pricing_mode: override.pricing_mode,
+    original_room_total: originalRoomTotal,
+    custom_room_total:
+      override.pricing_mode === "FullStay"
+        ? override.custom_room_total
+        : calculation.gross,
+    nightly_rates:
+      override.pricing_mode === "Nightly"
+        ? override.nightly_rates
+        : null,
+    discount_type: override.discount_type ?? null,
+    discount_value: override.discount_value ?? null,
+    discount_amount: calculation.discount_amount,
+    final_room_total: calculation.final_room_total,
+    reason: override.reason,
+  };
+}
+
+
+/** Write pricing changes to the booking-level audit history. */
+async function recordPricingAudit(
+  client,
+  bookingId,
+  action,
+  previousData,
+  newData,
+  reason,
+  actorId
+) {
+  await client.query(
+    `INSERT INTO booking_pricing_audit
+       (booking_id, action, previous_data, new_data, reason, changed_by)
+     SELECT $1, $2, $3::jsonb, $4::jsonb, $5, $6
+     WHERE EXISTS (
+       SELECT 1
+       FROM bookings
+       WHERE booking_id = $1
+     )`,
+    [
+      bookingId,
+      action,
+      previousData ? JSON.stringify(previousData) : null,
+      newData ? JSON.stringify(newData) : null,
+      reason,
+      actorId ?? null,
+    ]
+  );
+}
+
+
 
 /**
  * Create a booking.
@@ -575,7 +771,7 @@ async function buildRatePlanSnapshot(client, data, hotelId) {
 
 
 
-export async function createBooking(data, hotelId) {
+export async function createBooking(data, hotelId, actorId) {
   const client = await pool.connect();
 
   try {
@@ -600,16 +796,24 @@ export async function createBooking(data, hotelId) {
       hotelId,
     );
 
+    const pricingOverrideSnapshot = data.pricing_override
+      ? await buildPricingOverrideSnapshot(
+        client,
+        data,
+        ratePlanSnapshot,
+        hotelId,
+        data.pricing_override
+      )
+      : null;
+
     const { rows } = await client.query(
       `INSERT INTO bookings
          (hotel_id, guest_id, room_id, check_in, check_out,
           adults, children, special_request,
-          rate_plan_id, rate_plan_snapshot)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       RETURNING
-         booking_id, guest_id, room_id, check_in, check_out,
-         booking_status, adults, children, special_request,
-         rate_plan_id, rate_plan_snapshot`,
+          rate_plan_id, rate_plan_snapshot,
+          pricing_override_snapshot)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       RETURNING ${RETURNING}`,
       [
         hotelId,
         data.guest_id,
@@ -621,8 +825,33 @@ export async function createBooking(data, hotelId) {
         data.special_request,
         ratePlanSnapshot?.rate_plan_id ?? null,
         ratePlanSnapshot,
-      ],
+        pricingOverrideSnapshot,
+      ]
     );
+
+    if (pricingOverrideSnapshot) {
+      await recordPricingAudit(
+        client,
+        rows[0].booking_id,
+        "RateOverride",
+        null,
+        pricingOverrideSnapshot,
+        data.pricing_override.reason,
+        actorId
+      );
+
+      if (Number(pricingOverrideSnapshot.discount_amount) > 0) {
+        await recordPricingAudit(
+          client,
+          rows[0].booking_id,
+          "DiscountApplied",
+          null,
+          pricingOverrideSnapshot,
+          data.pricing_override.reason,
+          actorId
+        );
+      }
+    }
 
     // Preserve the existing room-status behavior.
     await client.query(
@@ -654,7 +883,7 @@ export async function createBooking(data, hotelId) {
  * smuggle an invalid combination past a rule that only looked at one field.
  */
 
-export async function updateBooking(bookingId, data, hotelId) {
+export async function updateBooking(bookingId, data, hotelId, actorId) {
   const client = await pool.connect();
 
   try {
@@ -668,6 +897,40 @@ export async function updateBooking(bookingId, data, hotelId) {
       throw conflict(
         `Only a Confirmed booking can be changed; this one is ${existing.booking_status}.`
       );
+    }
+
+    const overrideWasProvided =
+      data.pricing_override !== undefined;
+
+    const previousOverride =
+      existing.pricing_override_snapshot ?? null;
+
+    if (
+      data.pricing_reason !== undefined &&
+      !overrideWasProvided
+    ) {
+      throw badRequest(
+        "pricing_reason can only be sent when resetting a pricing override."
+      );
+    }
+
+    if (
+      overrideWasProvided &&
+      data.pricing_override !== undefined
+    ) {
+      const { rows: invoices } = await client.query(
+        `SELECT invoice_id
+           FROM invoices
+          WHERE booking_id = $1
+            AND hotel_id = $2`,
+        [bookingId, hotelId]
+      );
+
+      if (invoices.length) {
+        throw conflict(
+          "Pricing cannot be changed after an invoice has been generated."
+        );
+      }
     }
 
     // Merge existing values with the partial update request.
@@ -696,6 +959,27 @@ export async function updateBooking(bookingId, data, hotelId) {
 
     const ratePlanWasProvided =
       data.rate_plan_id !== undefined;
+
+    const pricingMayChange =
+      overrideWasProvided ||
+      ratePlanWasProvided ||
+      stayChanged;
+
+    if (pricingMayChange) {
+      const { rows: invoices } = await client.query(
+        `SELECT invoice_id
+       FROM invoices
+      WHERE booking_id = $1
+        AND hotel_id = $2`,
+        [bookingId, hotelId]
+      );
+
+      if (invoices.length) {
+        throw conflict(
+          "Room pricing, rate plan or stay dates cannot be changed after an invoice has been generated."
+        );
+      }
+    }
 
     // A rate-plan booking must be explicitly repriced when
     // its room or stay dates change.
@@ -730,6 +1014,33 @@ export async function updateBooking(bookingId, data, hotelId) {
       );
     }
 
+    // A custom pricing snapshot belongs to its exact room and stay dates.
+    if (
+      previousOverride &&
+      stayChanged &&
+      !overrideWasProvided
+    ) {
+      throw badRequest(
+        "Room or stay dates changed. Please submit a new pricing_override or explicitly reset it."
+      );
+    }
+
+    let pricingOverrideSnapshot = previousOverride;
+
+    if (overrideWasProvided) {
+      if (data.pricing_override === null) {
+        pricingOverrideSnapshot = null;
+      } else {
+        pricingOverrideSnapshot = await buildPricingOverrideSnapshot(
+          client,
+          merged,
+          ratePlanSnapshot,
+          hotelId,
+          data.pricing_override
+        );
+      }
+    }
+
     // Validate guest, room, capacity and maintenance rules.
     await assertBookingValid(client, merged, {
       bookingId,
@@ -746,9 +1057,10 @@ export async function updateBooking(bookingId, data, hotelId) {
               children = $7,
               special_request = $8,
               rate_plan_id = $9,
-              rate_plan_snapshot = $10
+              rate_plan_snapshot = $10,
+              pricing_override_snapshot = $11
         WHERE booking_id = $1
-          AND hotel_id = $11
+          AND hotel_id = $12
         RETURNING ${RETURNING}`,
       [
         bookingId,
@@ -761,9 +1073,58 @@ export async function updateBooking(bookingId, data, hotelId) {
         merged.special_request,
         merged.rate_plan_id,
         ratePlanSnapshot,
+        pricingOverrideSnapshot,
         hotelId,
       ]
     );
+
+
+    if (overrideWasProvided) {
+      if (data.pricing_override === null) {
+        await recordPricingAudit(
+          client,
+          bookingId,
+          "PricingReset",
+          previousOverride,
+          null,
+          data.pricing_reason,
+          actorId
+        );
+      } else {
+        await recordPricingAudit(
+          client,
+          bookingId,
+          "RateOverride",
+          previousOverride,
+          pricingOverrideSnapshot,
+          data.pricing_override.reason,
+          actorId
+        );
+
+        const previousDiscount = Number(
+          previousOverride?.discount_amount ?? 0
+        );
+
+        const currentDiscount = Number(
+          pricingOverrideSnapshot.discount_amount ?? 0
+        );
+
+        if (currentDiscount > 0 || previousDiscount > 0) {
+          await recordPricingAudit(
+            client,
+            bookingId,
+            previousDiscount > 0
+              ? "DiscountUpdated"
+              : "DiscountApplied",
+            previousOverride,
+            pricingOverrideSnapshot,
+            data.pricing_override.reason,
+            actorId
+          );
+        }
+      }
+    }
+
 
     // Moving to a different room frees the old one if it was only held.
     if (roomChanged) {
@@ -1024,6 +1385,7 @@ export async function todayMovements(hotelId) {
    g.full_name AS guest_name, g.phone AS guest_phone,
    r.room_number, r.room_type, r.price_per_night,
    COALESCE(
+  (b.pricing_override_snapshot->>'final_room_total')::numeric,
   (b.rate_plan_snapshot->>'room_total')::numeric,
   (b.check_out - b.check_in) * r.price_per_night
 ) AS room_charge
@@ -1058,6 +1420,7 @@ export async function todayMovements(hotelId) {
    g.full_name AS guest_name, g.phone AS guest_phone,
    r.room_number, r.room_type, r.price_per_night,
    COALESCE(
+  (b.pricing_override_snapshot->>'final_room_total')::numeric,
   (b.rate_plan_snapshot->>'room_total')::numeric,
   (b.check_out - b.check_in) * r.price_per_night
 ) AS room_charge

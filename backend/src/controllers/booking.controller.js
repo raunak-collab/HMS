@@ -67,27 +67,28 @@ export async function getOne(req, res) {
   );
 }
 
+
 export async function create(req, res) {
   const booking = await bookings.createBooking(
     validateCreateBooking(req.body),
-    req.user.hotel_id
+    req.user.hotel_id,
+    req.user.user_id
   );
 
-  res
-    .status(201)
-    .location(`/api/bookings/${booking.booking_id}`)
-    .json(booking);
+  res.status(201).json(booking);
 }
 
 export async function update(req, res) {
-  res.json(
-    await bookings.updateBooking(
-      idParam(req.params.id, "booking id"),
-      validateUpdateBooking(req.body),
-      req.user.hotel_id
-    )
+  const booking = await bookings.updateBooking(
+    idParam(req.params.id, "booking id"),
+    validateUpdateBooking(req.body),
+    req.user.hotel_id,
+    req.user.user_id
   );
+
+  res.json(booking);
 }
+
 
 export async function checkIn(req, res) {
   res.json(
