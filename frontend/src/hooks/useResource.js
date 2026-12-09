@@ -11,29 +11,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../lib/api.js";
 
+
 export function useResource(path, { enabled = true, initial = null } = {}) {
   const [data, setData] = useState(initial);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(enabled);
   const [reloadKey, setReloadKey] = useState(0);
+  const [settledRequestKey, setSettledRequestKey] = useState(null);
+
+  // A changed path, enabled state, or reload key represents a new request.
+  // Loading is derived from the request identity, not reset in an effect.
+  const requestKey =
+    enabled && path
+      ? `${path}::${reloadKey}`
+      : null;
 
   useEffect(() => {
-    if (!enabled || !path) {
+    if (!requestKey) {
       return undefined;
     }
 
-    /**
-     * `cancelled` guards every setState.
-     *
-     * Navigate away while a request is in the air and the response still
-     * arrives - updating state on a component that no longer exists. React's
-     * cleanup flips this flag so the late response is ignored.
-     *
-     * No state is set in the effect BODY either: every setState lives in a
-     * promise callback, which runs later. React 19 warns about synchronous
-     * setState in an effect because it forces a second render before the
-     * browser has painted the first.
-     */
     let cancelled = false;
 
     api
@@ -48,22 +44,26 @@ export function useResource(path, { enabled = true, initial = null } = {}) {
         setError(errorMessage(err));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setSettledRequestKey(requestKey);
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [path, enabled, reloadKey]);
+  }, [path, requestKey]);
 
-  /** Call after a mutation, so the screen reflects what the server now holds. */
   const reload = useCallback(() => {
-    setLoading(true);
     setReloadKey((n) => n + 1);
   }, []);
 
+  const loading =
+    requestKey !== null && settledRequestKey !== requestKey;
+
   return { data, loading, error, reload, setData };
 }
+
 
 /**
  * Running a mutation: POST/PUT/PATCH/DELETE with busy state and the server's

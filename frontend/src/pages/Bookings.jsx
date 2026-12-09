@@ -37,6 +37,21 @@ import {
 
 const STATUSES = ["", "Confirmed", "CheckedIn", "CheckedOut", "Cancelled"];
 
+function getStayDates(checkIn, checkOut) {
+  if (!checkIn || !checkOut || checkOut <= checkIn) return [];
+
+  const dates = [];
+  const current = new Date(`${checkIn}T00:00:00Z`);
+  const end = new Date(`${checkOut}T00:00:00Z`);
+
+  while (current < end) {
+    dates.push(current.toISOString().slice(0, 10));
+    current.setUTCDate(current.getUTCDate() + 1);
+  }
+
+  return dates;
+}
+
 function getRoomBatchSize() {
   if (typeof window === "undefined") return 12;
 
@@ -126,7 +141,7 @@ export default function Bookings() {
           <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
             <Button onClick={() => setCreating(true)}>
               <Plus size={17} strokeWidth={2.2} />
-              New booking
+              New reservation
             </Button>
           </motion.div>
         )}
@@ -268,6 +283,25 @@ export function BookingForm({
   const [roomId, setRoomId] = useState(initialRoomId);
   const [request, setRequest] = useState("");
 
+  // Rate plan and custom pricing
+  const [ratePlans, setRatePlans] = useState([]);
+  const [ratePlansLoading, setRatePlansLoading] = useState(false);
+  const [ratePlansError, setRatePlansError] = useState("");
+
+  const [selectedPlanId, setSelectedPlanId] = useState("");
+
+  const [pricingMode, setPricingMode] = useState("none");
+  const [nightlyRates, setNightlyRates] = useState({});
+  const [customRoomTotal, setCustomRoomTotal] = useState("");
+
+  const [pricingReason, setPricingReason] = useState("");
+  const [discountType, setDiscountType] = useState("");
+  const [discountValue, setDiscountValue] = useState("");
+
+  const [planDailyRates, setPlanDailyRates] = useState([]);
+  const [dailyRatesLoading, setDailyRatesLoading] = useState(false);
+  const [dailyRatesError, setDailyRatesError] = useState("");
+
   const [rooms, setRooms] = useState(null);
   const [roomsError, setRoomsError] = useState("");
   const [loadedFor, setLoadedFor] = useState(null);
@@ -277,6 +311,10 @@ export function BookingForm({
 
   const [roomBatchSize, setRoomBatchSize] = useState(getRoomBatchSize);
   const [visibleRoomCount, setVisibleRoomCount] = useState(getRoomBatchSize);
+
+
+
+
 
   // Responsive batch size: mobile 5, tablet 8, desktop 12.
   useEffect(() => {
@@ -288,6 +326,40 @@ export function BookingForm({
 
     return () => {
       window.removeEventListener("resize", handleResize);
+    };
+  }, []);
+
+
+  // load rate plans
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadRatePlans() {
+      setRatePlansLoading(true);
+      setRatePlansError("");
+
+      try {
+        const res = await api.get("/rate-plans");
+
+        if (!cancelled) {
+          setRatePlans(Array.isArray(res.data) ? res.data : []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setRatePlans([]);
+          setRatePlansError(
+            err.response?.data?.message || "Could not load rate plans."
+          );
+        }
+      } finally {
+        if (!cancelled) setRatePlansLoading(false);
+      }
+    }
+
+    loadRatePlans();
+
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -385,6 +457,125 @@ export function BookingForm({
   const stayLength = nights(dates.check_in, dates.check_out);
   const chosen = rooms?.find((r) => r.room_id === roomId);
 
+  const stayDates = getStayDates(dates.check_in, dates.check_out);
+
+  const selectedPlan = ratePlans.find(
+    (plan) => String(plan.rate_plan_id) === String(selectedPlanId)
+  );
+
+  const matchingRatePlans = ratePlans.filter(
+    (plan) =>
+      plan.is_active !== false &&
+      (!chosen || plan.room_type === chosen.room_type)
+  );
+
+  useEffect(() => {
+    if (!selectedPlanId || !datesValid) {
+      setPlanDailyRates([]);
+      setDailyRatesError("");
+      setDailyRatesLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    async function loadDailyRates() {
+      setDailyRatesLoading(true);
+      setDailyRatesError("");
+      setPlanDailyRates([]);
+
+      try {
+        const params = new URLSearchParams({
+          from: dates.check_in,
+          to: dates.check_out,
+        });
+
+        const res = await api.get(
+          `/rate-plans/${selectedPlanId}/daily-rates?${params}`
+        );
+
+        if (!cancelled) {
+          setPlanDailyRates(Array.isArray(res.data) ? res.data : []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setDailyRatesError(
+            err.response?.data?.message || "Could not load daily rates."
+          );
+        }
+      } finally {
+        if (!cancelled) setDailyRatesLoading(false);
+      }
+    }
+
+    loadDailyRates();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPlanId, dates.check_in, dates.check_out, datesValid]);
+
+
+  useEffect(() => {
+    if (!stayDates.length) {
+      setNightlyRates({});
+      return;
+    }
+
+    const dailyRateMap = Object.fromEntries(
+      planDailyRates.map((item) => [
+        item.stay_date,
+        Number(item.rate),
+      ])
+    );
+
+    const fallbackRate = Number(chosen?.price_per_night ?? 0);
+
+    setNightlyRates((current) => {
+      const next = {};
+
+      stayDates.forEach((stayDate) => {
+        next[stayDate] =
+          dailyRateMap[stayDate] ??
+          current[stayDate] ??
+          fallbackRate;
+      });
+
+      return next;
+    });
+  }, [
+    dates.check_in,
+    dates.check_out,
+    chosen?.room_id,
+    chosen?.price_per_night,
+    selectedPlan?.base_rate,
+    planDailyRates,
+  ]);
+
+  function handleRatePlanChange(value) {
+    setSelectedPlanId(value);
+    setPlanDailyRates([]);
+    setNightlyRates({});
+    setPricingMode("none");
+    setCustomRoomTotal("");
+    setPricingReason("");
+    setDiscountType("");
+    setDiscountValue("");
+  }
+
+
+  useEffect(() => {
+    if (
+      selectedPlanId &&
+      chosen &&
+      selectedPlan &&
+      selectedPlan.room_type !== chosen.room_type
+    ) {
+      handleRatePlanChange("");
+    }
+  }, [chosen?.room_id, selectedPlanId]);
+
+
   async function createGuest() {
     if (guestCreate.busy) return;
 
@@ -444,7 +635,7 @@ export function BookingForm({
 
     const result = await run(async (api) => {
       // Step 1: Create the reservation.
-      const created = await api.post("/bookings", {
+      const bookingPayload = {
         guest_id: guest.guest_id,
         room_id: roomId,
         check_in: dates.check_in,
@@ -452,7 +643,46 @@ export function BookingForm({
         adults: Number(party.adults),
         children: Number(party.children),
         special_request: request.trim() || undefined,
-      });
+
+        ...(selectedPlanId
+          ? { rate_plan_id: Number(selectedPlanId) }
+          : {}),
+
+        ...(pricingMode === "Nightly"
+          ? {
+            pricing_override: {
+              pricing_mode: "Nightly",
+              nightly_rates: stayDates.map((stayDate) => ({
+                stay_date: stayDate,
+                rate: Number(nightlyRates[stayDate]),
+              })),
+              reason: pricingReason.trim(),
+              ...(discountType
+                ? {
+                  discount_type: discountType,
+                  discount_value: Number(discountValue),
+                }
+                : {}),
+            },
+          }
+          : pricingMode === "FullStay"
+            ? {
+              pricing_override: {
+                pricing_mode: "FullStay",
+                custom_room_total: Number(customRoomTotal),
+                reason: pricingReason.trim(),
+                ...(discountType
+                  ? {
+                    discount_type: discountType,
+                    discount_value: Number(discountValue),
+                  }
+                  : {}),
+              },
+            }
+            : {}),
+      };
+
+      const created = await api.post("/bookings", bookingPayload);
 
       let booking = created.data;
 
@@ -544,7 +774,109 @@ export function BookingForm({
     !isRoomSearchActive &&
     visibleRoomCount > roomBatchSize;
 
-  const ready = guest && roomId && stayLength > 0 && datesValid;
+  const discountValid =
+    !discountType ||
+    (
+      discountValue !== "" &&
+      Number.isFinite(Number(discountValue)) &&
+      Number(discountValue) >= 0 &&
+      (discountType !== "Percentage" || Number(discountValue) <= 100)
+    );
+
+  const nightlyRatesValid =
+    stayDates.length > 0 &&
+    stayDates.every(
+      (stayDate) =>
+        nightlyRates[stayDate] !== "" &&
+        Number.isFinite(Number(nightlyRates[stayDate])) &&
+        Number(nightlyRates[stayDate]) >= 0
+    );
+
+  const customPricingValid =
+    pricingMode === "none" ||
+    (
+      pricingReason.trim().length >= 3 &&
+      discountValid &&
+      (
+        pricingMode === "Nightly"
+          ? nightlyRatesValid
+          : customRoomTotal !== "" &&
+          Number.isFinite(Number(customRoomTotal)) &&
+          Number(customRoomTotal) >= 0
+      )
+    );
+
+  const selectedPlanValid =
+    !selectedPlanId ||
+    Boolean(
+      selectedPlan &&
+      chosen &&
+      selectedPlan.room_type === chosen.room_type
+    );
+
+  const ready =
+    Boolean(guest) &&
+    Boolean(roomId) &&
+    Boolean(chosen) &&
+    loadedFor === query &&
+    !roomsLoading &&
+    stayLength > 0 &&
+    datesValid &&
+    customPricingValid &&
+    selectedPlanValid &&
+    !dailyRatesLoading;
+
+  // room calculation
+  // Indicative room subtotal before discount
+  const indicativeRoomTotal = (() => {
+    if (pricingMode === "FullStay") {
+      return Number(customRoomTotal || 0);
+    }
+
+    if (pricingMode === "Nightly") {
+      return stayDates.reduce(
+        (total, stayDate) =>
+          total + Number(nightlyRates[stayDate] || 0),
+        0
+      );
+    }
+
+    if (selectedPlan) {
+      const dailyRateMap = Object.fromEntries(
+        planDailyRates.map((item) => [
+          item.stay_date,
+          Number(item.rate),
+        ])
+      );
+
+      return stayDates.reduce(
+        (total, stayDate) =>
+          total +
+          Number(
+            dailyRateMap[stayDate] ??
+            selectedPlan.base_rate ??
+            chosen?.price_per_night ??
+            0
+          ),
+        0
+      );
+    }
+
+    return Number(chosen?.price_per_night || 0) * stayLength;
+  })();
+
+  // Discount amount
+  const indicativeDiscount = !discountType
+    ? 0
+    : discountType === "Percentage"
+      ? indicativeRoomTotal * Number(discountValue || 0) / 100
+      : Number(discountValue || 0);
+
+  // Final room amount after discount
+  const indicativeFinalRoomTotal = Math.max(
+    0,
+    indicativeRoomTotal - indicativeDiscount
+  );
 
   return (
     <Modal
@@ -1031,10 +1363,202 @@ export function BookingForm({
         </section>
 
 
+        {/* Rate plan and custom pricing */}
+        <section className="space-y-4 border-t border-(--border) pt-5">
+          <StepHeading
+            number="04"
+            title="Rate plan & pricing"
+            description="Optionally apply a hotel rate plan or enter an approved custom room price."
+          />
+
+          <div className="space-y-4 rounded-2xl border border-(--border) bg-(--surface-muted) p-4">
+            <Field label="Rate plan">
+              <Select
+                value={selectedPlanId}
+                onChange={(e) => handleRatePlanChange(e.target.value)}
+                disabled={ratePlansLoading || !chosen}
+              >
+                <option value="">Standard room pricing</option>
+
+                {matchingRatePlans.map((plan) => (
+                  <option
+                    key={plan.rate_plan_id}
+                    value={plan.rate_plan_id}
+                  >
+                    {plan.name} · {plan.meal_plan}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            {ratePlansLoading && (
+              <p className="text-xs text-(--text-secondary)">
+                Loading rate plans...
+              </p>
+            )}
+
+            <ErrorBanner message={ratePlansError} />
+
+            {selectedPlan && (
+              <div className="rounded-xl border border-(--border) bg-(--surface) p-3">
+                <p className="text-sm font-bold text-(--text-primary)">
+                  {selectedPlan.name}
+                </p>
+
+                <div className="mt-2 flex flex-wrap gap-2 text-xs text-(--text-secondary)">
+                  <span>{selectedPlan.meal_plan}</span>
+                  <span>·</span>
+                  <span>{selectedPlan.cancellation_type}</span>
+                  <span>·</span>
+                  <span>Base rate: {money(selectedPlan.base_rate)}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="border-t border-(--border) pt-4">
+              <Field label="Pricing adjustment">
+                <Select
+                  value={pricingMode}
+                  onChange={(e) => {
+                    setPricingMode(e.target.value);
+                    setPricingReason("");
+                    setDiscountType("");
+                    setDiscountValue("");
+                    setCustomRoomTotal("");
+                  }}
+                >
+                  <option value="none">Use selected rate plan / standard pricing</option>
+                  <option value="Nightly">Custom price for each night</option>
+                  <option value="FullStay">Custom total for entire stay</option>
+                </Select>
+              </Field>
+            </div>
+
+            {pricingMode === "Nightly" && (
+              <div className="space-y-3">
+                <div>
+                  <p className="text-sm font-semibold text-(--text-primary)">
+                    Night-wise room rates
+                  </p>
+                  <p className="mt-1 text-xs text-(--text-secondary)">
+                    Enter the room price for each night of this booking.
+                  </p>
+                </div>
+
+                {dailyRatesLoading ? (
+                  <Spinner label="Loading daily rates..." />
+                ) : (
+                  <div className="space-y-2">
+                    {stayDates.map((stayDate) => (
+                      <div
+                        key={stayDate}
+                        className="grid grid-cols-1 items-center gap-2 rounded-xl border border-(--border) bg-(--surface) p-3 sm:grid-cols-[1fr_180px]"
+                      >
+                        <p className="text-sm font-medium text-(--text-primary)">
+                          {date(stayDate)}
+                        </p>
+
+                        <Field label="Room rate">
+                          <Input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={nightlyRates[stayDate] ?? ""}
+                            onChange={(e) =>
+                              setNightlyRates((current) => ({
+                                ...current,
+                                [stayDate]: e.target.value,
+                              }))
+                            }
+                          />
+                        </Field>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <ErrorBanner message={dailyRatesError} />
+              </div>
+            )}
+
+            {pricingMode === "FullStay" && (
+              <Field label="Custom room total for entire stay" required>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={customRoomTotal}
+                  onChange={(e) => setCustomRoomTotal(e.target.value)}
+                  placeholder="Enter total room amount"
+                />
+              </Field>
+            )}
+
+            {pricingMode !== "none" && (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Discount type">
+                    <Select
+                      value={discountType}
+                      onChange={(e) => {
+                        setDiscountType(e.target.value);
+                        setDiscountValue("");
+                      }}
+                    >
+                      <option value="">No discount</option>
+                      <option value="Fixed">Fixed amount</option>
+                      <option value="Percentage">Percentage</option>
+                    </Select>
+                  </Field>
+
+                  {discountType && (
+                    <Field
+                      label={
+                        discountType === "Percentage"
+                          ? "Discount percentage"
+                          : "Discount amount"
+                      }
+                    >
+                      <Input
+                        type="number"
+                        min="0"
+                        max={discountType === "Percentage" ? "100" : undefined}
+                        step="0.01"
+                        value={discountValue}
+                        onChange={(e) => setDiscountValue(e.target.value)}
+                        placeholder={
+                          discountType === "Percentage" ? "e.g. 10" : "e.g. 500"
+                        }
+                      />
+                    </Field>
+                  )}
+                </div>
+
+                <Field label="Reason for custom pricing" required>
+                  <Textarea
+                    value={pricingReason}
+                    onChange={(e) => setPricingReason(e.target.value)}
+                    rows={2}
+                    maxLength={500}
+                    placeholder="e.g. Corporate rate approved by manager..."
+                  />
+                </Field>
+
+                {pricingReason.trim().length > 0 &&
+                  pricingReason.trim().length < 3 && (
+                    <p className="text-xs text-red-600">
+                      Please enter a reason with at least 3 characters.
+                    </p>
+                  )}
+              </>
+            )}
+          </div>
+        </section>
+
         {/* Special request */}
         <section className="border-t border-(--border) pt-5">
           <StepHeading
-            number="04"
+            number="05"
             title="Additional preferences"
             description="Optional requests from the guest."
           />
@@ -1052,37 +1576,100 @@ export function BookingForm({
         </section>
 
         {/* Booking estimate */}
+        {/* Booking estimate */}
         {chosen && stayLength > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            className="overflow-hidden rounded-2xl border border-brand-200 bg-brand-50/50"
+            className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface)"
           >
-            <div className="border-b border-brand-100 px-4 py-3">
-              <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-brand-700">
-                Booking estimate
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 border-b border-(--border) bg-(--surface-muted) px-4 py-3">
               <div>
-                <p className="text-sm font-bold text-(--text-primary)">
-                  Room {chosen.room_number}
+                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-(--text-secondary)">
+                  Booking estimate
                 </p>
-                <p className="mt-1 text-xs text-(--text-secondary)">
-                  {stayLength} night{stayLength === 1 ? "" : "s"} ×{" "}
-                  {money(chosen.price_per_night)}
+                <p className="mt-1 text-xs text-(--text-muted)">
+                  Room {chosen.room_number} · {stayLength} night
+                  {stayLength === 1 ? "" : "s"}
                 </p>
               </div>
 
-              <p className="text-xl font-bold tabular-nums text-brand-700">
-                {money(Number(chosen.price_per_night) * stayLength)}
-              </p>
+              {indicativeDiscount > 0 && (
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                  Discount applied
+                </span>
+              )}
             </div>
 
-            <p className="px-4 pb-4 text-[11px] leading-relaxed text-(--text-secondary)">
-              Estimate before tax and extras. The final invoice is calculated by the server.
-            </p>
+            {/* Amount breakdown */}
+            <div className="space-y-3 p-4">
+
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-(--text-secondary)">
+                  Room subtotal
+                </span>
+
+                <span className="text-sm font-semibold tabular-nums text-(--text-primary)">
+                  {money(indicativeRoomTotal)}
+                </span>
+              </div>
+
+              {indicativeDiscount > 0 && (
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-emerald-700">
+                      Discount
+                    </p>
+
+                    <p className="mt-0.5 text-[11px] text-(--text-muted)">
+                      {discountType === "Percentage"
+                        ? `${discountValue}% discount`
+                        : "Fixed discount"}
+                    </p>
+                  </div>
+
+                  <span className="text-sm font-bold tabular-nums text-emerald-700">
+                    − {money(indicativeDiscount)}
+                  </span>
+                </div>
+              )}
+
+              <div className="border-t border-dashed border-(--border) pt-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-(--text-primary)">
+                      Room total
+                    </p>
+
+                    <p className="mt-0.5 text-[11px] text-(--text-muted)">
+                      {indicativeDiscount > 0
+                        ? "After discount"
+                        : "Before taxes and extras"}
+                    </p>
+                  </div>
+
+                  <p className="text-xl font-extrabold tabular-nums text-(--hotel-primary)">
+                    {money(indicativeFinalRoomTotal)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="border-t border-(--border) bg-(--surface-muted) px-4 py-3">
+              <p className="text-[11px] leading-relaxed text-(--text-secondary)">
+                {pricingMode === "Nightly"
+                  ? "Based on custom nightly room rates."
+                  : pricingMode === "FullStay"
+                    ? "Based on the custom full-stay room amount."
+                    : selectedPlan
+                      ? `Based on the ${selectedPlan.name} rate plan.`
+                      : "Based on the standard room rate."}
+                {" "}This is an estimate before tax and additional charges.
+                The final invoice amount is calculated by the server.
+              </p>
+            </div>
           </motion.div>
         )}
 

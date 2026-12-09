@@ -23,6 +23,8 @@ import NotFound from "./pages/NotFound.jsx";
 import GuestRoute from "./components/GuestRoute.jsx";
 import Settings from "./pages/Settings.jsx";
 import RatePlans from "./pages/RatePlans.jsx";
+import CheckIn from "./pages/CheckIn.jsx";
+import CheckOut from "./pages/CheckOut.jsx";
 
 /**
  * The route table.
@@ -40,6 +42,8 @@ import RatePlans from "./pages/RatePlans.jsx";
  */
 const PAGES = [
   ["/front-office", FrontOffice],
+  ["/front-office/check-in", CheckIn],
+  ["/front-office/check-out", CheckOut],
   ["/front-office/reservations", Bookings],
   ["/front-office/calendar", Calendar],
   ["/front-office/room-rack", Rooms],

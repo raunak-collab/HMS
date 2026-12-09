@@ -11,6 +11,20 @@ const ROLE_SETS = {
     "Restaurant",
     "Housekeeping",
   ],
+  checkIn: [
+    "Admin",
+    "Manager",
+    "Receptionist",
+    "Accountant",
+    "Restaurant",
+  ],
+  checkOut: [
+    "Admin",
+    "Manager",
+    "Receptionist",
+    "Accountant",
+    "Restaurant",
+  ],
   reservations: [
     "Admin",
     "Manager",
@@ -73,6 +87,18 @@ export const NAV = [
     label: "Front Desk Overview",
     icon: "overview",
     roles: ROLE_SETS.frontOffice,
+  },
+  {
+    to: "/front-office/check-in",
+    label: "Check-in Management",
+    icon: "checkIn",
+    roles: ROLE_SETS.checkIn,
+  },
+  {
+    to: "/front-office/check-out",
+    label: "Check-out Management",
+    icon: "checkOut",
+    roles: ROLE_SETS.checkOut,
   },
   {
     to: "/front-office/reservations",
@@ -167,6 +193,8 @@ export const NAV_GROUPS = [
     paths: [
       "/front-office",
       "/front-office/reservations",
+      "/front-office/check-in",
+      "/front-office/check-out",
       "/front-office/calendar",
       "/front-office/room-rack",
     ],

@@ -21,6 +21,8 @@ import {
   X,
   Tags,
   Circle,
+  DoorOpen,
+  LogOut
 } from "lucide-react";
 import { useAuth } from "../context/useAuth.js";
 import { navGroupsFor, navFor } from "../lib/permissions.js";
@@ -31,6 +33,8 @@ import PageTransition from "./PageTransition.jsx";
 const NAV_ICONS = {
   dashboard: LayoutDashboard,
   overview: Home,
+  checkIn: DoorOpen,
+  checkOut: LogOut,
   reservations: ClipboardList,
   calendar: CalendarDays,
   rooms: BedDouble,

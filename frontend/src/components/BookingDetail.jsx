@@ -53,8 +53,12 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
   ].includes(role);
 
   const chargesResource = useResource(
-    `/bookings/${bookingId}/charges`
+    `/bookings/${bookingId}/charges`,
+    {
+      enabled: canReadCharges && Boolean(bookingId),
+    }
   );
+
   const { run, busy, error, setError } = useMutation();
 
   const [paying, setPaying] = useState(false);
@@ -521,7 +525,7 @@ function AdditionalChargesCard({
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
-  const { run, busy } = useMutation();
+  const { run, busy, error } = useMutation();
   const { showToast } = useToast();
 
   const charges = resource.data?.charges ?? [];
@@ -532,7 +536,17 @@ function AdditionalChargesCard({
       `Why are you voiding "${charge.description}"?`
     );
 
-    if (!reason?.trim()) return;
+
+    if (reason === null) return;
+
+    if (reason.trim().length < 3) {
+      showToast({
+        title: "Reason required",
+        message: "Void reason must contain at least 3 characters.",
+        type: "error",
+      });
+      return;
+    }
 
     const result = await run((api) =>
       api.post(
@@ -579,12 +593,16 @@ function AdditionalChargesCard({
         }
       >
         <ErrorBanner
-          message={resource.error}
-          onRetry={resource.reload}
+          message={error || resource.error}
+          onRetry={resource.error ? resource.reload : undefined}
         />
 
         {resource.loading ? (
           <Spinner label="Loading additional charges..." />
+        ) : resource.error && !resource.data ? (
+          <p className="py-4 text-sm text-(--text-muted)">
+            Additional charges could not be loaded. Please retry.
+          </p>
         ) : charges.length === 0 ? (
           <EmptyState message="No additional charges have been recorded for this stay." />
         ) : (
@@ -727,7 +745,14 @@ function AdditionalChargesCard({
             </Button>
           }
         >
-          {audit.length === 0 ? (
+          {resource.loading ? (
+            <Spinner label="Loading audit history..." />
+          ) : resource.error && !resource.data ? (
+            <ErrorBanner
+              message={resource.error}
+              onRetry={resource.reload}
+            />
+          ) : audit.length === 0 ? (
             <EmptyState message="No additional charge changes have been recorded." />
           ) : (
             <div className="max-h-[65vh] space-y-3 overflow-y-auto">
@@ -838,6 +863,8 @@ function AdditionalChargeForm({
   async function submit(event) {
     event?.preventDefault();
 
+    if (!valid) return;
+
     const body = {
       charge_type: form.charge_type,
       description: form.description.trim(),
@@ -855,9 +882,9 @@ function AdditionalChargeForm({
     const result = await run((api) =>
       editing
         ? api.put(
-            `/bookings/${bookingId}/charges/${charge.charge_id}`,
-            body
-          )
+          `/bookings/${bookingId}/charges/${charge.charge_id}`,
+          body
+        )
         : api.post(`/bookings/${bookingId}/charges`, body)
     );
 
