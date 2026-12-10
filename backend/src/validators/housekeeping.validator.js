@@ -15,7 +15,7 @@ export function validateCreateTask(body) {
         : int(body.employee_id, "employee_id", { min: 1 }),
 
     status:
-      body.status === undefined || body.status === null
+      body.status === undefined
         ? "Pending"
         : oneOf(body.status, "status", TASK_STATUSES),
 

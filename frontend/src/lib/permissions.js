@@ -187,7 +187,7 @@ const byPath = Object.fromEntries(NAV.map((item) => [item.to, item]));
 export const NAV_GROUPS = [
   {
     id: "front-office",
-    label: "Front Office",
+    label: "Front Office & Reservation",
     icon: "frontOffice",
     description: "Reservations and room operations",
     paths: [

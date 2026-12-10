@@ -15,6 +15,9 @@ router.get("/occupancy", canRead, controller.occupancy); // literal path before 
 router.get("/", canRead, controller.list);
 router.post("/", frontDesk, controller.create);
 router.get("/:id", canRead, controller.getOne);
+// Bulk action — before dynamic booking routes
+router.post("/auto-check-out", requireRole("Manager"), controller.autoCheckOut);
+
 router.put("/:id", frontDesk, controller.update);
 
 /**

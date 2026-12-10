@@ -1,4 +1,3 @@
-
 import {
   requireFields,
   str,

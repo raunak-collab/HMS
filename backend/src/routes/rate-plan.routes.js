@@ -20,6 +20,11 @@ router.get("/:id", canViewRatePlans, controller.getOne);
 // Write
 router.post("/", canManageRatePlans, controller.create);
 router.put("/:id/daily-rates", canManageRatePlans, controller.saveDailyRates);
+router.delete(
+  "/:id/daily-rates/:stayDate",
+  canManageRatePlans,
+  controller.deleteDailyRate
+);
 router.put("/:id", canManageRatePlans, controller.update);
 
 export default router;

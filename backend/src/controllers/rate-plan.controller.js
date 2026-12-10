@@ -1,7 +1,6 @@
-
 import * as ratePlans from "../services/rate-plan.service.js";
 
-import { idParam } from "../validators/common.js";
+import { idParam, dateOnly } from "../validators/common.js";
 
 import {
   validateCreateRatePlan,
@@ -70,3 +69,15 @@ export async function saveDailyRates(req, res) {
     )
   );
 }
+
+
+export async function deleteDailyRate(req, res) {
+  const result = await ratePlans.deleteDailyRate(
+    idParam(req.params.id, "rate plan id"),
+    req.user.hotel_id,
+    dateOnly(req.params.stayDate, "stay_date")
+  );
+
+  res.json(result);
+}
+

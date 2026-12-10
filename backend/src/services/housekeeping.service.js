@@ -2,16 +2,16 @@
  * Housekeeping - the loop that closes the room lifecycle.
  *
  *   Available -> Reserved -> Occupied -> Cleaning -> Available
- *                                       ^             ^
- *                       check-out creates a task,  completing it
- *                       which is what puts the     releases the room
- *                       room in Cleaning
  *
- * Without that last step a checked-out room stays in Cleaning forever and
- * quietly drops out of your sellable stock.
+ * Lock order:
+ *   Booking operation: booking -> room -> housekeeping
+ *   Housekeeping operation: room -> housekeeping
+ *
+ * A room row is the serialization point for task creation, completion,
+ * deletion and room lifecycle changes.
  */
 import { pool } from "../config/db.js";
-import { notFoundError, badRequest } from "../middleware/error.js";
+import { notFoundError, badRequest, conflict } from "../middleware/error.js";
 import { buildUpdate } from "../utils/sql.js";
 import { blockedFromAvailable } from "../lib/room-state.js";
 
@@ -21,17 +21,6 @@ const TRANSITIONS = {
   Completed: [],
 };
 
-/**
- * A task that is InProgress or Completed MUST have someone assigned.
- * "Somebody is cleaning it" and "nobody is cleaning it" must not look the
- * same in the data - an unassigned InProgress/Completed task is a clean
- * nobody can be asked about.
- *
- * One function, called from BOTH create and update, so the rule cannot hold
- * on one path and leak through the other (which is exactly how it leaked:
- * update checked it, create did not, and update only checked it when the
- * status was changing - so unassigning a task already InProgress slipped by).
- */
 const NEEDS_ASSIGNEE = new Set(["InProgress", "Completed"]);
 
 function requireAssignee(status, employeeId) {
@@ -40,6 +29,46 @@ function requireAssignee(status, employeeId) {
       `Assign a housekeeping employee before moving this task to ${status}.`
     );
   }
+}
+
+async function requireActiveEmployee(client, employeeId, hotelId) {
+  if (!employeeId) return;
+
+  const { rows } = await client.query(
+    `SELECT employee_id, status
+       FROM employees
+      WHERE employee_id = $1
+        AND hotel_id = $2`,
+    [employeeId, hotelId]
+  );
+
+  if (!rows[0]) {
+    throw badRequest(`No employee with id ${employeeId}.`);
+  }
+
+  if (rows[0].status !== "Active") {
+    throw badRequest("That employee is no longer active.");
+  }
+}
+
+/**
+ * Lock the room before locking or changing its housekeeping tasks.
+ */
+async function lockRoom(client, roomId, hotelId) {
+  const { rows } = await client.query(
+    `SELECT room_id, status
+       FROM rooms
+      WHERE room_id = $1
+        AND hotel_id = $2
+      FOR UPDATE`,
+    [roomId, hotelId]
+  );
+
+  if (!rows[0]) {
+    throw badRequest(`No room with id ${roomId}.`);
+  }
+
+  return rows[0];
 }
 
 export async function listTasks(query = {}, hotelId) {
@@ -102,76 +131,91 @@ export async function getTask(id, hotelId) {
   return rows[0];
 }
 
+
 export async function createTask(data, hotelId) {
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    // A housekeeping task can only be created for a room in this hotel.
-    const { rows: room } = await client.query(
-      `SELECT room_id
-         FROM rooms
-        WHERE room_id = $1
-          AND hotel_id = $2`,
-      [data.room_id, hotelId]
-    );
+    // Lock the room before creating its housekeeping task.
+    await lockRoom(client, data.room_id, hotelId);
 
-    if (!room[0]) {
-      throw badRequest(`No room with id ${data.room_id}.`);
-    }
+    const status = data.status ?? "Pending";
+    const employeeId = data.employee_id ?? null;
 
-    requireAssignee(data.status, data.employee_id);
+    // Pending may be unassigned; InProgress and Completed may not.
+    requireAssignee(status, employeeId);
 
-    if (data.employee_id) {
-      const { rows: employee } = await client.query(
-        `SELECT employee_id, status
-           FROM employees
-          WHERE employee_id = $1
-            AND hotel_id = $2`,
-        [data.employee_id, hotelId]
-      );
-
-      if (!employee[0]) {
-        throw badRequest(`No employee with id ${data.employee_id}.`);
-      }
-
-      if (employee[0].status !== "Active") {
-        throw badRequest("That employee is no longer active.");
-      }
-    }
+    // An assigned employee must belong to this hotel and be active.
+    await requireActiveEmployee(client, employeeId, hotelId);
 
     const { rows } = await client.query(
       `INSERT INTO housekeeping (
-         hotel_id, room_id, employee_id, status, remarks
+         hotel_id,
+         room_id,
+         employee_id,
+         status,
+         remarks
        )
        VALUES ($1, $2, $3, $4, $5)
-       RETURNING housekeeping_id, room_id, employee_id, status,
-                 start_time, end_time, remarks`,
-      [hotelId, data.room_id, data.employee_id, data.status, data.remarks]
+       RETURNING housekeeping_id,
+                 room_id,
+                 employee_id,
+                 status,
+                 start_time,
+                 end_time,
+                 remarks`,
+      [
+        hotelId,
+        data.room_id,
+        employeeId,
+        status,
+        data.remarks ?? null
+      ]
     );
 
     await client.query("COMMIT");
+
     return rows[0];
   } catch (err) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error("Housekeeping rollback failed:", rollbackError);
+    }
+
     throw err;
   } finally {
     client.release();
   }
 }
 
-/**
- * Timestamps are stamped by the DATABASE (NOW()), never sent by the client.
- * A cleaner's tablet with a wrong clock should not be able to claim a room
- * was finished yesterday.
- */
+
 export async function updateTask(id, data, hotelId) {
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
+    // Read the room identity without locking the task.
+    const { rows: identity } = await client.query(
+      `SELECT room_id
+         FROM housekeeping
+        WHERE housekeeping_id = $1
+          AND hotel_id = $2`,
+      [id, hotelId]
+    );
+
+    if (!identity[0]) {
+      throw notFoundError(`No housekeeping task with id ${id}.`);
+    }
+
+    // Always lock room before task to maintain a consistent lock order.
+    const roomId = identity[0].room_id;
+    await lockRoom(client, roomId, hotelId);
+
+    // Re-read and lock the task after acquiring the room lock.
     const { rows: current } = await client.query(
       `SELECT housekeeping_id, room_id, employee_id, status
          FROM housekeeping
@@ -183,6 +227,10 @@ export async function updateTask(id, data, hotelId) {
 
     if (!current[0]) {
       throw notFoundError(`No housekeeping task with id ${id}.`);
+    }
+
+    if (current[0].room_id !== roomId) {
+      throw conflict("The housekeeping task's room changed. Please retry.");
     }
 
     if (data.status && data.status !== current[0].status) {
@@ -197,45 +245,30 @@ export async function updateTask(id, data, hotelId) {
       }
     }
 
-    /**
-     * Judge the task as it will be AFTER this update, not just the fields
-     * that changed: the employee_id in THIS request wins if one was sent
-     * (including an explicit null), otherwise whoever is already assigned.
-     * That covers both "move to InProgress with nobody" and "unassign a task
-     * that is already InProgress". A remarks-only edit touches neither, so
-     * it is left alone.
-     */
-    if (data.status !== undefined || data.employee_id !== undefined) {
-      requireAssignee(
-        data.status ?? current[0].status,
-        data.employee_id !== undefined
-          ? data.employee_id
-          : current[0].employee_id
-      );
+    const nextStatus = data.status ?? current[0].status;
+    const nextEmployee =
+      data.employee_id !== undefined
+        ? data.employee_id
+        : current[0].employee_id;
+
+    // Validate the resulting state, not only fields that changed.
+    if (
+      data.status !== undefined ||
+      data.employee_id !== undefined
+    ) {
+      requireAssignee(nextStatus, nextEmployee);
     }
 
-    if (data.employee_id) {
-      const { rows: employee } = await client.query(
-        `SELECT status
-           FROM employees
-          WHERE employee_id = $1
-            AND hotel_id = $2`,
-        [data.employee_id, hotelId]
-      );
+    await requireActiveEmployee(client, nextEmployee, hotelId);
 
-      if (!employee[0]) {
-        throw badRequest(`No employee with id ${data.employee_id}.`);
-      }
-
-      if (employee[0].status !== "Active") {
-        throw badRequest("That employee is no longer active.");
-      }
-    }
+    const statusChanged =
+      data.status !== undefined &&
+      data.status !== current[0].status;
 
     const stamps =
-      data.status === "InProgress"
-        ? ", start_time = NOW()"
-        : data.status === "Completed"
+      statusChanged && data.status === "InProgress"
+        ? ", start_time = COALESCE(start_time, NOW())"
+        : statusChanged && data.status === "Completed"
           ? ", end_time = NOW(), start_time = COALESCE(start_time, NOW())"
           : "";
 
@@ -254,24 +287,17 @@ export async function updateTask(id, data, hotelId) {
       [id, ...values, hotelId]
     );
 
-    /**
-     * Completing a clean is the ONLY route from Cleaning back to Available.
-     *
-     * blockedFromAvailable() is the same check the manual status endpoint
-     * uses, so the two cannot drift apart. It returns a REASON rather than a
-     * boolean, which matters: the previous version was a guarded UPDATE that
-     * matched zero rows and told nobody, so a room could sit stuck in
-     * Cleaning with no explanation anywhere.
-     */
     let room_outcome = null;
 
     if (
-      data.status === "Completed" &&
-      current[0].status !== "Completed"
+      statusChanged &&
+      data.status === "Completed"
     ) {
+      // The task is now Completed, so this task no longer blocks availability.
+      // Other unfinished tasks, checked-in guests and unresolved faults still do.
       const blocked = await blockedFromAvailable(
         client,
-        current[0].room_id,
+        roomId,
         hotelId
       );
 
@@ -284,7 +310,7 @@ export async function updateTask(id, data, hotelId) {
             WHERE room_id = $1
               AND hotel_id = $2
               AND status = 'Cleaning'`,
-          [current[0].room_id, hotelId]
+          [roomId, hotelId]
         );
 
         room_outcome =
@@ -300,7 +326,12 @@ export async function updateTask(id, data, hotelId) {
       ? { ...rows[0], room_outcome }
       : rows[0];
   } catch (err) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error("Housekeeping rollback failed:", rollbackError);
+    }
+
     throw err;
   } finally {
     client.release();
@@ -308,14 +339,70 @@ export async function updateTask(id, data, hotelId) {
 }
 
 export async function deleteTask(id, hotelId) {
-  const { rowCount } = await pool.query(
-    `DELETE FROM housekeeping
-      WHERE housekeeping_id = $1
-        AND hotel_id = $2`,
-    [id, hotelId]
-  );
+  const client = await pool.connect();
 
-  if (rowCount === 0) {
-    throw notFoundError(`No housekeeping task with id ${id}.`);
+  try {
+    await client.query("BEGIN");
+
+    // Identify room without locking task, then follow room -> task lock order.
+    const { rows: identity } = await client.query(
+      `SELECT room_id
+         FROM housekeeping
+        WHERE housekeeping_id = $1
+          AND hotel_id = $2`,
+      [id, hotelId]
+    );
+
+    if (!identity[0]) {
+      throw notFoundError(`No housekeeping task with id ${id}.`);
+    }
+
+    const roomId = identity[0].room_id;
+    const room = await lockRoom(client, roomId, hotelId);
+
+    const { rows: current } = await client.query(
+      `SELECT housekeeping_id, room_id, status
+         FROM housekeeping
+        WHERE housekeeping_id = $1
+          AND hotel_id = $2
+        FOR UPDATE`,
+      [id, hotelId]
+    );
+
+    if (!current[0]) {
+      throw notFoundError(`No housekeeping task with id ${id}.`);
+    }
+
+    if (current[0].status !== "Pending") {
+      throw badRequest(
+        "Only Pending housekeeping tasks can be deleted. Active and completed task history must be preserved."
+      );
+    }
+
+    // Do not remove the only clean task while the room is in Cleaning.
+    if (room.status === "Cleaning") {
+      throw conflict(
+        "This room is in Cleaning status. Complete its housekeeping task instead of deleting it."
+      );
+    }
+
+    await client.query(
+      `DELETE FROM housekeeping
+        WHERE housekeeping_id = $1
+          AND hotel_id = $2`,
+      [id, hotelId]
+    );
+
+    await client.query("COMMIT");
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error("Housekeeping rollback failed:", rollbackError);
+    }
+
+    throw err;
+  } finally {
+    client.release();
   }
 }

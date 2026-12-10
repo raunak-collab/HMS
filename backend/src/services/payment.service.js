@@ -119,7 +119,11 @@ export async function createPayment(data, actor = null, hotelId) {
     await client.query("COMMIT");
     return rows[0];
   } catch (err) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error(`Seed rollback failed: ${rollbackError.message}`);
+    }
     throw err;
   } finally {
     client.release();
@@ -185,6 +189,7 @@ export async function getPayment(paymentId, hotelId) {
  * the reference, not the timestamp. Those are what happened. Only the status
  * moves, along with a record of who moved it and why.
  */
+
 export async function setPaymentStatus(
   paymentId,
   { payment_status, reason },
@@ -196,6 +201,30 @@ export async function setPaymentStatus(
   try {
     await client.query("BEGIN");
 
+    // First identify the booking. Do not lock the payment row yet:
+    // all financial operations must acquire locks in booking -> payment order.
+    const { rows: identity } = await client.query(
+      `SELECT booking_id
+         FROM payments
+        WHERE payment_id = $1
+          AND hotel_id = $2`,
+      [paymentId, hotelId]
+    );
+
+    if (!identity[0]) {
+      throw notFoundError(`No payment with id ${paymentId}.`);
+    }
+
+    // Lock the booking first. This serializes payment changes with
+    // createPayment() and the automatic checkout process.
+    const state = await settlementFor(
+      client,
+      identity[0].booking_id,
+      hotelId,
+      { forUpdate: true }
+    );
+
+    // Now lock and re-read the payment after obtaining the booking lock.
     const { rows: current } = await client.query(
       `SELECT payment_id, booking_id, amount, payment_status
          FROM payments
@@ -225,20 +254,9 @@ export async function setPaymentStatus(
       );
     }
 
-    /**
-     * Completing a Pending payment is the moment the money counts, so the
-     * overpayment check belongs here too - not only at creation. Otherwise a
-     * Pending row created when the balance was large can be completed after
-     * the bill is already settled.
-     */
+    // Completing a Pending payment is when it starts counting toward
+    // the balance. Compare using Postgres exact decimal arithmetic.
     if (payment_status === "Completed") {
-      const state = await settlementFor(
-        client,
-        current[0].booking_id,
-        hotelId,
-        { forUpdate: true }
-      );
-
       const { rows } = await client.query(
         `SELECT $1::numeric > $2::numeric AS too_much`,
         [current[0].amount, state.balance]
@@ -247,13 +265,11 @@ export async function setPaymentStatus(
       if (rows[0].too_much) {
         throw badRequest(
           `Completing this payment of ${current[0].amount} would exceed the ` +
-            `outstanding balance of ${state.balance}.`
+          `outstanding balance of ${state.balance}.`
         );
       }
     }
 
-    // A refund should say why. Requiring it is cheap and the alternative is a
-    // ledger full of unexplained reversals.
     if (payment_status === "Refunded" && !reason) {
       throw badRequest("A refund needs a reason.");
     }
@@ -279,7 +295,12 @@ export async function setPaymentStatus(
     await client.query("COMMIT");
     return rows[0];
   } catch (err) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // Preserve the original error if rollback itself fails.
+    }
+
     throw err;
   } finally {
     client.release();

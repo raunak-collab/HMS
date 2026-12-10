@@ -226,8 +226,8 @@ export async function occupancyForDate({ date, roomType }, hotelId) {
   AND r.hotel_id = b.hotel_id
  WHERE b.hotel_id = $1
    AND b.booking_status <> 'Cancelled'
-   AND b.check_in  <= $2::date
-   AND b.check_out >  $2::date
+   AND b.check_in <= $2::date
+   AND COALESCE(b.released_on, b.check_out) > $2::date
    AND ($3::text IS NULL
         OR COALESCE(NULLIF(r.room_type, ''), 'Other') = $3)
  ORDER BY r.room_number, b.booking_id`,
@@ -280,7 +280,7 @@ export async function calendarBookings({ from, to }, hotelId) {
         AND g.hotel_id = b.hotel_id
       WHERE b.hotel_id = $1
         AND b.booking_status <> 'Cancelled'
-        AND b.check_out > $2::date   -- overlaps the window...
+        AND COALESCE(b.released_on, b.check_out) > $2::date   -- overlaps the window...
         AND b.check_in  < $3::date   -- ...on the half-open interval
       ORDER BY r.room_number, b.check_in, b.booking_id`,
     [hotelId, from, to],
@@ -1330,6 +1330,184 @@ export async function checkOut(bookingId, hotelId) {
   );
 }
 
+
+
+/**
+ * Automatically check out all eligible in-house bookings.
+ *
+ * Eligibility:
+ * - Booking is CheckedIn.
+ * - Checkout date has arrived (database CURRENT_DATE).
+ * - Payment settlement is complete.
+ *
+ * Each booking is processed in its own transaction. One failed booking
+ * never prevents the remaining eligible bookings from being processed.
+ */
+
+export async function autoCheckOut(hotelId) {
+  const { rows: candidates } = await pool.query(
+    `SELECT booking_id
+       FROM bookings
+      WHERE hotel_id = $1
+        AND booking_status = 'CheckedIn'
+        AND check_out <= CURRENT_DATE
+      ORDER BY check_out, booking_id`,
+    [hotelId]
+  );
+
+  const processed = [];
+  const skipped = [];
+  const failed = [];
+
+  for (const candidate of candidates) {
+    let client;
+
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+
+      // Lock and re-read the booking before checking its settlement.
+      const booking = await findBooking(
+        client,
+        candidate.booking_id,
+        hotelId,
+        { forUpdate: true }
+      );
+
+      if (booking.booking_status !== "CheckedIn") {
+        await client.query("COMMIT");
+
+        skipped.push({
+          booking_id: booking.booking_id,
+          reason: "Booking is no longer CheckedIn."
+        });
+
+        continue;
+      }
+
+      const { rows: dateCheck } = await client.query(
+        `SELECT CURRENT_DATE >= $1::date AS due`,
+        [booking.check_out]
+      );
+
+      if (!dateCheck[0].due) {
+        await client.query("COMMIT");
+
+        skipped.push({
+          booking_id: booking.booking_id,
+          reason: "Checkout date has not arrived."
+        });
+
+        continue;
+      }
+
+      // Uses the one central billing calculation.
+      // The booking row is already locked by this transaction.
+      const settlement = await settlementFor(
+        client,
+        booking.booking_id,
+        hotelId
+      );
+
+      if (!settlement.settled) {
+        await client.query("COMMIT");
+
+        skipped.push({
+          booking_id: booking.booking_id,
+          reason: "Payment is not fully settled.",
+          balance: settlement.balance
+        });
+
+        continue;
+      }
+
+      assertTransition(booking.booking_status, "CheckedOut");
+
+      // Preserve the scheduled checkout date.
+      // released_on records when the room was actually handed back.
+      await client.query(
+        `UPDATE bookings
+            SET booking_status = 'CheckedOut',
+                released_on = check_out
+          WHERE booking_id = $1
+            AND hotel_id = $2`,
+        [booking.booking_id, hotelId]
+      );
+
+      await client.query(
+        `UPDATE rooms
+            SET status = 'Cleaning'
+          WHERE room_id = $1
+            AND hotel_id = $2`,
+        [booking.room_id, hotelId]
+      );
+
+      // Preserve the existing one-open-housekeeping-task rule.
+      await client.query(
+        `INSERT INTO housekeeping (hotel_id, room_id, status, remarks)
+         SELECT $1, $2, 'Pending', $3
+          WHERE NOT EXISTS (
+            SELECT 1
+              FROM housekeeping
+             WHERE room_id = $2
+               AND hotel_id = $1
+               AND status <> 'Completed'
+          )`,
+        [
+          hotelId,
+          booking.room_id,
+          `Departure clean for booking #${booking.booking_id}`
+        ]
+      );
+
+      await client.query("COMMIT");
+
+      processed.push({
+        booking_id: booking.booking_id,
+        room_id: booking.room_id
+      });
+    } catch (err) {
+      // Rollback failure must not prevent processing the next candidate.
+      if (client) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          console.error(
+            `[Auto Check-out] Rollback failed for booking ${candidate.booking_id}:`,
+            rollbackError
+          );
+        }
+      }
+
+      // Keep database/internal error details out of the API response.
+      console.error(
+        `[Auto Check-out] Failed for booking ${candidate.booking_id}:`,
+        err
+      );
+
+      failed.push({
+        booking_id: candidate.booking_id,
+        reason: "Checkout failed. Please review the server logs."
+      });
+    } finally {
+      client?.release();
+    }
+  }
+
+  return {
+    summary: {
+      candidates: candidates.length,
+      checked_out: processed.length,
+      skipped: skipped.length,
+      failed: failed.length
+    },
+    processed,
+    skipped,
+    failed
+  };
+}
+
+
 /** Cancel: the room goes back on sale immediately if it was only Reserved. */
 export async function cancelBooking(bookingId, hotelId) {
   return transition(
@@ -1432,7 +1610,7 @@ export async function todayMovements(hotelId) {
    ON r.room_id = b.room_id
   AND r.hotel_id = b.hotel_id
  WHERE b.hotel_id = $1
-  AND b.check_out = CURRENT_DATE
+  AND b.check_out <= CURRENT_DATE
   AND b.booking_status = 'CheckedIn'
 ORDER BY r.room_number`,
       [hotelId],

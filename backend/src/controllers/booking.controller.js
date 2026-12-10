@@ -108,6 +108,14 @@ export async function checkOut(req, res) {
   );
 }
 
+
+export async function autoCheckOut(req, res) {
+  res.json(
+    await bookings.autoCheckOut(req.user.hotel_id)
+  );
+}
+
+
 export async function cancel(req, res) {
   res.json(
     await bookings.cancelBooking(

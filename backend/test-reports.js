@@ -7,7 +7,7 @@
  * all data, so we snapshot it, add a stay with KNOWN numbers, snapshot again,
  * and check the change equals exactly what we added. That isolates our
  * contribution from whatever else lives in the database. The revenue identity
- * (total = room + food + tax − discounts) is checked on the full aggregate,
+ *  (total = room + food + additional + tax - discounts) is checked on the full aggregate,
  * which is the proof that food is never double-counted.
  */
 import { BASE, signIn } from "./test-helpers.js";
@@ -188,15 +188,21 @@ check(
 
 // ---- the identity: proof food is not double-counted -------------------------
 check(
-  "IDENTITY total_revenue = room + food + tax − discounts",
+  "IDENTITY total = room + food + additional + tax - discounts",
   near(
     Number(after.total_revenue),
     Number(after.room_revenue) +
     Number(after.food_revenue) +
+    Number(after.additional_revenue) +
     Number(after.tax) -
     Number(after.discounts),
   ),
-  `${after.total_revenue} vs ${Number(after.room_revenue) + Number(after.food_revenue) + Number(after.tax) - Number(after.discounts)}`,
+  `${after.total_revenue} vs ${Number(after.room_revenue) +
+  Number(after.food_revenue) +
+  Number(after.additional_revenue) +
+  Number(after.tax) -
+  Number(after.discounts)
+  }`,
 );
 
 // ---- cash & receivables -----------------------------------------------------
@@ -475,6 +481,7 @@ check(
       Number(b.total_revenue),
       Number(b.room_revenue) +
       Number(b.food_revenue) +
+      Number(b.additional_revenue) +
       Number(b.tax) -
       Number(b.discounts),
     ),
@@ -531,6 +538,7 @@ check(
       Number(b.total_revenue),
       Number(b.room_revenue) +
       Number(b.food_revenue) +
+      Number(b.additional_revenue) +
       Number(b.tax) -
       Number(b.discounts),
     ),

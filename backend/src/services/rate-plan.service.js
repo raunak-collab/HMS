@@ -1,4 +1,3 @@
-
 import { pool } from "../config/db.js";
 import {
   notFoundError,
@@ -239,6 +238,59 @@ export async function saveDailyRates(
     return saved;
   } catch (err) {
     await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+
+export async function deleteDailyRate(
+  ratePlanId,
+  hotelId,
+  stayDate
+) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Verify the rate plan belongs to this hotel.
+    const plan = await client.query(
+      `SELECT rate_plan_id
+         FROM rate_plans
+        WHERE rate_plan_id = $1
+          AND hotel_id = $2
+        FOR UPDATE`,
+      [ratePlanId, hotelId]
+    );
+
+    if (!plan.rowCount) {
+      throw notFoundError("Rate plan not found.");
+    }
+
+    const { rowCount } = await client.query(
+      `DELETE FROM rate_plan_daily_rates
+        WHERE rate_plan_id = $1
+          AND hotel_id = $2
+          AND stay_date = $3::date`,
+      [ratePlanId, hotelId, stayDate]
+    );
+
+    await client.query("COMMIT");
+
+    return {
+      deleted: rowCount > 0,
+      rate_plan_id: Number(ratePlanId),
+      stay_date: stayDate,
+    };
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error("Daily rate deletion rollback failed:", rollbackError);
+    }
+
     throw err;
   } finally {
     client.release();

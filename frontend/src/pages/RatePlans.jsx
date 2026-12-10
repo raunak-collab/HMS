@@ -17,7 +17,6 @@ import {
     Save,
 } from "lucide-react";
 
-import { api } from "../lib/api.js";
 import { useResource, useMutation } from "../hooks/useResource.js";
 
 import {
@@ -895,11 +894,22 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
         setNotice("");
     }
 
-    function removeDate(date) {
-        setRows((current) =>
-            current.filter((row) => row.stay_date !== date)
+
+    async function removeDate(date) {
+        const result = await run((client) =>
+            client.delete(
+                `/rate-plans/${plan.rate_plan_id}/daily-rates/${encodeURIComponent(date)}`
+            )
         );
+
+        if (result.ok) {
+            setRows((current) =>
+                current.filter((row) => row.stay_date !== date)
+            );
+            setNotice("");
+        }
     }
+
 
     async function save() {
         const invalid = rows.some(

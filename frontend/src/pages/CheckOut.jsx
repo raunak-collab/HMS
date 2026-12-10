@@ -10,10 +10,16 @@ import {
     RefreshCw,
     Search,
     LogOut,
+    Play,
+    X,
+    AlertTriangle,
 } from "lucide-react";
 
 import { useResource } from "../hooks/useResource.js";
+import { useAuth } from "../context/useAuth.js";
+import { api } from "../lib/api.js";
 import BookingDetail from "../components/BookingDetail.jsx";
+import { createPortal } from "react-dom";
 
 function getRows(response) {
     if (Array.isArray(response)) return response;
@@ -57,6 +63,15 @@ function getRoomNumber(booking) {
     return booking?.room_number || "Not assigned";
 }
 
+function getErrorMessage(error) {
+    return (
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        error?.message ||
+        "Something went wrong. Please try again."
+    );
+}
+
 function StatusBadge({ status }) {
     const styles = {
         Confirmed: "border-amber-200 bg-amber-50 text-amber-700",
@@ -67,10 +82,9 @@ function StatusBadge({ status }) {
 
     return (
         <span
-            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-bold ${
-                styles[status] ||
+            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-bold ${styles[status] ||
                 "border-(--border) bg-(--surface-muted) text-(--text-secondary)"
-            }`}
+                }`}
         >
             {status || "Unknown"}
         </span>
@@ -212,13 +226,329 @@ function BookingRow({ booking, onSelect, overdue = false }) {
     );
 }
 
+function AutoCheckoutResult({ result, bookings = [], onClose }) {
+    if (!result) return null;
+
+    const summary = result.summary || {};
+    const processed = Array.isArray(result.processed) ? result.processed : [];
+    const skipped = Array.isArray(result.skipped) ? result.skipped : [];
+    const failed = Array.isArray(result.failed) ? result.failed : [];
+
+    return (
+        <section className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface) shadow-(--shadow-card)">
+            <div className="flex items-start justify-between gap-3 border-b border-(--border) p-4 sm:p-5">
+                <div>
+                    <div className="flex items-center gap-2">
+                        <CheckCircle2 size={18} className="text-emerald-600" />
+                        <h2 className="text-sm font-bold text-(--text-primary)">
+                            Auto Check-out Results
+                        </h2>
+                    </div>
+
+                    <p className="mt-1 text-xs text-(--text-secondary)">
+                        The backend has finished processing eligible bookings.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close results"
+                    className="rounded-lg p-2 text-(--text-muted) transition hover:bg-(--surface-muted)"
+                >
+                    <X size={17} />
+                </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4 sm:p-5">
+                <ResultCount label="Candidates" value={summary.candidates ?? 0} />
+                <ResultCount label="Checked out" value={summary.checked_out ?? processed.length} success />
+                <ResultCount label="Skipped" value={summary.skipped ?? skipped.length} warning />
+                <ResultCount label="Failed" value={summary.failed ?? failed.length} danger />
+            </div>
+
+            {skipped.length > 0 && (
+                <ResultList
+                    title="Skipped bookings"
+                    items={skipped}
+                    bookings={bookings}
+                    tone="warning"
+                    expandable
+                />
+            )}
+
+            {failed.length > 0 && (
+                <ResultList
+                    title="Failed bookings"
+                    items={failed}
+                    bookings={bookings}
+                    tone="danger"
+                />
+            )}
+
+            {processed.length > 0 && (
+                <div className="border-t border-(--border) px-4 py-3 sm:px-5">
+                    <p className="text-xs font-bold text-emerald-700">
+                        Successfully checked-out booking IDs
+                    </p>
+
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        {processed.map((item) => (
+                            <span
+                                key={item.booking_id}
+                                className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+                            >
+                                #{item.booking_id} · Room {item.room_id}
+                            </span>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {skipped.length === 0 && failed.length === 0 && processed.length === 0 && (
+                <p className="border-t border-(--border) px-4 py-4 text-xs text-(--text-secondary)">
+                    No eligible bookings needed processing.
+                </p>
+            )}
+        </section>
+    );
+}
+
+function ResultCount({ label, value, success, warning, danger }) {
+    const tone = success
+        ? "text-emerald-700"
+        : warning
+            ? "text-amber-700"
+            : danger
+                ? "text-red-700"
+                : "text-(--text-primary)";
+
+    return (
+        <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3">
+            <p className="text-[11px] font-semibold text-(--text-secondary)">
+                {label}
+            </p>
+
+            <p className={`mt-1 text-2xl font-bold ${tone}`}>
+                {value}
+            </p>
+        </div>
+    );
+}
+
+
+function ResultList({
+    title,
+    items,
+    bookings = [],
+    tone,
+    expandable = false,
+}) {
+    const isError = tone === "danger";
+    const INITIAL_COUNT = 12;
+    const LOAD_MORE_COUNT = 12;
+
+    const [visibleCount, setVisibleCount] = useState(INITIAL_COUNT);
+
+    const visibleItems = expandable
+        ? items.slice(0, visibleCount)
+        : items;
+
+    const hasMore = expandable && visibleCount < items.length;
+    const canCollapse = expandable && visibleCount > INITIAL_COUNT;
+
+    return (
+        <div className="border-t border-(--border) px-4 py-4 sm:px-5">
+            <div className="flex items-center justify-between gap-3">
+                <p
+                    className={`text-xs font-bold ${isError ? "text-red-700" : "text-amber-700"
+                        }`}
+                >
+                    {title} ({items.length})
+                </p>
+
+                {expandable && items.length > INITIAL_COUNT && (
+                    <span className="text-[11px] text-(--text-muted)">
+                        Showing {visibleItems.length} of {items.length}
+                    </span>
+                )}
+            </div>
+
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {visibleItems.map((item) => {
+                    const booking = bookings.find(
+                        (entry) =>
+                            String(entry.booking_id) ===
+                            String(item.booking_id)
+                    );
+
+                    return (
+                        <div
+                            key={item.booking_id}
+                            className={`rounded-lg border px-4 py-3 ${isError
+                                ? "border-red-200 bg-red-50"
+                                : "border-amber-200 bg-amber-50"
+                                }`}
+                        >
+                            <p
+                                className={`truncate text-sm font-bold ${isError ? "text-red-800" : "text-amber-800"
+                                    }`}
+                            >
+                                {booking ? getGuestName(booking) : "Guest"}
+                            </p>
+
+                            {/* <p className="mt-1 text-[11px] text-(--text-muted)">
+                                Booking #{item.booking_id}
+                            </p> */}
+
+                            <p
+                                className={`mt-2 text-[11px] ${isError ? "text-red-700" : "text-amber-700"
+                                    }`}
+                            >
+                                {item.reason || "No reason provided."}
+                            </p>
+
+                            {item.balance != null && (
+                                <p className="mt-1 text-[11px] font-semibold text-amber-800">
+                                    Outstanding balance: {item.balance}
+                                </p>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+
+            {expandable && (hasMore || canCollapse) && (
+                <div className="mt-4 flex justify-center">
+                    {hasMore ? (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setVisibleCount((current) =>
+                                    Math.min(
+                                        current + LOAD_MORE_COUNT,
+                                        items.length
+                                    )
+                                )
+                            }
+                            className="rounded-lg border border-(--border) bg-(--surface) px-4 py-2 text-xs font-bold text-brand-700 transition hover:bg-(--surface-muted)"
+                        >
+                            Show more skipped bookings (
+                            {items.length - visibleCount} remaining)
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => setVisibleCount(INITIAL_COUNT)}
+                            className="rounded-lg px-4 py-2 text-xs font-bold text-(--text-secondary) transition hover:bg-(--surface-muted)"
+                        >
+                            Show less
+                        </button>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+
+function AutoCheckoutConfirmModal({
+    onClose,
+    onConfirm,
+    loading,
+}) {
+    return createPortal(
+        <div
+            className="fixed inset-0 z-[99999] flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-[2px]"
+            onClick={onClose}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="auto-checkout-title"
+                onClick={(event) => event.stopPropagation()}
+                className="relative my-auto w-full max-w-md rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-2xl"
+            >
+                <div className="flex items-start gap-3">
+                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700">
+                        <AlertTriangle size={21} />
+                    </div>
+
+                    <div className="min-w-0">
+                        <h2
+                            id="auto-checkout-title"
+                            className="text-base font-bold text-(--text-primary)"
+                        >
+                            Run Auto Check-out?
+                        </h2>
+
+                        <p className="mt-2 text-xs leading-relaxed text-(--text-secondary)">
+                            The system will process checked-in bookings whose
+                            checkout date has arrived. Only fully settled
+                            bookings will be checked out.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="mt-4 rounded-xl border border-(--border) bg-(--surface-muted) p-3">
+                    <p className="text-xs font-semibold text-(--text-primary)">
+                        What will happen?
+                    </p>
+
+                    <ul className="mt-2 space-y-1.5 text-[11px] text-(--text-secondary)">
+                        <li>• Fully paid bookings will become CheckedOut.</li>
+                        <li>• Their rooms will move to Cleaning.</li>
+                        <li>• Unpaid bookings will be skipped.</li>
+                        <li>• Eligible rooms will get a departure cleaning task.</li>
+                    </ul>
+                </div>
+
+                <div className="mt-5 flex justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        disabled={loading}
+                        className="h-10 rounded-xl border border-(--border) px-4 text-xs font-bold text-(--text-secondary) transition hover:bg-(--surface-muted) disabled:opacity-50"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={onConfirm}
+                        disabled={loading}
+                        className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        {loading && (
+                            <LoaderCircle size={14} className="animate-spin" />
+                        )}
+
+                        {loading ? "Processing..." : "Confirm & Run"}
+                    </button>
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+}
+
+
 export default function CheckOut() {
+    const { role } = useAuth();
+
+    const normalizedRole = String(role || "").toLowerCase();
+    const canRunAutoCheckout =
+        normalizedRole === "admin" || normalizedRole === "manager";
+
     const [activeTab, setActiveTab] = useState("departures");
     const [search, setSearch] = useState("");
     const [openId, setOpenId] = useState(null);
     const [notice, setNotice] = useState("");
+    const [showAutoCheckoutConfirm, setShowAutoCheckoutConfirm] = useState(false);
+    const [autoCheckoutLoading, setAutoCheckoutLoading] = useState(false);
+    const [autoCheckoutError, setAutoCheckoutError] = useState("");
+    const [autoCheckoutResult, setAutoCheckoutResult] = useState(null);
 
-    // Existing backend endpoints only.
     const todayResource = useResource("/bookings/today");
     const inHouseResource = useResource(
         "/bookings?status=CheckedIn&limit=100"
@@ -296,6 +626,40 @@ export default function CheckOut() {
         inHouseResource.reload();
     };
 
+    async function runAutoCheckout() {
+        if (!canRunAutoCheckout || autoCheckoutLoading) return;
+
+        setAutoCheckoutLoading(true);
+        setAutoCheckoutError("");
+        setAutoCheckoutResult(null);
+        setNotice("");
+        setShowAutoCheckoutConfirm(false);
+
+        try {
+            const response = await api.post("/bookings/auto-check-out");
+            const payload = response?.data ?? response;
+
+            if (!payload?.summary) {
+                throw new Error("The server returned an unexpected auto check-out response.");
+            }
+
+            setAutoCheckoutResult(payload);
+            refreshAll();
+
+            const count = payload.summary.checked_out ?? 0;
+
+            setNotice(
+                count > 0
+                    ? `${count} booking(s) successfully checked out.`
+                    : "Auto check-out completed. No bookings were checked out."
+            );
+        } catch (error) {
+            setAutoCheckoutError(getErrorMessage(error));
+        } finally {
+            setAutoCheckoutLoading(false);
+        }
+    }
+
     const listResource =
         activeTab === "departures" ? todayResource : inHouseResource;
 
@@ -319,14 +683,35 @@ export default function CheckOut() {
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={refreshAll}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-(--border) bg-(--surface) px-4 text-xs font-bold text-(--text-secondary) transition hover:bg-(--surface-muted)"
-                >
-                    <RefreshCw size={15} />
-                    Refresh
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                    {canRunAutoCheckout && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setAutoCheckoutError("");
+                                setShowAutoCheckoutConfirm(true);
+                            }}
+                            disabled={autoCheckoutLoading}
+                            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {autoCheckoutLoading ? (
+                                <LoaderCircle size={15} className="animate-spin" />
+                            ) : (
+                                <Play size={15} />
+                            )}
+                            Run Auto Check-out
+                        </button>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={refreshAll}
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-(--border) bg-(--surface) px-4 text-xs font-bold text-(--text-secondary) transition hover:bg-(--surface-muted)"
+                    >
+                        <RefreshCw size={15} />
+                        Refresh
+                    </button>
+                </div>
             </div>
 
             {/* Summary cards */}
@@ -348,9 +733,7 @@ export default function CheckOut() {
                 <StatCard
                     icon={Clock3}
                     label="Overdue Check-outs"
-                    value={
-                        inHouseResource.loading ? "—" : overdue.length
-                    }
+                    value={inHouseResource.loading ? "—" : overdue.length}
                     description="Past check-out date, still checked in"
                 />
             </div>
@@ -360,6 +743,24 @@ export default function CheckOut() {
                     <CheckCircle2 size={17} />
                     {notice}
                 </div>
+            )}
+
+            {autoCheckoutError && (
+                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                    <AlertCircle size={17} className="mt-0.5 shrink-0" />
+                    <div>
+                        <p className="font-bold">Auto check-out failed</p>
+                        <p className="mt-1 text-xs">{autoCheckoutError}</p>
+                    </div>
+                </div>
+            )}
+
+            {autoCheckoutResult && (
+                <AutoCheckoutResult
+                    result={autoCheckoutResult}
+                    bookings={inHouse}
+                    onClose={() => setAutoCheckoutResult(null)}
+                />
             )}
 
             {/* Guest movements */}
@@ -385,9 +786,7 @@ export default function CheckOut() {
 
                                 <input
                                     value={search}
-                                    onChange={(event) =>
-                                        setSearch(event.target.value)
-                                    }
+                                    onChange={(event) => setSearch(event.target.value)}
                                     placeholder="Search guest, room or booking..."
                                     className="h-10 w-full rounded-xl border border-(--border) bg-(--surface) pl-9 pr-3 text-xs text-(--text-primary) outline-none transition placeholder:text-(--text-muted) focus:border-brand-500 focus:ring-2 focus:ring-brand-500/10"
                                 />
@@ -405,20 +804,18 @@ export default function CheckOut() {
                                         setSearch("");
                                         setNotice("");
                                     }}
-                                    className={`relative flex shrink-0 items-center gap-2 px-3 pb-3 text-xs font-bold transition ${
-                                        activeTab === tab.id
-                                            ? "text-brand-700"
-                                            : "text-(--text-secondary) hover:text-(--text-primary)"
-                                    }`}
+                                    className={`relative flex shrink-0 items-center gap-2 px-3 pb-3 text-xs font-bold transition ${activeTab === tab.id
+                                        ? "text-brand-700"
+                                        : "text-(--text-secondary) hover:text-(--text-primary)"
+                                        }`}
                                 >
                                     {tab.label}
 
                                     <span
-                                        className={`rounded-full px-2 py-0.5 text-[10px] ${
-                                            activeTab === tab.id
-                                                ? "bg-brand-100 text-brand-700"
-                                                : "bg-(--surface-muted) text-(--text-muted)"
-                                        }`}
+                                        className={`rounded-full px-2 py-0.5 text-[10px] ${activeTab === tab.id
+                                            ? "bg-brand-100 text-brand-700"
+                                            : "bg-(--surface-muted) text-(--text-muted)"
+                                            }`}
                                     >
                                         {tab.count}
                                     </span>
@@ -488,8 +885,15 @@ export default function CheckOut() {
                 </section>
             </div>
 
-            {/* Reuse the existing Reservations booking detail modal.
-                Checkout action and validation remain in the existing workflow. */}
+            {/* Auto Check-out Confirmation Portal */}
+            {showAutoCheckoutConfirm && (
+                <AutoCheckoutConfirmModal
+                    onClose={() => setShowAutoCheckoutConfirm(false)}
+                    onConfirm={runAutoCheckout}
+                    loading={autoCheckoutLoading}
+                />
+            )}
+            {/* Existing individual booking detail and checkout workflow */}
             {openId && (
                 <BookingDetail
                     bookingId={openId}
