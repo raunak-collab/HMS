@@ -309,7 +309,7 @@ export default function CheckIn() {
       "
                         >
                             <Plus size={16} />
-                            New Booking
+                            Check-In
                         </button>
                     )}
 
@@ -484,6 +484,7 @@ export default function CheckIn() {
             {creating && (
                 <BookingForm
                     onClose={() => setCreating(false)}
+                    checkIn={true}
                     onSaved={(id, action, checkinError) => {
                         setCreating(false);
                         refreshAll();

@@ -253,6 +253,7 @@ export default function Bookings() {
 
 export function BookingForm({
   onClose,
+  checkIn = false,
   onSaved,
   initialRoomId = null,
   initialCheckIn = today(),
@@ -890,12 +891,19 @@ export function BookingForm({
             Cancel
           </Button>
 
-          <Button variant="secondary" onClick={() => submit(null, "checkin")} disabled={busy || !ready || dates.check_in !== today()}>
-            {busy && submitMode === "checkin" ? "Checking in..." : "Confirm & check-in"}
-          </Button>
-          <Button onClick={() => submit(null, "reserve")} disabled={busy || !ready}>
-            {busy && submitMode === "reserve" ? "Booking..." : "Confirm reservation"}
-          </Button>
+          {checkIn ? (<Button onClick={() => submit(null, "checkin")} disabled={busy || !ready || dates.check_in !== today()}>
+            {busy && submitMode === "checkin" ? "Checking in..." : "Check-In"}
+          </Button>) : (
+            <>
+              <Button variant="secondary" onClick={() => submit(null, "checkin")} disabled={busy || !ready || dates.check_in !== today()}>
+                {busy && submitMode === "checkin" ? "Checking in..." : "Confirm & check-in"}
+              </Button>
+              <Button onClick={() => submit(null, "reserve")} disabled={busy || !ready}>
+                {busy && submitMode === "reserve" ? "Booking..." : "Confirm reservation"}
+              </Button>
+            </>
+          )}
+
         </>
       }
     >
@@ -1675,7 +1683,7 @@ export function BookingForm({
 
         <button type="submit" className="hidden" aria-hidden />
       </form>
-    </Modal>
+    </Modal >
   );
 
 }
