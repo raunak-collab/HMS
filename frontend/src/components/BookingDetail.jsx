@@ -35,7 +35,151 @@ import { Plus, Pencil, Ban, History } from "lucide-react";
 
 const PAYMENT_METHODS = ["Cash", "Card", "UPI", "NetBanking", "Wallet"];
 
-export default function BookingDetail({ bookingId, onClose, onChanged }) {
+function bookingNumber(value) {
+  return `BKG-${String(value).padStart(3, "0")}`;
+}
+
+function sourceLabel(value) {
+  const labels = {
+    WalkIn: "Walk-in",
+    Phone: "Phone",
+    Website: "Website",
+    BookingCom: "Booking.com",
+    Expedia: "Expedia",
+    Other: "Other",
+  };
+
+  return labels[value] || value || "—";
+}
+
+function GroupRoomCard({
+  item,
+  activeBookingId,
+  onNavigate,
+}) {
+  const override = item.pricing_override_snapshot;
+  const ratePlan = item.rate_plan_snapshot;
+
+  const isCurrent =
+    String(item.booking_id) === String(activeBookingId);
+
+  return (
+    <div
+      className={`rounded-xl border p-4 ${isCurrent
+          ? "border-(--hotel-primary) bg-(--surface-muted)"
+          : "border-(--border) bg-(--surface)"
+        }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-base font-bold text-(--text-primary)">
+            Room {item.room_number}
+          </p>
+          <p className="mt-1 text-xs text-(--text-secondary)">
+            {item.room_type || "Room"} · {item.nights} nights
+          </p>
+        </div>
+
+        <div className="flex flex-col items-end gap-2">
+          <Badge status={item.booking_status} />
+          {isCurrent && (
+            <span className="text-[10px] font-bold uppercase tracking-wide text-(--hotel-primary)">
+              Current booking
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <Detail label="Booking">
+          {bookingNumber(item.display_booking_number)}
+        </Detail>
+
+        <Detail label="Guests">
+          {item.adults} adults, {item.children} children
+        </Detail>
+
+        <Detail label="Rate plan">
+          {ratePlan?.name || "Base room rate"}
+        </Detail>
+
+        <Detail label="Pricing mode">
+          {override?.pricing_mode || "Standard"}
+        </Detail>
+      </div>
+
+      {override && (
+        <div className="mt-3 rounded-lg bg-(--surface-muted) p-3">
+          <p className="text-xs font-bold text-(--text-secondary)">
+            Pricing adjustment
+          </p>
+
+          <div className="mt-2 space-y-1">
+            <Detail label="Original total">
+              {money(override.original_room_total)}
+            </Detail>
+
+            {override.custom_room_total != null && (
+              <Detail label="Custom total">
+                {money(override.custom_room_total)}
+              </Detail>
+            )}
+
+            {Number(override.discount_amount) > 0 && (
+              <Detail label="Discount">
+                − {money(override.discount_amount)}
+              </Detail>
+            )}
+
+            <Detail label="Final room total" strong>
+              {money(override.final_room_total)}
+            </Detail>
+          </div>
+
+          {override.reason && (
+            <p className="mt-2 border-t border-(--border) pt-2 text-xs text-(--text-secondary)">
+              Reason: {override.reason}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-3 grid grid-cols-2 gap-3 border-t border-(--border) pt-3">
+        <Detail label="Payable">
+          {money(item.payable)}
+        </Detail>
+        <Detail label="Paid">
+          {money(item.paid)}
+        </Detail>
+        <Detail label="Refunded">
+          {money(item.refunded)}
+        </Detail>
+        <Detail label="Balance due" strong>
+          {money(item.balance)}
+        </Detail>
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="text-sm font-bold text-(--text-primary)">
+          Room total: {money(item.room_charge)}
+        </span>
+
+        {!isCurrent && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => onNavigate?.(item.booking_id)}
+            disabled={!onNavigate}
+          >
+            Open booking
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function BookingDetail({ bookingId, onClose, onChanged, onNavigateBooking }) {
   const { role } = useAuth();
   const { branding } = useBranding();
   const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);
@@ -166,6 +310,94 @@ export default function BookingDetail({ bookingId, onClose, onChanged }) {
     >
       <div className="space-y-5">
         <ErrorBanner message={error} />
+
+        {/* Reservation group overview */}
+        {b.reservation_group && (
+          <>
+            <Card title="Reservation group">
+              <div className="rounded-2xl border border-(--border) bg-(--surface-muted) p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-(--text-muted)">
+                      Group reference
+                    </p>
+
+                    <h3 className="mt-1 text-xl font-extrabold tracking-tight text-(--text-primary)">
+                      {b.reservation_group.group_reference}
+                    </h3>
+
+                    <p className="mt-1 text-sm text-(--text-secondary)">
+                      {b.guest_name} · {sourceLabel(b.reservation_group.source)}
+                    </p>
+                  </div>
+
+                  <Badge status="Active">
+                    {b.reservation_group.room_count} rooms
+                  </Badge>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-4 border-t border-(--border) pt-4 sm:grid-cols-4">
+                  <Detail label="Guest">{b.guest_name}</Detail>
+
+                  <Detail label="Check-in">
+                    {date(b.reservation_group.check_in)}
+                  </Detail>
+
+                  <Detail label="Check-out">
+                    {date(b.reservation_group.check_out)}
+                  </Detail>
+
+                  <Detail label="Booking source">
+                    {sourceLabel(b.reservation_group.source)}
+                  </Detail>
+                </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-(--border) bg-(--surface) p-3">
+                    <p className="text-xs text-(--text-muted)">
+                      Total rooms
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-(--text-primary)">
+                      {b.reservation_group.room_count}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-(--border) bg-(--surface) p-3">
+                    <p className="text-xs text-(--text-muted)">
+                      Group room total
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-(--text-primary)">
+                      {money(b.reservation_group.group_room_total)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </Card>
+
+            {/* Room-wise reservation details */}
+            <Card
+              title="Rooms in this reservation"
+              actions={
+                <span className="text-xs text-(--text-muted)">
+                  {b.reservation_group.bookings?.length || 0} bookings
+                </span>
+              }
+            >
+              <div className="grid gap-3 xl:grid-cols-2">
+                {(b.reservation_group.bookings || []).map((item) => (
+                  <GroupRoomCard
+                    key={item.booking_id}
+                    item={item}
+                    activeBookingId={b.booking_id}
+                    onNavigate={onNavigateBooking}
+                  />
+                ))}
+              </div>
+            </Card>
+          </>
+        )}
+
+        {/* Existing stay overview and account summary */}
 
         {/* Stay overview and account summary are the two primary work areas. */}
         <div className="grid gap-4 xl:grid-cols-[1.05fr_0.95fr]">

@@ -413,3 +413,139 @@ export function validateOccupancyQuery(query = {}) {
       : str(roomType, 'room_type', { max: 30 }),
   }
 }
+
+
+
+const RESERVATION_SOURCES = [
+  "WalkIn",
+  "Phone",
+  "Website",
+  "BookingCom",
+  "Expedia",
+  "Other",
+];
+
+export function validateCreateReservationGroup(body) {
+  requireFields(body, [
+    "guest_id",
+    "check_in",
+    "check_out",
+    "rooms",
+  ]);
+
+  const checkIn = dateOnly(body.check_in, "check_in");
+  const checkOut = dateOnly(body.check_out, "check_out");
+
+  if (checkOut <= checkIn) {
+    throw badRequest("check_out must be after check_in.");
+  }
+
+  if (
+    !Array.isArray(body.rooms) ||
+    body.rooms.length < 2 ||
+    body.rooms.length > 20
+  ) {
+    throw badRequest(
+      "A reservation group must contain between 2 and 20 rooms."
+    );
+  }
+
+  const guestId = int(body.guest_id, "guest_id", { min: 1 });
+  const seenRoomIds = new Set();
+
+  const rooms = body.rooms.map((item, index) => {
+    if (
+      !item ||
+      typeof item !== "object" ||
+      Array.isArray(item)
+    ) {
+      throw badRequest(`rooms[${index}] must be an object.`);
+    }
+
+    requireFields(item, ["room_id"]);
+
+    const roomId = int(
+      item.room_id,
+      `rooms[${index}].room_id`,
+      { min: 1 }
+    );
+
+    if (seenRoomIds.has(roomId)) {
+      throw badRequest(
+        `Duplicate room_id ${roomId} in reservation group.`
+      );
+    }
+
+    seenRoomIds.add(roomId);
+
+    const room = {
+      room_id: roomId,
+
+      adults: item.adults === undefined
+        ? 1
+        : int(item.adults, `rooms[${index}].adults`, {
+            min: 1,
+            max: 20,
+          }),
+
+      children: item.children === undefined
+        ? 0
+        : int(item.children, `rooms[${index}].children`, {
+            min: 0,
+            max: 20,
+          }),
+
+      special_request: item.special_request
+        ? str(
+            item.special_request,
+            `rooms[${index}].special_request`,
+            { max: 1000 }
+          )
+        : null,
+
+      rate_plan_id:
+        item.rate_plan_id === undefined ||
+        item.rate_plan_id === null ||
+        item.rate_plan_id === ""
+          ? null
+          : int(
+              item.rate_plan_id,
+              `rooms[${index}].rate_plan_id`,
+              { min: 1 }
+            ),
+
+      pricing_override: null,
+    };
+
+    if (
+      item.pricing_override !== undefined &&
+      item.pricing_override !== null
+    ) {
+      room.pricing_override = validatePricingOverride(
+        item.pricing_override,
+        {
+          check_in: checkIn,
+          check_out: checkOut,
+        }
+      );
+    }
+
+    return room;
+  });
+
+  return {
+    guest_id: guestId,
+    check_in: checkIn,
+    check_out: checkOut,
+
+    source: body.source === undefined
+      ? "WalkIn"
+      : oneOf(
+          body.source,
+          "source",
+          RESERVATION_SOURCES
+        ),
+
+    rooms,
+  };
+}

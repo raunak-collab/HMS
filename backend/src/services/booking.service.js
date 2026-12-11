@@ -14,6 +14,7 @@ import {
   assertRoomReadyForCheckIn,
 } from "../lib/booking-rules.js";
 import { chargesFor, settlementFor } from "../lib/billing.js";
+import { randomUUID } from "node:crypto";
 
 /** Booking plus the guest and room names the UI always needs alongside it. */
 const SELECT = `
@@ -117,7 +118,8 @@ export async function listBookings(query = {}, hotelId, rawPaging = {}) {
  )
  SELECT
    b.display_booking_number,
-   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_id, b.reservation_group_id,
+b.guest_id, b.room_id, b.check_in, b.check_out,
    b.booking_status, b.adults, b.children, b.special_request,
    b.created_at,
    (b.check_out - b.check_in) AS nights,
@@ -212,7 +214,8 @@ export async function occupancyForDate({ date, roomType }, hotelId) {
  )
  SELECT
    b.display_booking_number,
-   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_id, b.reservation_group_id,
+b.guest_id, b.room_id, b.check_in, b.check_out,
    b.booking_status, b.adults, b.children, b.special_request, b.created_at,
    (b.check_out - b.check_in) AS nights,
    g.full_name AS guest_name, g.phone AS guest_phone, g.email AS guest_email,
@@ -343,7 +346,8 @@ export async function getBooking(bookingId, hotelId) {
    b.rate_plan_id,
    b.rate_plan_snapshot,
    b.pricing_override_snapshot,
-   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_id, b.reservation_group_id,
+b.guest_id, b.room_id, b.check_in, b.check_out,
    b.booking_status, b.adults, b.children, b.special_request, b.created_at,
    (b.check_out - b.check_in) AS nights,
    g.full_name AS guest_name, g.phone AS guest_phone, g.email AS guest_email,
@@ -422,8 +426,120 @@ export async function getBooking(bookingId, hotelId) {
       invoiceIsStale = staleCheck[0].is_stale;
     }
 
+
+    // Fetch the complete reservation group, if this booking belongs to one.
+    // Each child booking remains independently billed and managed.
+    let reservationGroup = null;
+
+    if (rows[0].reservation_group_id) {
+      const groupId = rows[0].reservation_group_id;
+
+      const { rows: groupRows } = await client.query(
+        `SELECT
+           reservation_group_id,
+           group_reference,
+           guest_id,
+           check_in,
+           check_out,
+           source,
+           created_at
+         FROM reservation_groups
+         WHERE reservation_group_id = $1
+           AND hotel_id = $2`,
+        [groupId, hotelId]
+      );
+
+      if (groupRows[0]) {
+        const { rows: siblingRows } = await client.query(
+          `WITH numbered_bookings AS (
+             SELECT
+               b.*,
+               ROW_NUMBER() OVER (
+                 PARTITION BY b.hotel_id
+                 ORDER BY b.booking_id ASC
+               ) AS display_booking_number
+             FROM bookings b
+           )
+           SELECT
+             b.booking_id,
+             b.display_booking_number,
+             b.reservation_group_id,
+             b.guest_id,
+             b.room_id,
+             b.check_in,
+             b.check_out,
+             b.booking_status,
+             b.adults,
+             b.children,
+             b.special_request,
+             b.rate_plan_id,
+             b.rate_plan_snapshot,
+             b.pricing_override_snapshot,
+             b.created_at,
+             (b.check_out - b.check_in) AS nights,
+             g.full_name AS guest_name,
+             r.room_number,
+             r.room_type,
+             COALESCE(
+               (b.pricing_override_snapshot->>'final_room_total')::numeric,
+               (b.rate_plan_snapshot->>'room_total')::numeric,
+               (b.check_out - b.check_in) * r.price_per_night
+             ) AS room_charge,
+             SUM(
+               COALESCE(
+                 (b.pricing_override_snapshot->>'final_room_total')::numeric,
+                 (b.rate_plan_snapshot->>'room_total')::numeric,
+                 (b.check_out - b.check_in) * r.price_per_night
+               )
+             ) OVER () AS group_room_total
+           FROM numbered_bookings b
+           JOIN guests g
+             ON g.guest_id = b.guest_id
+            AND g.hotel_id = b.hotel_id
+           JOIN rooms r
+             ON r.room_id = b.room_id
+            AND r.hotel_id = b.hotel_id
+           WHERE b.hotel_id = $1
+             AND b.reservation_group_id = $2
+           ORDER BY r.room_number, b.booking_id`,
+          [hotelId, groupId]
+        );
+
+        // Every child booking has its own settlement.
+        // Use the central billing helper; never calculate balances here.
+        const groupBookings = [];
+
+        for (const sibling of siblingRows) {
+          const settlement = await settlementFor(
+            client,
+            sibling.booking_id,
+            hotelId
+          );
+
+          groupBookings.push({
+            ...sibling,
+            payable: settlement.payable,
+            paid: settlement.paid,
+            refunded: settlement.refunded,
+            balance: settlement.balance,
+            settled: settlement.settled,
+          });
+        }
+
+        reservationGroup = {
+          ...groupRows[0],
+          room_count: groupBookings.length,
+          group_room_total:
+            siblingRows[0]?.group_room_total ?? "0",
+          bookings: groupBookings,
+        };
+      }
+    }
+
+
     return {
       ...rows[0],
+      reservation_group: reservationGroup,
       food_total: charges.food_total,
       additional_total: charges.additional_total,
       payable: money.payable,
@@ -873,6 +989,185 @@ export async function createBooking(data, hotelId, actorId) {
     client.release();
   }
 }
+
+
+
+/**
+ * Create a multi-room reservation as one atomic operation.
+ *
+ * One reservation group has one guest and one stay period.
+ * Each room remains an independent booking row so existing billing,
+ * check-in/out, housekeeping and restaurant workflows continue to work.
+ *
+ * If any room fails validation or the database rejects an overlapping
+ * booking, the complete group is rolled back.
+ */
+export async function createReservationGroup(data, hotelId, actorId) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // A new reservation cannot start in the past.
+    const { rows: dateCheck } = await client.query(
+      `SELECT $1::date < CURRENT_DATE AS is_past`,
+      [data.check_in],
+    );
+
+    if (dateCheck[0].is_past) {
+      throw badRequest("check_in cannot be before today.");
+    }
+
+    // Generate a unique, human-readable group reference.
+    const groupReference =
+      `RG-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+
+    // Create the parent reservation group.
+    const { rows: groupRows } = await client.query(
+      `INSERT INTO reservation_groups
+         (hotel_id, group_reference, guest_id,
+          check_in, check_out, source, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING
+         reservation_group_id,
+         group_reference,
+         guest_id,
+         check_in,
+         check_out,
+         source,
+         created_at`,
+      [
+        hotelId,
+        groupReference,
+        data.guest_id,
+        data.check_in,
+        data.check_out,
+        data.source,
+        actorId ?? null,
+      ],
+    );
+
+    const group = groupRows[0];
+    const createdBookings = [];
+
+    // Create one independent booking for every selected room.
+    for (const roomData of data.rooms) {
+      const bookingData = {
+        guest_id: data.guest_id,
+        room_id: roomData.room_id,
+        check_in: data.check_in,
+        check_out: data.check_out,
+        adults: roomData.adults,
+        children: roomData.children,
+        special_request: roomData.special_request,
+        rate_plan_id: roomData.rate_plan_id,
+        pricing_override: roomData.pricing_override,
+      };
+
+      // Reuse existing guest, room, capacity and maintenance rules.
+      await assertBookingValid(client, bookingData, { hotelId });
+
+      // Freeze the selected rate plan for this room, if supplied.
+      const ratePlanSnapshot = await buildRatePlanSnapshot(
+        client,
+        bookingData,
+        hotelId,
+      );
+
+      // Calculate and freeze any guest-specific pricing override.
+      const pricingOverrideSnapshot = bookingData.pricing_override
+        ? await buildPricingOverrideSnapshot(
+          client,
+          bookingData,
+          ratePlanSnapshot,
+          hotelId,
+          bookingData.pricing_override,
+        )
+        : null;
+
+      const { rows: bookingRows } = await client.query(
+        `INSERT INTO bookings
+           (hotel_id, guest_id, room_id, check_in, check_out,
+            adults, children, special_request,
+            rate_plan_id, rate_plan_snapshot,
+            pricing_override_snapshot, reservation_group_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         RETURNING ${RETURNING}`,
+        [
+          hotelId,
+          bookingData.guest_id,
+          bookingData.room_id,
+          bookingData.check_in,
+          bookingData.check_out,
+          bookingData.adults,
+          bookingData.children,
+          bookingData.special_request,
+          ratePlanSnapshot?.rate_plan_id ?? null,
+          ratePlanSnapshot,
+          pricingOverrideSnapshot,
+          group.reservation_group_id,
+        ],
+      );
+
+      const booking = bookingRows[0];
+
+      // Preserve the existing booking-level pricing audit trail.
+      if (pricingOverrideSnapshot) {
+        await recordPricingAudit(
+          client,
+          booking.booking_id,
+          "RateOverride",
+          null,
+          pricingOverrideSnapshot,
+          bookingData.pricing_override.reason,
+          actorId,
+        );
+
+        if (Number(pricingOverrideSnapshot.discount_amount) > 0) {
+          await recordPricingAudit(
+            client,
+            booking.booking_id,
+            "DiscountApplied",
+            null,
+            pricingOverrideSnapshot,
+            bookingData.pricing_override.reason,
+            actorId,
+          );
+        }
+      }
+
+      // Preserve the existing same-day room status behavior.
+      await client.query(
+        `UPDATE rooms
+            SET status = 'Reserved'
+          WHERE room_id = $1
+            AND hotel_id = $3
+            AND status = 'Available'
+            AND $2::date = CURRENT_DATE`,
+        [bookingData.room_id, bookingData.check_in, hotelId],
+      );
+
+      createdBookings.push({
+        ...booking,
+        reservation_group_id: group.reservation_group_id,
+      });
+    }
+
+    await client.query("COMMIT");
+
+    return {
+      ...group,
+      bookings: createdBookings,
+      room_count: createdBookings.length,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 
 
 /**
@@ -1557,7 +1852,8 @@ export async function todayMovements(hotelId) {
  )
  SELECT
    b.display_booking_number,
-   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_id, b.reservation_group_id,
+b.guest_id, b.room_id, b.check_in, b.check_out,
    b.booking_status, b.adults, b.children, b.special_request,
    (b.check_out - b.check_in) AS nights,
    g.full_name AS guest_name, g.phone AS guest_phone,
@@ -1592,7 +1888,8 @@ export async function todayMovements(hotelId) {
  )
  SELECT
    b.display_booking_number,
-   b.booking_id, b.guest_id, b.room_id, b.check_in, b.check_out,
+   b.booking_id, b.reservation_group_id,
+b.guest_id, b.room_id, b.check_in, b.check_out,
    b.booking_status, b.adults, b.children, b.special_request,
    (b.check_out - b.check_in) AS nights,
    g.full_name AS guest_name, g.phone AS guest_phone,

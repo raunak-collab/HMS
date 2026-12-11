@@ -100,7 +100,7 @@ export function Card({ title, actions, children, className = "" }) {
       `}
     >
       {/* Subtle brand accent */}
-      <div className="absolute inset-x-0 top-0 h-[2px] origin-left scale-x-0 bg-gradient-to-r from-brand-400 via-brand-500 to-brand-300 opacity-0 transition-all duration-300 group-hover:scale-x-100 group-hover:opacity-100" />
+      <div className="absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-linear-to-r from-brand-400 via-brand-500 to-brand-300 opacity-0 transition-all duration-300 group-hover:scale-x-100 group-hover:opacity-100" />
 
       {(title || actions) && (
         <header className="relative flex flex-wrap items-center justify-between gap-3 border-b border-(--border) px-5 py-4">
@@ -762,7 +762,7 @@ export function Modal({
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-[3px] sm:items-center sm:p-5">
+    <div className="fixed inset-0 z-100 flex items-start justify-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-[3px] sm:items-center sm:p-5">
       {/* Backdrop */}
       <button
         type="button"

@@ -33,6 +33,22 @@ export async function available(req, res) {
   );
 }
 
+// room-type-wise availability summary, jisse Front Desk ko pata chalega ki kis room type mein kitne rooms available hain.
+export async function availabilitySummary(req, res) {
+  requireFields(req.query, ["check_in", "check_out"]);
+
+  res.json(
+    await rooms.roomTypeAvailability(
+      {
+        check_in: dateOnly(req.query.check_in, "check_in"),
+        check_out: dateOnly(req.query.check_out, "check_out"),
+        capacity: req.query.capacity,
+      },
+      req.user.hotel_id
+    )
+  );
+}
+
 // Get a single room belonging to the authenticated hotel.
 export async function getOne(req, res) {
   res.json(

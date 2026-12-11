@@ -16,7 +16,7 @@
     "test:bookings": "node test-bookings.js",
     "test:auth": "node test-auth.js",
     "test:fixes": "node test-fixes.js",
-    "test:all": "node test-schema.js && node test-api.js && node test-guests.js && node test-bookings.js && node test-auth.js && node test-fixes.js && node test-authz.js && node test-security.js && node test-menu.js && node test-calendar.js && node test-reports.js && node test-final-fixes.js && node test-housekeeping.js && node test-payment-tenant.js && node test-invoice-tenant.js && node test-room-tenant.js && node test-inventory.js && node test-rate-plans.js",
+    "test:all": "node test-schema.js && node test-api.js && node test-guests.js && node test-bookings.js && node test-auth.js && node test-fixes.js && node test-authz.js && node test-security.js && node test-menu.js && node test-calendar.js && node test-reports.js && node test-final-fixes.js && node test-housekeeping.js && node test-payment-tenant.js && node test-invoice-tenant.js && node test-room-tenant.js && node test-inventory.js && node test-rate-plans.js && node test-reservation-groups.js",
     "test:authz": "node test-authz.js",
     "test:security": "node test-security.js",
     "test:schema": "node test-schema.js",
@@ -31,7 +31,8 @@
     "test:invoice": "node test-invoice-tenant.js",
     "test:room": "node test-room-tenant.js",
     "test:inventory": "node test-inventory.js",
-    "test:rate-plans": "node test-rate-plans.js"
+    "test:rate-plans": "node test-rate-plans.js",
+    "test:reservation-groups": "node test-reservation-groups.js"
   },
   "keywords": [
     "hotel",

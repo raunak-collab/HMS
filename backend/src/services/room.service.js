@@ -279,6 +279,63 @@ export async function availableRooms(
   return rows
 }
 
+
+/**
+ * Room-type-wise availability summary for a date range.
+ * Uses the same availability rules as availableRooms().
+ */
+export async function roomTypeAvailability(
+  { check_in, check_out, capacity },
+  hotelId
+) {
+  if (check_out <= check_in) {
+    throw badRequest("check_out must be after check_in.");
+  }
+
+  const { rows } = await pool.query(
+    `SELECT
+       COALESCE(NULLIF(r.room_type, ''), 'Other') AS room_type,
+       COUNT(*)::int AS total_rooms,
+       COUNT(*) FILTER (
+         WHERE r.status NOT IN ('Maintenance', 'Cleaning')
+           AND NOT EXISTS (
+             SELECT 1
+               FROM maintenance m
+              WHERE m.room_id = r.room_id
+                AND m.hotel_id = r.hotel_id
+                AND m.status <> 'Resolved'
+           )
+           AND NOT EXISTS (
+             SELECT 1
+               FROM bookings b
+              WHERE b.room_id = r.room_id
+                AND b.hotel_id = r.hotel_id
+                AND b.booking_status <> 'Cancelled'
+                AND b.check_in < $2::date
+                AND COALESCE(b.released_on, b.check_out) > $1::date
+           )
+       )::int AS available_rooms
+     FROM rooms r
+     WHERE r.hotel_id = $4
+       AND ($3::int IS NULL OR r.capacity >= $3)
+     GROUP BY COALESCE(NULLIF(r.room_type, ''), 'Other')
+     ORDER BY room_type`,
+    [
+      check_in,
+      check_out,
+      capacity ? Number(capacity) : null,
+      hotelId,
+    ]
+  );
+
+  return {
+    check_in,
+    check_out,
+    data: rows,
+  };
+}
+
+
 /** Counts per status - the top row of the dashboard. */
 export async function roomStats(hotelId) {
   const { rows } = await pool.query(

@@ -13,7 +13,13 @@ router.get("/calendar", canRead, controller.calendar); // literal path before /:
 router.get("/occupancy", canRead, controller.occupancy); // literal path before /:id
 
 router.get("/", canRead, controller.list);
+
+// Multi-room reservation — same Front Desk permissions.
+router.post("/group", frontDesk, controller.createGroup);
+
+// Existing single-room booking remains unchanged.
 router.post("/", frontDesk, controller.create);
+
 router.get("/:id", canRead, controller.getOne);
 // Bulk action — before dynamic booking routes
 router.post("/auto-check-out", requireRole("Manager"), controller.autoCheckOut);

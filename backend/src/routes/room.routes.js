@@ -19,6 +19,7 @@ const canManage = requireRole("Manager");
 
 // Literal paths first - "/available" must not be read as an :id.
 router.get("/available", anyStaff, controller.available);
+router.get("/availability-summary", anyStaff, controller.availabilitySummary);
 router.get("/stats", anyStaff, controller.stats);
 
 router.get("/", anyStaff, controller.list);

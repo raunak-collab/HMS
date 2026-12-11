@@ -32,7 +32,9 @@ import { motion } from "framer-motion";
 import { useToast } from "../components/common/ToastProvider";
 
 import {
-  Plus
+  Plus,
+  Search,
+  X
 } from "lucide-react";
 
 const STATUSES = ["", "Confirmed", "CheckedIn", "CheckedOut", "Cancelled"];
@@ -68,6 +70,7 @@ export default function Bookings() {
   const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);
 
   const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
   const list = useResource(`/bookings?limit=50${status ? `&status=${status}` : ""}`);
 
   const [creating, setCreating] = useState(false);
@@ -76,6 +79,34 @@ export default function Bookings() {
   function refresh() {
     list.reload();
   }
+
+  const filteredBookings = (list.data?.data ?? []).filter((b) => {
+    const query = search.trim().toLowerCase();
+
+    if (!query) return true;
+
+    const bookingNumber = `BKG-${String(
+      b.display_booking_number
+    ).padStart(3, "0")}`;
+
+    const searchableValues = [
+      bookingNumber,
+      b.booking_id,
+      b.guest_name,
+      b.guest_phone,
+      b.guest_email,
+      b.room_number,
+      b.room_type,
+      b.booking_status,
+      b.check_in,
+      b.check_out,
+      b.created_at,
+    ];
+
+    return searchableValues.some((value) =>
+      String(value ?? "").toLowerCase().includes(query)
+    );
+  });
 
   const columns = [
     {
@@ -124,7 +155,7 @@ export default function Bookings() {
           <div className="mb-2 flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
             <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600">
-              Front desk · Reservations
+              Reservation desk
             </span>
           </div>
 
@@ -156,15 +187,37 @@ export default function Bookings() {
         <Card
           title="All bookings"
           actions={
-            <div className="flex items-center gap-2">
-              <span className="hidden text-xs font-medium text-(--text-secondary) sm:inline">
-                Status
-              </span>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative w-full">
+                <Search
+                  size={16}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)"
+                />
+
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search reservations..."
+                  className="w-full pl-9 pr-9"
+                  aria-label="Search reservations"
+                />
+
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-(--text-muted) transition hover:text-(--text-primary)"
+                    aria-label="Clear search"
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
 
               <Select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="w-36 sm:w-44"
+                className="w-full sm:w-40"
                 aria-label="Filter bookings by status"
               >
                 {STATUSES.map((s) => (
@@ -183,10 +236,16 @@ export default function Bookings() {
           ) : (
             <Table
               columns={columns}
-              rows={list.data?.data ?? []}
+              rows={filteredBookings}
               keyOf={(b) => b.booking_id}
               onRowClick={(b) => setOpenId(b.booking_id)}
-              empty={status ? `No ${status} bookings.` : "No bookings yet."}
+              empty={
+                search.trim()
+                  ? `No reservations found for "${search}".`
+                  : status
+                    ? `No ${status} bookings.`
+                    : "No bookings yet."
+              }
             />
           )}
         </Card>
@@ -197,22 +256,21 @@ export default function Bookings() {
       {creating && (
         <BookingForm
           onClose={() => setCreating(false)}
-          onSaved={(id, action, checkinError) => {
-            // Close the booking modal.
+          onSaved={(id, action, checkinError, groupInfo) => {
             setCreating(false);
-
-            // Refresh the booking and movement data.
             refresh();
-
-            // Open the newly created booking.
             setOpenId(id);
 
-            // Show the correct result.
-            if (action === "checked_in") {
+            if (action === "group_created") {
+              showToast({
+                title: "Group reservation confirmed!",
+                message: `${groupInfo?.room_count ?? 0} rooms reserved successfully. Reference: ${groupInfo?.group_reference ?? "Created"}.`,
+                type: "success",
+              });
+            } else if (action === "checked_in") {
               showToast({
                 title: "Booking Confirmed & Checked In!",
-                message:
-                  "The reservation has been created and the guest has been successfully checked in.",
+                message: "The reservation has been created and the guest has been successfully checked in.",
                 type: "success",
               });
             } else if (action === "checkin_failed") {
@@ -224,8 +282,7 @@ export default function Bookings() {
             } else {
               showToast({
                 title: "Reservation Confirmed!",
-                message:
-                  "The booking has been successfully created and the room has been reserved.",
+                message: "The booking has been successfully created and the room has been reserved.",
                 type: "success",
               });
             }
@@ -239,6 +296,9 @@ export default function Bookings() {
           bookingId={openId}
           onClose={() => setOpenId(null)}
           onChanged={refresh}
+          onNavigateBooking={(nextBookingId) => {
+            setOpenId(nextBookingId);
+          }}
         />
       )}
     </div>
@@ -313,7 +373,42 @@ export function BookingForm({
   const [roomBatchSize, setRoomBatchSize] = useState(getRoomBatchSize);
   const [visibleRoomCount, setVisibleRoomCount] = useState(getRoomBatchSize);
 
+  // Reservation mode
+  const [reservationMode, setReservationMode] = useState("single");
 
+  const [source, setSource] = useState("WalkIn");
+
+  const [roomPricing, setRoomPricing] = useState({});
+
+  function updateRoomPricing(roomId, patch) {
+    setRoomPricing((current) => ({
+      ...current,
+      [roomId]: {
+        ...current[roomId],
+        ...patch,
+      },
+    }));
+  }
+
+  function getRoomPricingConfig(roomId) {
+    return roomPricing[roomId] ?? {
+      rate_plan_id: "",
+      pricing_mode: "none",
+      nightly_rates: {},
+      custom_room_total: "",
+      reason: "",
+      discount_type: "",
+      discount_value: "",
+      daily_rates: [],
+      daily_rates_loading: false,
+      daily_rates_error: "",
+    };
+  }
+
+  // Multiple room selection
+  const [selectedRoomIds, setSelectedRoomIds] = useState(
+    initialRoomId ? [initialRoomId] : []
+  );
 
 
 
@@ -439,6 +534,11 @@ export function BookingForm({
         setRoomId((current) =>
           res.data?.some((r) => r.room_id === current) ? current : null
         );
+        setSelectedRoomIds((current) =>
+          current.filter((id) =>
+            res.data?.some((room) => room.room_id === id)
+          )
+        );
       })
       .catch((err) => {
         if (cancelled) return;
@@ -458,7 +558,190 @@ export function BookingForm({
   const stayLength = nights(dates.check_in, dates.check_out);
   const chosen = rooms?.find((r) => r.room_id === roomId);
 
+  const selectedRooms = (rooms ?? []).filter((room) =>
+    selectedRoomIds.includes(room.room_id)
+  );
+
+  useEffect(() => {
+    if (!selectedRooms.length) return;
+
+    setRoomPricing((current) => {
+      const next = { ...current };
+
+      selectedRooms.forEach((room) => {
+        if (!next[room.room_id]) {
+          next[room.room_id] = {
+            rate_plan_id: "",
+            pricing_mode: "none",
+            nightly_rates: {},
+            custom_room_total: "",
+            reason: "",
+            discount_type: "",
+            discount_value: "",
+            daily_rates: [],
+            daily_rates_loading: false,
+            daily_rates_error: "",
+          };
+        }
+      });
+
+      return next;
+    });
+  }, [selectedRoomIds.join(","), rooms]);
+
+  function toggleRoomSelection(roomId) {
+    setSelectedRoomIds((current) => {
+      if (current.includes(roomId)) {
+        return current.filter((id) => id !== roomId);
+      }
+
+      if (current.length >= 20) {
+        showToast({
+          title: "Room selection limit reached",
+          message: "A reservation can contain a maximum of 20 rooms.",
+          type: "error",
+        });
+
+        return current;
+      }
+
+      return [...current, roomId];
+    });
+  }
+
+  function changeReservationMode(mode) {
+    setReservationMode(mode);
+
+    if (mode === "multiple" && roomId) {
+      setSelectedRoomIds((current) =>
+        current.includes(roomId) ? current : [...current, roomId]
+      );
+    }
+
+    if (mode === "single" && selectedRoomIds.length > 0) {
+      setRoomId(selectedRoomIds[0]);
+    }
+  }
+
   const stayDates = getStayDates(dates.check_in, dates.check_out);
+
+  const groupPlanKey = selectedRoomIds
+    .map((id) => `${id}:${roomPricing[id]?.rate_plan_id || ""}`)
+    .join("|");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadGroupDailyRates() {
+      const requests = selectedRoomIds
+        .map((roomId) => ({
+          roomId,
+          planId: roomPricing[roomId]?.rate_plan_id,
+        }))
+        .filter((item) => item.planId);
+
+      if (!requests.length || !datesValid) return;
+
+      setRoomPricing((current) => {
+        const next = { ...current };
+
+        requests.forEach(({ roomId }) => {
+          next[roomId] = {
+            ...next[roomId],
+            daily_rates_loading: true,
+            daily_rates_error: "",
+          };
+        });
+
+        return next;
+      });
+
+      await Promise.all(
+        requests.map(async ({ roomId, planId }) => {
+          try {
+            const params = new URLSearchParams({
+              from: dates.check_in,
+              to: dates.check_out,
+            });
+
+            const res = await api.get(
+              `/rate-plans/${planId}/daily-rates?${params}`
+            );
+
+            if (cancelled) return;
+
+            const dailyRates = Array.isArray(res.data) ? res.data : [];
+            const rateMap = Object.fromEntries(
+              dailyRates.map((item) => [
+                item.stay_date,
+                Number(item.rate),
+              ])
+            );
+
+            const room = selectedRooms.find(
+              (item) => item.room_id === roomId
+            );
+
+            const plan = ratePlans.find(
+              (item) => String(item.rate_plan_id) === String(planId)
+            );
+
+            setRoomPricing((current) => {
+              const config = current[roomId];
+              if (!config || String(config.rate_plan_id) !== String(planId)) {
+                return current;
+              }
+
+              const nightlyRates = {};
+
+              stayDates.forEach((stayDate) => {
+                nightlyRates[stayDate] =
+                  rateMap[stayDate] ??
+                  config.nightly_rates?.[stayDate] ??
+                  Number(plan?.base_rate ?? room?.price_per_night ?? 0);
+              });
+
+              return {
+                ...current,
+                [roomId]: {
+                  ...config,
+                  daily_rates: dailyRates,
+                  nightly_rates: nightlyRates,
+                  daily_rates_loading: false,
+                  daily_rates_error: "",
+                },
+              };
+            });
+          } catch (err) {
+            if (cancelled) return;
+
+            setRoomPricing((current) => ({
+              ...current,
+              [roomId]: {
+                ...current[roomId],
+                daily_rates_loading: false,
+                daily_rates_error:
+                  err.response?.data?.message ||
+                  "Could not load daily rates.",
+              },
+            }));
+          }
+        })
+      );
+    }
+
+    loadGroupDailyRates();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    groupPlanKey,
+    dates.check_in,
+    dates.check_out,
+    datesValid,
+    ratePlans,
+  ]);
 
   const selectedPlan = ratePlans.find(
     (plan) => String(plan.rate_plan_id) === String(selectedPlanId)
@@ -627,15 +910,108 @@ export function BookingForm({
   }
 
 
+
   async function submit(event, mode = submitMode) {
     event?.preventDefault();
 
     if (busy || !ready) return;
 
+    // Group reservations are created as Confirmed.
+    // Group check-in is not implemented yet.
+    if (reservationMode === "multiple" && mode === "checkin") {
+      showToast({
+        title: "Group check-in unavailable",
+        message: "Create the group reservation first. Check in each room from its booking details.",
+        type: "error",
+      });
+      return;
+    }
+
     setSubmitMode(mode);
 
     const result = await run(async (api) => {
-      // Step 1: Create the reservation.
+      // MULTIPLE ROOM RESERVATION
+      if (reservationMode === "multiple") {
+        const groupPayload = {
+          guest_id: guest.guest_id,
+          check_in: dates.check_in,
+          check_out: dates.check_out,
+          source,
+          rooms: selectedRooms.map((room) => {
+            const config = getRoomPricingConfig(room.room_id);
+
+            const roomPayload = {
+              room_id: room.room_id,
+              adults: Number(party.adults),
+              children: Number(party.children),
+              special_request: request.trim() || undefined,
+
+              ...(config.rate_plan_id
+                ? { rate_plan_id: Number(config.rate_plan_id) }
+                : {}),
+            };
+
+            if (config.pricing_mode === "Nightly") {
+              roomPayload.pricing_override = {
+                pricing_mode: "Nightly",
+                nightly_rates: stayDates.map((stayDate) => ({
+                  stay_date: stayDate,
+                  rate: Number(config.nightly_rates[stayDate]),
+                })),
+                reason: config.reason.trim(),
+                ...(config.discount_type
+                  ? {
+                    discount_type: config.discount_type,
+                    discount_value: Number(config.discount_value),
+                  }
+                  : {}),
+              };
+            }
+
+            if (config.pricing_mode === "FullStay") {
+              roomPayload.pricing_override = {
+                pricing_mode: "FullStay",
+                custom_room_total: Number(config.custom_room_total),
+                reason: config.reason.trim(),
+                ...(config.discount_type
+                  ? {
+                    discount_type: config.discount_type,
+                    discount_value: Number(config.discount_value),
+                  }
+                  : {}),
+              };
+            }
+
+            return roomPayload;
+          }),
+        };
+
+        const created = await api.post(
+          "/bookings/group",
+          groupPayload
+        );
+
+        const group = created.data;
+        const bookings = group?.bookings ?? [];
+        const firstBooking = bookings[0];
+
+        if (!firstBooking?.booking_id) {
+          throw new Error(
+            "The reservation group was created, but no booking details were returned."
+          );
+        }
+
+        return {
+          data: {
+            booking_id: firstBooking.booking_id,
+            front_desk_action: "group_created",
+            group_reference: group.group_reference,
+            room_count: group.room_count ?? bookings.length,
+          },
+        };
+      }
+
+      // SINGLE ROOM RESERVATION — existing flow preserved.
       const bookingPayload = {
         guest_id: guest.guest_id,
         room_id: roomId,
@@ -687,7 +1063,6 @@ export function BookingForm({
 
       let booking = created.data;
 
-      // Step 2: Check in immediately, only when requested.
       if (mode === "checkin") {
         try {
           await api.post(
@@ -709,7 +1084,6 @@ export function BookingForm({
         }
       }
 
-      // Important: useMutation expects an object containing `data`.
       return { data: booking };
     });
 
@@ -717,16 +1091,19 @@ export function BookingForm({
 
     const booking = result.data;
 
-    if (!booking?.booking_id) {
-      return;
-    }
+    if (!booking?.booking_id) return;
 
     onSaved(
       booking.booking_id,
       booking.front_desk_action,
-      booking.checkin_error
+      booking.checkin_error,
+      {
+        group_reference: booking.group_reference,
+        room_count: booking.room_count,
+      }
     );
   }
+
 
 
   const availableRoomTypes = [
@@ -815,7 +1192,7 @@ export function BookingForm({
       selectedPlan.room_type === chosen.room_type
     );
 
-  const ready =
+  const singleReady =
     Boolean(guest) &&
     Boolean(roomId) &&
     Boolean(chosen) &&
@@ -826,6 +1203,144 @@ export function BookingForm({
     customPricingValid &&
     selectedPlanValid &&
     !dailyRatesLoading;
+
+  const partyValid =
+    Number.isInteger(Number(party.adults)) &&
+    Number(party.adults) >= 1 &&
+    Number.isInteger(Number(party.children)) &&
+    Number(party.children) >= 0 &&
+    partySize > 0;
+
+  function getGroupRoomEstimate(room) {
+    const config = getRoomPricingConfig(room.room_id);
+
+    const plan = ratePlans.find(
+      (item) =>
+        String(item.rate_plan_id) === String(config.rate_plan_id)
+    );
+
+    const dailyRateMap = Object.fromEntries(
+      (config.daily_rates ?? []).map((item) => [
+        item.stay_date,
+        Number(item.rate),
+      ])
+    );
+
+    let subtotal = 0;
+
+    if (config.pricing_mode === "FullStay") {
+      subtotal = Number(config.custom_room_total || 0);
+    } else if (config.pricing_mode === "Nightly") {
+      subtotal = stayDates.reduce(
+        (total, stayDate) =>
+          total + Number(config.nightly_rates?.[stayDate] || 0),
+        0
+      );
+    } else {
+      subtotal = stayDates.reduce(
+        (total, stayDate) =>
+          total +
+          Number(
+            dailyRateMap[stayDate] ??
+            plan?.base_rate ??
+            room.price_per_night ??
+            0
+          ),
+        0
+      );
+    }
+
+    const discount = !config.discount_type
+      ? 0
+      : config.discount_type === "Percentage"
+        ? subtotal * Number(config.discount_value || 0) / 100
+        : Number(config.discount_value || 0);
+
+    return {
+      subtotal,
+      discount,
+      total: Math.max(0, subtotal - discount),
+    };
+  }
+
+  const groupPricingValid = selectedRooms.every((room) => {
+    const config = getRoomPricingConfig(room.room_id);
+
+    const plan = ratePlans.find(
+      (item) =>
+        String(item.rate_plan_id) === String(config.rate_plan_id)
+    );
+
+    const planValid =
+      !config.rate_plan_id ||
+      Boolean(
+        plan &&
+        plan.is_active !== false &&
+        plan.room_type === room.room_type
+      );
+
+    const discountValid =
+      !config.discount_type ||
+      (
+        config.discount_value !== "" &&
+        Number.isFinite(Number(config.discount_value)) &&
+        Number(config.discount_value) >= 0 &&
+        (
+          config.discount_type !== "Percentage" ||
+          Number(config.discount_value) <= 100
+        )
+      );
+
+    const customPricingValid =
+      config.pricing_mode === "none" ||
+      (
+        config.reason.trim().length >= 3 &&
+        discountValid &&
+        (
+          config.pricing_mode === "Nightly"
+            ? stayDates.length > 0 &&
+            stayDates.every(
+              (stayDate) =>
+                config.nightly_rates?.[stayDate] !== "" &&
+                Number.isFinite(
+                  Number(config.nightly_rates?.[stayDate])
+                ) &&
+                Number(config.nightly_rates?.[stayDate]) >= 0
+            )
+            : config.custom_room_total !== "" &&
+            Number.isFinite(Number(config.custom_room_total)) &&
+            Number(config.custom_room_total) >= 0
+        )
+      );
+
+    return (
+      planValid &&
+      customPricingValid &&
+      !config.daily_rates_loading
+    );
+  });
+
+  const groupEstimate = selectedRooms.reduce(
+    (total, room) => total + getGroupRoomEstimate(room).total,
+    0
+  );
+
+  const multipleReady =
+    Boolean(guest) &&
+    partyValid &&
+    selectedRoomIds.length >= 2 &&
+    selectedRoomIds.length <= 20 &&
+    selectedRooms.length === selectedRoomIds.length &&
+    loadedFor === query &&
+    !roomsLoading &&
+    stayLength > 0 &&
+    datesValid &&
+    groupPricingValid;
+
+  const ready =
+    reservationMode === "single"
+      ? singleReady
+      : multipleReady;
 
   // room calculation
   // Indicative room subtotal before discount
@@ -891,15 +1406,44 @@ export function BookingForm({
             Cancel
           </Button>
 
-          {checkIn ? (<Button onClick={() => submit(null, "checkin")} disabled={busy || !ready || dates.check_in !== today()}>
-            {busy && submitMode === "checkin" ? "Checking in..." : "Check-In"}
-          </Button>) : (
+          {checkIn ? (
+            <Button
+              onClick={() => submit(null, "checkin")}
+              disabled={
+                busy ||
+                !ready ||
+                reservationMode !== "single" ||
+                dates.check_in !== today()
+              }
+            >
+              {busy ? "Checking in..." : "Check-In"}
+            </Button>
+          ) : (
             <>
-              <Button variant="secondary" onClick={() => submit(null, "checkin")} disabled={busy || !ready || dates.check_in !== today()}>
-                {busy && submitMode === "checkin" ? "Checking in..." : "Confirm & check-in"}
+              <Button
+                variant="secondary"
+                onClick={() => submit(null, "checkin")}
+                disabled={
+                  busy ||
+                  !ready ||
+                  reservationMode !== "single" ||
+                  dates.check_in !== today()
+                }
+              >
+                {busy && submitMode === "checkin"
+                  ? "Checking in..."
+                  : "Confirm & check-in"}
               </Button>
-              <Button onClick={() => submit(null, "reserve")} disabled={busy || !ready}>
-                {busy && submitMode === "reserve" ? "Booking..." : "Confirm reservation"}
+
+              <Button
+                onClick={() => submit(null, "reserve")}
+                disabled={busy || !ready}
+              >
+                {busy && submitMode === "reserve"
+                  ? "Creating reservation..."
+                  : reservationMode === "multiple"
+                    ? "Confirm group reservation"
+                    : "Confirm reservation"}
               </Button>
             </>
           )}
@@ -909,6 +1453,49 @@ export function BookingForm({
     >
       <form onSubmit={submit} className="space-y-6">
         <ErrorBanner message={error || guestCreate.error} />
+
+        {/* Reservation type */}
+        <section className="space-y-3">
+          <StepHeading
+            number="00"
+            title="Reservation type"
+            description="Choose whether this reservation is for one room or multiple rooms."
+          />
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => changeReservationMode("single")}
+              className={`rounded-xl border p-4 text-left transition-all ${reservationMode === "single"
+                ? "border-brand-500 bg-brand-50/60 ring-2 ring-brand-100"
+                : "border-(--border) bg-(--surface) hover:border-brand-200"
+                }`}
+            >
+              <p className="text-sm font-bold text-(--text-primary)">
+                Single room
+              </p>
+              <p className="mt-1 text-xs text-(--text-secondary)">
+                Create one standard booking.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => changeReservationMode("multiple")}
+              className={`rounded-xl border p-4 text-left transition-all ${reservationMode === "multiple"
+                ? "border-brand-500 bg-brand-50/60 ring-2 ring-brand-100"
+                : "border-(--border) bg-(--surface) hover:border-brand-200"
+                }`}
+            >
+              <p className="text-sm font-bold text-(--text-primary)">
+                Multiple rooms
+              </p>
+              <p className="mt-1 text-xs text-(--text-secondary)">
+                Create one reservation group with multiple room bookings.
+              </p>
+            </button>
+          </div>
+        </section>
 
         {/* Booking progress */}
         <div className="rounded-2xl border border-(--border) bg-(--surface-muted) p-4">
@@ -929,7 +1516,13 @@ export function BookingForm({
                 color: "var(--hotel-primary)",
               }}
             >
-              {Number(Boolean(guest)) + Number(datesValid) + Number(Boolean(roomId))}/3 completed
+              {Number(Boolean(guest)) +
+                Number(datesValid) +
+                Number(
+                  reservationMode === "single"
+                    ? Boolean(roomId)
+                    : selectedRoomIds.length >= 2
+                )}/3 completed
             </span>
           </div>
 
@@ -937,7 +1530,13 @@ export function BookingForm({
             {[
               { label: "Guest", done: Boolean(guest) },
               { label: "Stay details", done: datesValid },
-              { label: "Room", done: Boolean(roomId) },
+              {
+                label: reservationMode === "multiple" ? "Rooms" : "Room",
+                done:
+                  reservationMode === "single"
+                    ? Boolean(roomId)
+                    : selectedRoomIds.length >= 2,
+              },
             ].map((step, index) => (
               <div key={step.label} className="space-y-2">
                 <div
@@ -1125,7 +1724,10 @@ export function BookingForm({
               />
             </Field>
 
-            <Field label="Adults" required>
+            <Field
+              label={reservationMode === "multiple" ? "Adults per room" : "Adults"}
+              required
+            >
               <Input
                 type="number"
                 min="1"
@@ -1137,7 +1739,9 @@ export function BookingForm({
               />
             </Field>
 
-            <Field label="Children">
+            <Field
+              label={reservationMode === "multiple" ? "Children per room" : "Children"}
+            >
               <Input
                 type="number"
                 min="0"
@@ -1251,6 +1855,57 @@ export function BookingForm({
                 )}
               </div>
 
+              {reservationMode === "multiple" && (
+                <div className="space-y-3 rounded-2xl border border-(--border) bg-(--surface-muted) p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-(--text-primary)">
+                        Selected rooms
+                      </p>
+                      <p className="mt-1 text-xs text-(--text-secondary)">
+                        Select at least two rooms for a group reservation.
+                      </p>
+                    </div>
+
+                    <Badge tone="green">
+                      {selectedRoomIds.length} selected
+                    </Badge>
+                  </div>
+
+                  {selectedRooms.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {selectedRooms.map((room) => (
+                        <div
+                          key={room.room_id}
+                          className="flex items-center gap-2 rounded-lg border border-(--border) bg-(--surface) px-3 py-2"
+                        >
+                          <span className="text-xs font-semibold text-(--text-primary)">
+                            Room {room.room_number}
+                          </span>
+
+                          <span className="text-[10px] text-(--text-secondary)">
+                            {room.room_type}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => toggleRoomSelection(room.room_id)}
+                            className="ml-1 text-xs font-bold text-red-600"
+                            aria-label={`Remove room ${room.room_number}`}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-(--text-muted)">
+                      No rooms selected yet.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Room cards */}
               {filteredRooms.length === 0 ? (
                 <EmptyState message="No available rooms match your search or selected room type." />
@@ -1258,13 +1913,22 @@ export function BookingForm({
                 <>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                     {visibleRooms.map((r, index) => {
-                      const selected = roomId === r.room_id;
+                      const selected =
+                        reservationMode === "single"
+                          ? roomId === r.room_id
+                          : selectedRoomIds.includes(r.room_id);
 
                       return (
                         <motion.button
                           key={r.room_id}
                           type="button"
-                          onClick={() => setRoomId(r.room_id)}
+                          onClick={() => {
+                            if (reservationMode === "single") {
+                              setRoomId(r.room_id);
+                            } else {
+                              toggleRoomSelection(r.room_id);
+                            }
+                          }}
                           aria-pressed={selected}
                           initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
@@ -1372,196 +2036,482 @@ export function BookingForm({
 
 
         {/* Rate plan and custom pricing */}
-        <section className="space-y-4 border-t border-(--border) pt-5">
-          <StepHeading
-            number="04"
-            title="Rate plan & pricing"
-            description="Optionally apply a hotel rate plan or enter an approved custom room price."
-          />
+        {reservationMode === "single" && (
+          <section className="space-y-4 border-t border-(--border) pt-5">
+            <StepHeading
+              number="04"
+              title="Rate plan & pricing"
+              description="Optionally apply a hotel rate plan or enter an approved custom room price."
+            />
 
-          <div className="space-y-4 rounded-2xl border border-(--border) bg-(--surface-muted) p-4">
-            <Field label="Rate plan">
-              <Select
-                value={selectedPlanId}
-                onChange={(e) => handleRatePlanChange(e.target.value)}
-                disabled={ratePlansLoading || !chosen}
-              >
-                <option value="">Standard room pricing</option>
-
-                {matchingRatePlans.map((plan) => (
-                  <option
-                    key={plan.rate_plan_id}
-                    value={plan.rate_plan_id}
-                  >
-                    {plan.name} · {plan.meal_plan}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            {ratePlansLoading && (
-              <p className="text-xs text-(--text-secondary)">
-                Loading rate plans...
-              </p>
-            )}
-
-            <ErrorBanner message={ratePlansError} />
-
-            {selectedPlan && (
-              <div className="rounded-xl border border-(--border) bg-(--surface) p-3">
-                <p className="text-sm font-bold text-(--text-primary)">
-                  {selectedPlan.name}
-                </p>
-
-                <div className="mt-2 flex flex-wrap gap-2 text-xs text-(--text-secondary)">
-                  <span>{selectedPlan.meal_plan}</span>
-                  <span>·</span>
-                  <span>{selectedPlan.cancellation_type}</span>
-                  <span>·</span>
-                  <span>Base rate: {money(selectedPlan.base_rate)}</span>
-                </div>
-              </div>
-            )}
-
-            <div className="border-t border-(--border) pt-4">
-              <Field label="Pricing adjustment">
+            <div className="space-y-4 rounded-2xl border border-(--border) bg-(--surface-muted) p-4">
+              <Field label="Rate plan">
                 <Select
-                  value={pricingMode}
-                  onChange={(e) => {
-                    setPricingMode(e.target.value);
-                    setPricingReason("");
-                    setDiscountType("");
-                    setDiscountValue("");
-                    setCustomRoomTotal("");
-                  }}
+                  value={selectedPlanId}
+                  onChange={(e) => handleRatePlanChange(e.target.value)}
+                  disabled={ratePlansLoading || !chosen}
                 >
-                  <option value="none">Use selected rate plan / standard pricing</option>
-                  <option value="Nightly">Custom price for each night</option>
-                  <option value="FullStay">Custom total for entire stay</option>
+                  <option value="">Standard room pricing</option>
+
+                  {matchingRatePlans.map((plan) => (
+                    <option
+                      key={plan.rate_plan_id}
+                      value={plan.rate_plan_id}
+                    >
+                      {plan.name} · {plan.meal_plan}
+                    </option>
+                  ))}
                 </Select>
               </Field>
-            </div>
 
-            {pricingMode === "Nightly" && (
-              <div className="space-y-3">
-                <div>
-                  <p className="text-sm font-semibold text-(--text-primary)">
-                    Night-wise room rates
+              {ratePlansLoading && (
+                <p className="text-xs text-(--text-secondary)">
+                  Loading rate plans...
+                </p>
+              )}
+
+              <ErrorBanner message={ratePlansError} />
+
+              {selectedPlan && (
+                <div className="rounded-xl border border-(--border) bg-(--surface) p-3">
+                  <p className="text-sm font-bold text-(--text-primary)">
+                    {selectedPlan.name}
                   </p>
-                  <p className="mt-1 text-xs text-(--text-secondary)">
-                    Enter the room price for each night of this booking.
-                  </p>
+
+                  <div className="mt-2 flex flex-wrap gap-2 text-xs text-(--text-secondary)">
+                    <span>{selectedPlan.meal_plan}</span>
+                    <span>·</span>
+                    <span>{selectedPlan.cancellation_type}</span>
+                    <span>·</span>
+                    <span>Base rate: {money(selectedPlan.base_rate)}</span>
+                  </div>
                 </div>
+              )}
 
-                {dailyRatesLoading ? (
-                  <Spinner label="Loading daily rates..." />
-                ) : (
-                  <div className="space-y-2">
-                    {stayDates.map((stayDate) => (
-                      <div
-                        key={stayDate}
-                        className="grid grid-cols-1 items-center gap-2 rounded-xl border border-(--border) bg-(--surface) p-3 sm:grid-cols-[1fr_180px]"
+              <div className="border-t border-(--border) pt-4">
+                <Field label="Pricing adjustment">
+                  <Select
+                    value={pricingMode}
+                    onChange={(e) => {
+                      setPricingMode(e.target.value);
+                      setPricingReason("");
+                      setDiscountType("");
+                      setDiscountValue("");
+                      setCustomRoomTotal("");
+                    }}
+                  >
+                    <option value="none">Use selected rate plan / standard pricing</option>
+                    <option value="Nightly">Custom price for each night</option>
+                    <option value="FullStay">Custom total for entire stay</option>
+                  </Select>
+                </Field>
+              </div>
+
+              {pricingMode === "Nightly" && (
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-sm font-semibold text-(--text-primary)">
+                      Night-wise room rates
+                    </p>
+                    <p className="mt-1 text-xs text-(--text-secondary)">
+                      Enter the room price for each night of this booking.
+                    </p>
+                  </div>
+
+                  {dailyRatesLoading ? (
+                    <Spinner label="Loading daily rates..." />
+                  ) : (
+                    <div className="space-y-2">
+                      {stayDates.map((stayDate) => (
+                        <div
+                          key={stayDate}
+                          className="grid grid-cols-1 items-center gap-2 rounded-xl border border-(--border) bg-(--surface) p-3 sm:grid-cols-[1fr_180px]"
+                        >
+                          <p className="text-sm font-medium text-(--text-primary)">
+                            {date(stayDate)}
+                          </p>
+
+                          <Field label="Room rate">
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={nightlyRates[stayDate] ?? ""}
+                              onChange={(e) =>
+                                setNightlyRates((current) => ({
+                                  ...current,
+                                  [stayDate]: e.target.value,
+                                }))
+                              }
+                            />
+                          </Field>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <ErrorBanner message={dailyRatesError} />
+                </div>
+              )}
+
+              {pricingMode === "FullStay" && (
+                <Field label="Custom room total for entire stay" required>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={customRoomTotal}
+                    onChange={(e) => setCustomRoomTotal(e.target.value)}
+                    placeholder="Enter total room amount"
+                  />
+                </Field>
+              )}
+
+              {pricingMode !== "none" && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Discount type">
+                      <Select
+                        value={discountType}
+                        onChange={(e) => {
+                          setDiscountType(e.target.value);
+                          setDiscountValue("");
+                        }}
                       >
-                        <p className="text-sm font-medium text-(--text-primary)">
-                          {date(stayDate)}
-                        </p>
+                        <option value="">No discount</option>
+                        <option value="Fixed">Fixed amount</option>
+                        <option value="Percentage">Percentage</option>
+                      </Select>
+                    </Field>
 
-                        <Field label="Room rate">
+                    {discountType && (
+                      <Field
+                        label={
+                          discountType === "Percentage"
+                            ? "Discount percentage"
+                            : "Discount amount"
+                        }
+                      >
+                        <Input
+                          type="number"
+                          min="0"
+                          max={discountType === "Percentage" ? "100" : undefined}
+                          step="0.01"
+                          value={discountValue}
+                          onChange={(e) => setDiscountValue(e.target.value)}
+                          placeholder={
+                            discountType === "Percentage" ? "e.g. 10" : "e.g. 500"
+                          }
+                        />
+                      </Field>
+                    )}
+                  </div>
+
+                  <Field label="Reason for custom pricing" required>
+                    <Textarea
+                      value={pricingReason}
+                      onChange={(e) => setPricingReason(e.target.value)}
+                      rows={2}
+                      maxLength={500}
+                      placeholder="e.g. Corporate rate approved by manager..."
+                    />
+                  </Field>
+
+                  {pricingReason.trim().length > 0 &&
+                    pricingReason.trim().length < 3 && (
+                      <p className="text-xs text-red-600">
+                        Please enter a reason with at least 3 characters.
+                      </p>
+                    )}
+                </>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Multiple room pricing */}
+        {reservationMode === "multiple" && (
+          <section className="space-y-4 border-t border-(--border) pt-5">
+            <StepHeading
+              number="04"
+              title="Room-wise rate plans & pricing"
+              description="Configure a separate rate plan or custom price for every selected room."
+            />
+
+            {selectedRooms.length === 0 ? (
+              <EmptyState message="Select rooms first to configure their pricing." />
+            ) : (
+              <div className="space-y-4">
+                {selectedRooms.map((room) => {
+                  const config = getRoomPricingConfig(room.room_id);
+
+                  const roomPlans = ratePlans.filter(
+                    (plan) =>
+                      plan.is_active !== false &&
+                      plan.room_type === room.room_type
+                  );
+
+                  const estimate = getGroupRoomEstimate(room);
+
+                  const selectedRoomPlan = roomPlans.find(
+                    (plan) =>
+                      String(plan.rate_plan_id) ===
+                      String(config.rate_plan_id)
+                  );
+
+                  return (
+                    <div
+                      key={room.room_id}
+                      className="space-y-4 rounded-2xl border border-(--border) bg-(--surface-muted) p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-bold text-(--text-primary)">
+                            Room {room.room_number}
+                          </p>
+                          <p className="mt-1 text-xs text-(--text-secondary)">
+                            {room.room_type} · Standard rate {money(room.price_per_night)} / night
+                          </p>
+                        </div>
+
+                        <Badge tone="green">
+                          {stayLength} night{stayLength === 1 ? "" : "s"}
+                        </Badge>
+                      </div>
+
+                      <Field label="Rate plan">
+                        <Select
+                          value={config.rate_plan_id}
+                          onChange={(e) => {
+                            const planId = e.target.value;
+
+                            updateRoomPricing(room.room_id, {
+                              rate_plan_id: planId,
+                              pricing_mode: "none",
+                              nightly_rates: {},
+                              custom_room_total: "",
+                              reason: "",
+                              discount_type: "",
+                              discount_value: "",
+                              daily_rates: [],
+                              daily_rates_error: "",
+                            });
+                          }}
+                          disabled={ratePlansLoading}
+                        >
+                          <option value="">Standard room pricing</option>
+                          {roomPlans.map((plan) => (
+                            <option
+                              key={plan.rate_plan_id}
+                              value={plan.rate_plan_id}
+                            >
+                              {plan.name} · {plan.meal_plan}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+
+                      {selectedRoomPlan && (
+                        <div className="rounded-xl border border-(--border) bg-(--surface) p-3">
+                          <p className="text-sm font-semibold text-(--text-primary)">
+                            {selectedRoomPlan.name}
+                          </p>
+                          <p className="mt-1 text-xs text-(--text-secondary)">
+                            {selectedRoomPlan.meal_plan} · {selectedRoomPlan.cancellation_type}
+                            {" · "}Base rate: {money(selectedRoomPlan.base_rate)}
+                          </p>
+                        </div>
+                      )}
+
+                      <Field label="Pricing adjustment">
+                        <Select
+                          value={config.pricing_mode}
+                          onChange={(e) =>
+                            updateRoomPricing(room.room_id, {
+                              pricing_mode: e.target.value,
+                              reason: "",
+                              discount_type: "",
+                              discount_value: "",
+                              custom_room_total: "",
+                            })
+                          }
+                        >
+                          <option value="none">
+                            Use selected rate plan / standard pricing
+                          </option>
+                          <option value="Nightly">
+                            Custom price for each night
+                          </option>
+                          <option value="FullStay">
+                            Custom total for entire stay
+                          </option>
+                        </Select>
+                      </Field>
+
+                      {config.pricing_mode === "Nightly" && (
+                        <div className="space-y-3">
+                          <p className="text-xs font-semibold text-(--text-secondary)">
+                            Night-wise room rates
+                          </p>
+
+                          {config.daily_rates_loading ? (
+                            <Spinner label={`Loading rates for room ${room.room_number}...`} />
+                          ) : (
+                            <div className="space-y-2">
+                              {stayDates.map((stayDate) => (
+                                <div
+                                  key={stayDate}
+                                  className="grid gap-2 rounded-xl border border-(--border) bg-(--surface) p-3 sm:grid-cols-[1fr_180px]"
+                                >
+                                  <p className="self-center text-sm font-medium text-(--text-primary)">
+                                    {date(stayDate)}
+                                  </p>
+
+                                  <Field label="Room rate">
+                                    <Input
+                                      type="number"
+                                      min="0"
+                                      step="0.01"
+                                      value={config.nightly_rates?.[stayDate] ?? ""}
+                                      onChange={(e) =>
+                                        updateRoomPricing(room.room_id, {
+                                          nightly_rates: {
+                                            ...config.nightly_rates,
+                                            [stayDate]: e.target.value,
+                                          },
+                                        })
+                                      }
+                                    />
+                                  </Field>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <ErrorBanner message={config.daily_rates_error} />
+                        </div>
+                      )}
+
+                      {config.pricing_mode === "FullStay" && (
+                        <Field label="Custom room total for entire stay" required>
                           <Input
                             type="number"
                             min="0"
                             step="0.01"
-                            value={nightlyRates[stayDate] ?? ""}
+                            value={config.custom_room_total}
                             onChange={(e) =>
-                              setNightlyRates((current) => ({
-                                ...current,
-                                [stayDate]: e.target.value,
-                              }))
+                              updateRoomPricing(room.room_id, {
+                                custom_room_total: e.target.value,
+                              })
                             }
+                            placeholder="Enter total room amount"
                           />
                         </Field>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      )}
 
-                <ErrorBanner message={dailyRatesError} />
+                      {config.pricing_mode !== "none" && (
+                        <>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Discount type">
+                              <Select
+                                value={config.discount_type}
+                                onChange={(e) =>
+                                  updateRoomPricing(room.room_id, {
+                                    discount_type: e.target.value,
+                                    discount_value: "",
+                                  })
+                                }
+                              >
+                                <option value="">No discount</option>
+                                <option value="Fixed">Fixed amount</option>
+                                <option value="Percentage">Percentage</option>
+                              </Select>
+                            </Field>
+
+                            {config.discount_type && (
+                              <Field
+                                label={
+                                  config.discount_type === "Percentage"
+                                    ? "Discount percentage"
+                                    : "Discount amount"
+                                }
+                              >
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  max={
+                                    config.discount_type === "Percentage"
+                                      ? "100"
+                                      : undefined
+                                  }
+                                  step="0.01"
+                                  value={config.discount_value}
+                                  onChange={(e) =>
+                                    updateRoomPricing(room.room_id, {
+                                      discount_value: e.target.value,
+                                    })
+                                  }
+                                />
+                              </Field>
+                            )}
+                          </div>
+
+                          <Field label="Reason for custom pricing" required>
+                            <Textarea
+                              rows={2}
+                              maxLength={500}
+                              value={config.reason}
+                              onChange={(e) =>
+                                updateRoomPricing(room.room_id, {
+                                  reason: e.target.value,
+                                })
+                              }
+                              placeholder="e.g. Corporate rate approved by manager..."
+                            />
+                          </Field>
+                        </>
+                      )}
+
+                      <div className="rounded-xl border border-(--border) bg-(--surface) p-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-xs text-(--text-secondary)">
+                            Room estimate after discount
+                          </span>
+                          <span className="text-base font-extrabold tabular-nums text-(--hotel-primary)">
+                            {money(estimate.total)}
+                          </span>
+                        </div>
+
+                        {estimate.discount > 0 && (
+                          <p className="mt-1 text-right text-[11px] text-emerald-700">
+                            Discount: − {money(estimate.discount)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="rounded-2xl border border-(--hotel-primary) bg-(--surface-muted) p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider text-(--text-secondary)">
+                        Group room estimate
+                      </p>
+                      <p className="mt-1 text-[11px] text-(--text-muted)">
+                        {selectedRooms.length} rooms · {stayLength} nights · Before taxes and extras
+                      </p>
+                    </div>
+
+                    <p className="text-xl font-extrabold tabular-nums text-(--hotel-primary)">
+                      {money(groupEstimate)}
+                    </p>
+                  </div>
+                </div>
               </div>
             )}
-
-            {pricingMode === "FullStay" && (
-              <Field label="Custom room total for entire stay" required>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={customRoomTotal}
-                  onChange={(e) => setCustomRoomTotal(e.target.value)}
-                  placeholder="Enter total room amount"
-                />
-              </Field>
-            )}
-
-            {pricingMode !== "none" && (
-              <>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Discount type">
-                    <Select
-                      value={discountType}
-                      onChange={(e) => {
-                        setDiscountType(e.target.value);
-                        setDiscountValue("");
-                      }}
-                    >
-                      <option value="">No discount</option>
-                      <option value="Fixed">Fixed amount</option>
-                      <option value="Percentage">Percentage</option>
-                    </Select>
-                  </Field>
-
-                  {discountType && (
-                    <Field
-                      label={
-                        discountType === "Percentage"
-                          ? "Discount percentage"
-                          : "Discount amount"
-                      }
-                    >
-                      <Input
-                        type="number"
-                        min="0"
-                        max={discountType === "Percentage" ? "100" : undefined}
-                        step="0.01"
-                        value={discountValue}
-                        onChange={(e) => setDiscountValue(e.target.value)}
-                        placeholder={
-                          discountType === "Percentage" ? "e.g. 10" : "e.g. 500"
-                        }
-                      />
-                    </Field>
-                  )}
-                </div>
-
-                <Field label="Reason for custom pricing" required>
-                  <Textarea
-                    value={pricingReason}
-                    onChange={(e) => setPricingReason(e.target.value)}
-                    rows={2}
-                    maxLength={500}
-                    placeholder="e.g. Corporate rate approved by manager..."
-                  />
-                </Field>
-
-                {pricingReason.trim().length > 0 &&
-                  pricingReason.trim().length < 3 && (
-                    <p className="text-xs text-red-600">
-                      Please enter a reason with at least 3 characters.
-                    </p>
-                  )}
-              </>
-            )}
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* Special request */}
         <section className="border-t border-(--border) pt-5">
@@ -1580,12 +2530,28 @@ export function BookingForm({
                 placeholder="High floor, late arrival, extra pillows..."
               />
             </Field>
+            {reservationMode === "multiple" && (
+              <div className="mt-4">
+                <Field label="Reservation source" required>
+                  <Select
+                    value={source}
+                    onChange={(e) => setSource(e.target.value)}
+                  >
+                    <option value="WalkIn">Walk-in</option>
+                    <option value="Phone">Phone</option>
+                    <option value="Website">Website</option>
+                    <option value="BookingCom">Booking.com</option>
+                    <option value="Expedia">Expedia</option>
+                    <option value="Other">Other</option>
+                  </Select>
+                </Field>
+              </div>
+            )}
           </div>
         </section>
 
         {/* Booking estimate */}
-        {/* Booking estimate */}
-        {chosen && stayLength > 0 && (
+        {reservationMode === "single" && chosen && stayLength > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}

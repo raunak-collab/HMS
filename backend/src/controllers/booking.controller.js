@@ -2,6 +2,7 @@ import * as bookings from "../services/booking.service.js";
 import { idParam, dateOnly } from "../validators/common.js";
 import {
   validateCreateBooking,
+  validateCreateReservationGroup,
   validateUpdateBooking,
   validateBookingListQuery,
   validateOccupancyQuery,
@@ -76,6 +77,16 @@ export async function create(req, res) {
   );
 
   res.status(201).json(booking);
+}
+
+export async function createGroup(req, res) {
+  const reservationGroup = await bookings.createReservationGroup(
+    validateCreateReservationGroup(req.body),
+    req.user.hotel_id,
+    req.user.user_id
+  );
+
+  res.status(201).json(reservationGroup);
 }
 
 export async function update(req, res) {

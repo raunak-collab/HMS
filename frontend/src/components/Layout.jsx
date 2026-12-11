@@ -76,7 +76,7 @@ function SidebarLink({ item, collapsed, onNavigate }) {
         text-[13px] font-semibold transition-all duration-200
         ${collapsed ? "lg:justify-center lg:px-0" : ""}
         ${isActive
-          ? "bg-brand-50 text-brand-700 shadow-sm shadow-brand-900/[0.04]"
+          ? "bg-brand-50 text-brand-700 shadow-sm shadow-brand-900/4"
           : "text-(--text-secondary) hover:bg-(--surface-muted) hover:text-(--text-primary)"
         }
       `}
@@ -240,7 +240,7 @@ export default function Layout() {
                         transition={{ duration: 0.22, ease: "easeInOut" }}
                         className="overflow-hidden"
                       >
-                        <div className="ml-[21px] space-y-1 border-l border-(--border) py-1 pl-3">
+                        <div className="ml-5.25 space-y-1 border-l border-(--border) py-1 pl-3">
                           {group.items.map((item) => (
                             <SidebarLink key={item.to} item={item} collapsed={false} onNavigate={closeMenu} />
                           ))}
