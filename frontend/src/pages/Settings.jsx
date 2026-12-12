@@ -1,4 +1,3 @@
-
 import { useEffect, useState, useRef } from "react";
 import {
   Building2,
@@ -79,6 +78,10 @@ const THEME_PALETTES = {
 
 const DEFAULT_BRANDING = {
   hotel_name: "",
+  hotel_address: "",
+  hotel_phone: "",
+  gstin: "",
+  state: "",
   logo_url: "",
   theme_preset: "default",
   primary_color: "#358D8C",
@@ -108,6 +111,10 @@ export default function Settings() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setForm({
       hotel_name: branding.hotel_name || "",
+      hotel_address: branding.hotel_address || "",
+      hotel_phone: branding.hotel_phone || "",
+      gstin: branding.gstin || "",
+      state: branding.state || "",
       logo_url: branding.logo_url || "",
       theme_preset: branding.theme_preset || "default",
       primary_color: branding.primary_color || "#358D8C",
@@ -144,7 +151,7 @@ export default function Settings() {
     } else {
       setForm((current) => ({
         ...current,
-        [name]: value,
+        [name]: name === "gstin" ? value.toUpperCase() : value,
       }));
     }
 
@@ -182,6 +189,10 @@ export default function Settings() {
     try {
       const payload = {
         hotel_name: form.hotel_name.trim(),
+        hotel_address: form.hotel_address.trim() || null,
+        hotel_phone: form.hotel_phone.trim() || null,
+        gstin: form.gstin.trim().toUpperCase() || null,
+        state: form.state.trim() || null,
         theme_preset: form.theme_preset,
         primary_color: form.primary_color,
         accent_color: form.accent_color,
@@ -557,6 +568,105 @@ export default function Settings() {
                 </div>
               </div>
             </section>
+
+
+            {/* Business and tax information */}
+            <section className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface) shadow-(--shadow-card) transition-[border-color,box-shadow] duration-300 hover:border-brand-500/30 motion-reduce:transition-none">
+              <div className="border-b border-(--border) px-5 py-5 sm:px-6">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-(--hotel-primary)/10 dark:text-brand-400">
+                    <Building2 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-(--text-primary)">
+                      Business & tax information
+                    </h2>
+                    <p className="mt-0.5 text-xs text-(--text-secondary)">
+                      Official hotel details displayed on newly generated invoices
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
+                <div className="sm:col-span-2">
+                  <label htmlFor="hotel_address" className={labelClass}>
+                    Hotel address
+                  </label>
+                  <textarea
+                    id="hotel_address"
+                    name="hotel_address"
+                    value={form.hotel_address}
+                    onChange={handleChange}
+                    className={`${inputClass} min-h-24 resize-y`}
+                    placeholder="Building, street, area, city, PIN code"
+                    maxLength={500}
+                    rows={3}
+                  />
+                  <p className="mt-1.5 text-xs text-(--text-muted)">
+                    Maximum 500 characters.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="hotel_phone" className={labelClass}>
+                    Contact phone
+                  </label>
+                  <input
+                    id="hotel_phone"
+                    name="hotel_phone"
+                    type="tel"
+                    value={form.hotel_phone}
+                    onChange={handleChange}
+                    className={inputClass}
+                    placeholder="e.g. +91 98765 43210"
+                    maxLength={30}
+                    autoComplete="tel"
+                  />
+                  <p className="mt-1.5 text-xs text-(--text-muted)">
+                    Enter 7 to 15 digits.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="state" className={labelClass}>
+                    State
+                  </label>
+                  <input
+                    id="state"
+                    name="state"
+                    value={form.state}
+                    onChange={handleChange}
+                    className={inputClass}
+                    placeholder="e.g. Uttar Pradesh"
+                    maxLength={100}
+                    autoComplete="address-level1"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="gstin" className={labelClass}>
+                    GSTIN <span className="font-normal text-(--text-muted)">(optional)</span>
+                  </label>
+                  <input
+                    id="gstin"
+                    name="gstin"
+                    value={form.gstin}
+                    onChange={handleChange}
+                    className={`${inputClass} font-mono uppercase tracking-wide`}
+                    placeholder="15-character GSTIN"
+                    maxLength={15}
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                  />
+                  <p className="mt-1.5 text-xs text-(--text-muted)">
+                    GSTIN is validated by the server when you save.
+                    Leave blank if your hotel is not registered.
+                  </p>
+                </div>
+              </div>
+            </section>
+
 
             {/* Appearance */}
             <section className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface) shadow-(--shadow-card) transition-[border-color,box-shadow] duration-300 hover:border-brand-500/30 motion-reduce:transition-none">

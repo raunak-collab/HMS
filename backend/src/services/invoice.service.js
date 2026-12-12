@@ -1,4 +1,3 @@
-
 /**
  * Invoices.
  *
@@ -33,7 +32,13 @@ const COLUMNS = `
   food_charge,
   additional_charge,
   charge_breakdown,
-  generated_at
+  generated_at,
+  hotel_name_snapshot,
+  hotel_address_snapshot,
+  hotel_phone_snapshot,
+  hotel_gstin_snapshot,
+  hotel_state_snapshot,
+  hotel_logo_url_snapshot
 `;
 
 /**
@@ -167,6 +172,28 @@ export async function generateInvoice(
       );
     }
 
+
+    const { rows: hotelRows } = await client.query(
+      `SELECT
+     hotel_name,
+     hotel_address,
+     hotel_phone,
+     gstin,
+     state,
+     logo_url
+   FROM hotels
+   WHERE hotel_id = $1
+   FOR SHARE`,
+      [hotelId]
+    );
+
+    if (!hotelRows[0]) {
+      throw notFoundError("Hotel not found.");
+    }
+
+    const hotelSnapshot = hotelRows[0];
+
+
     const draft = await buildDraft(
       client,
       bookingId,
@@ -176,25 +203,32 @@ export async function generateInvoice(
 
     const { rows } = await client.query(
       `INSERT INTO invoices
-         (
-           hotel_id,
-           booking_id,
-           subtotal,
-           gst,
-           gst_percent,
-           discount,
-           grand_total,
-           room_charge,
-           food_charge,
-           additional_charge,
-           charge_breakdown,
-           generated_by
-         )
-       VALUES (
-         $1, $2, $3, $4, $5, $6, $7,
-         $8, $9, $10, $11::jsonb, $12
-       )
-       RETURNING ${COLUMNS}`,
+  (
+    hotel_id,
+    booking_id,
+    subtotal,
+    gst,
+    gst_percent,
+    discount,
+    grand_total,
+    room_charge,
+    food_charge,
+    additional_charge,
+    charge_breakdown,
+    generated_by,
+    hotel_name_snapshot,
+    hotel_address_snapshot,
+    hotel_phone_snapshot,
+    hotel_gstin_snapshot,
+    hotel_state_snapshot,
+    hotel_logo_url_snapshot
+  )
+VALUES (
+  $1, $2, $3, $4, $5, $6, $7,
+  $8, $9, $10, $11::jsonb, $12,
+  $13, $14, $15, $16, $17, $18
+)
+RETURNING ${COLUMNS}`,
       [
         hotelId,
         bookingId,
@@ -208,6 +242,13 @@ export async function generateInvoice(
         draft.additional_charge,
         JSON.stringify(draft.charge_breakdown),
         actor?.user_id ?? null,
+        hotelSnapshot.hotel_name,
+        hotelSnapshot.hotel_address,
+        hotelSnapshot.hotel_phone,
+        hotelSnapshot.gstin,
+        hotelSnapshot.state,
+        hotelSnapshot.logo_url,
+
       ]
     );
 
@@ -252,6 +293,13 @@ export async function getInvoiceByBooking(bookingId, hotelId) {
           i.additional_charge,
           i.charge_breakdown,
           i.generated_at,
+          i.hotel_name_snapshot,
+          i.hotel_address_snapshot,
+          i.hotel_phone_snapshot,
+          i.hotel_gstin_snapshot,
+          i.hotel_state_snapshot,
+          i.hotel_logo_url_snapshot,
+
 
           b.check_in,
           b.check_out,
@@ -458,4 +506,11 @@ export async function listInvoices(query = {}, hotelId) {
   );
 
   return rows;
+}
+
+
+export async function getInvoicePdfData(bookingId, hotelId) {
+  // getInvoiceByBooking is already tenant-scoped and returns
+  // the immutable invoice-time hotel details.
+  return getInvoiceByBooking(bookingId, hotelId);
 }

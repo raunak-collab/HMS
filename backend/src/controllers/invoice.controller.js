@@ -1,6 +1,7 @@
 import * as invoices from "../services/invoice.service.js";
 import { idParam } from "../validators/common.js";
 import { validateGenerateInvoice } from "../validators/invoice.validator.js";
+import { createInvoicePdf } from "../lib/invoice-pdf.js";
 
 export async function list(req, res) {
   res.json(
@@ -21,6 +22,17 @@ export async function preview(req, res) {
       req.user.hotel_id
     )
   );
+}
+
+export async function downloadPdf(req, res) {
+  const id = idParam(req.params.bookingId, "booking id");
+
+  const invoice = await invoices.getInvoicePdfData(
+    id,
+    req.user.hotel_id
+  );
+
+  await createInvoicePdf(invoice, res);
 }
 
 export async function getByBooking(req, res) {

@@ -30,8 +30,9 @@ import {
 import { useToast } from "../components/common/ToastProvider.jsx";
 import { useBranding } from "../context/BrandingContext.jsx";
 import { printReservationConfirmation } from "../lib/printDocuments.js";
-import { Printer } from "lucide-react";
+import { FileDown, Printer } from "lucide-react";
 import { Plus, Pencil, Ban, History } from "lucide-react";
+import { api } from "../lib/api.js";
 
 const PAYMENT_METHODS = ["Cash", "Card", "UPI", "NetBanking", "Wallet"];
 
@@ -66,8 +67,8 @@ function GroupRoomCard({
   return (
     <div
       className={`rounded-xl border p-4 ${isCurrent
-          ? "border-(--hotel-primary) bg-(--surface-muted)"
-          : "border-(--border) bg-(--surface)"
+        ? "border-(--hotel-primary) bg-(--surface-muted)"
+        : "border-(--border) bg-(--surface)"
         }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -182,6 +183,7 @@ function GroupRoomCard({
 export default function BookingDetail({ bookingId, onClose, onChanged, onNavigateBooking }) {
   const { role } = useAuth();
   const { branding } = useBranding();
+  const { showToast } = useToast();
   const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);
   const money_roles = ["Admin", "Manager", "Accountant", "Receptionist"];
   const canTakeMoney = money_roles.includes(role);
@@ -212,10 +214,49 @@ export default function BookingDetail({ bookingId, onClose, onChanged, onNavigat
   // Same readers the server allows on GET /guests/:id/overview.
   const canSeeGuests = ["Admin", "Manager", "Receptionist", "Accountant"].includes(role);
 
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
   function refresh() {
     booking.reload();
     if (canReadCharges) chargesResource.reload();
     onChanged?.();
+  }
+
+  async function downloadInvoicePdf() {
+    if (!b?.invoice) return;
+
+    try {
+      setDownloadingPdf(true);
+
+      const response = await api.get(
+        `/invoices/${bookingId}/pdf`,
+        { responseType: "blob" }
+      );
+
+      const url = window.URL.createObjectURL(
+        new Blob([response.data], { type: "application/pdf" })
+      );
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Invoice-${b.invoice.invoice_id}.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      showToast({
+        title: "PDF download failed",
+        message:
+          error.response?.data?.message ||
+          "Unable to download invoice PDF.",
+        type: "error",
+      });
+    } finally {
+      setDownloadingPdf(false);
+    }
   }
 
   /** POST to a named action, then reload so the screen shows what is now true. */
@@ -237,6 +278,7 @@ export default function BookingDetail({ bookingId, onClose, onChanged, onNavigat
   }
 
   const b = booking.data;
+
   if (!b) {
     return (
       <Modal open title="Booking" onClose={onClose}
@@ -553,24 +595,50 @@ export default function BookingDetail({ bookingId, onClose, onChanged, onNavigat
           <Card
             title="Account summary"
             actions={
-              canTakeMoney && status !== "Cancelled" ? (
-                <div className="flex flex-wrap gap-2">
-                  {!b.invoice && (
-                    <Button size="sm" variant="secondary" onClick={() => setInvoicing(true)}>
-                      Raise invoice
-                    </Button>
-                  )}
-                  {owes && (
-                    <Button
-                      size="sm"
-                      variant={b.invoice_stale ? "secondary" : "primary"}
-                      onClick={() => setPaying(true)}
-                    >
-                      {b.invoice_stale ? "Take payment (check total first)" : "Take payment"}
-                    </Button>
-                  )}
-                </div>
-              ) : null
+              <div className="flex flex-wrap gap-2">
+
+                {/* PDF is available only after a persisted invoice exists */}
+                {b.invoice?.invoice_id && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={downloadInvoicePdf}
+                    disabled={downloadingPdf}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <FileDown size={15} />
+                      {downloadingPdf ? "Preparing PDF..." : "Download Invoice PDF"}
+                    </span>
+                  </Button>
+                )}
+
+                {canTakeMoney && status !== "Cancelled" && (
+                  <>
+                    {!b.invoice && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setInvoicing(true)}
+                      >
+                        Raise invoice
+                      </Button>
+                    )}
+
+                    {owes && (
+                      <Button
+                        size="sm"
+                        variant={b.invoice_stale ? "secondary" : "primary"}
+                        onClick={() => setPaying(true)}
+                      >
+                        {b.invoice_stale
+                          ? "Take payment (check total first)"
+                          : "Take payment"}
+                      </Button>
+                    )}
+                  </>
+                )}
+
+              </div>
             }
           >
             <div className="space-y-1">

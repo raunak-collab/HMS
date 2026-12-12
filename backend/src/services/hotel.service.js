@@ -1,7 +1,7 @@
-
 import { pool } from "../config/db.js";
 import { notFoundError } from "../middleware/error.js";
 import { buildUpdate } from "../utils/sql.js";
+
 
 const BRANDING_COLUMNS = `
   hotel_id,
@@ -11,8 +11,13 @@ const BRANDING_COLUMNS = `
   theme_preset,
   primary_color,
   accent_color,
+  hotel_address,
+  hotel_phone,
+  gstin,
+  state,
   updated_at
 `;
+
 
 /**
  * Return branding for the authenticated hotel only.
@@ -38,13 +43,19 @@ export async function getHotelBranding(hotelId) {
  * The caller cannot choose another hotel_id.
  */
 export async function updateHotelBranding(data, hotelId) {
+
   const allowed = [
     "hotel_name",
     "logo_url",
     "theme_preset",
     "primary_color",
     "accent_color",
+    "hotel_address",
+    "hotel_phone",
+    "gstin",
+    "state",
   ];
+
 
   const { clause, values } = buildUpdate(allowed, data, 1);
 

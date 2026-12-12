@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { useResource, useMutation } from "../hooks/useResource.js";
+import { useMutation } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
 import { api } from "../lib/api.js";
 import { date, money, nights, today } from "../lib/format.js";
@@ -71,16 +71,96 @@ export default function Bookings() {
 
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
-  const list = useResource(`/bookings?limit=50${status ? `&status=${status}` : ""}`);
+
+  const [allBookings, setAllBookings] = useState([]);
+  const [bookingsLoading, setBookingsLoading] = useState(true);
+  const [bookingsError, setBookingsError] = useState("");
+
+  const [visibleCount, setVisibleCount] = useState(50);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState(null);
 
   function refresh() {
-    list.reload();
+    setVisibleCount(50);
+    setRefreshKey((current) => current + 1);
   }
 
-  const filteredBookings = (list.data?.data ?? []).filter((b) => {
+  // Fetch all pages from the backend.
+  // UI will still display only 50 bookings initially.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchAllBookings() {
+      setBookingsLoading(true);
+      setBookingsError("");
+      setAllBookings([]);
+      setVisibleCount(50);
+
+      try {
+        const firstResponse = await api.get(
+          `/bookings?limit=50&page=1${status ? `&status=${encodeURIComponent(status)}` : ""
+          }`
+        );
+
+        const firstPage = firstResponse.data;
+        const totalPages = Number(firstPage?.meta?.pages ?? 1);
+
+        let combinedBookings = firstPage?.data ?? [];
+
+        for (let page = 2; page <= totalPages; page += 1) {
+          const response = await api.get(
+            `/bookings?limit=50&page=${page}${status ? `&status=${encodeURIComponent(status)}` : ""
+            }`
+          );
+
+          combinedBookings = [
+            ...combinedBookings,
+            ...(response.data?.data ?? []),
+          ];
+        }
+
+        if (!cancelled) {
+          setAllBookings(combinedBookings);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setBookingsError(
+            error.response?.data?.message ||
+            "Could not load bookings. Please try again."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setBookingsLoading(false);
+        }
+      }
+    }
+
+    fetchAllBookings();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [status, refreshKey]);
+
+
+  function loadMoreBookings() {
+    if (loadingMore || visibleCount >= allBookings.length) return;
+
+    setLoadingMore(true);
+
+    setVisibleCount((current) =>
+      Math.min(current + 50, allBookings.length)
+    );
+
+    setLoadingMore(false);
+  } 2
+
+
+  const filteredBookings = allBookings.filter((b) => {
     const query = search.trim().toLowerCase();
 
     if (!query) return true;
@@ -107,6 +187,11 @@ export default function Bookings() {
       String(value ?? "").toLowerCase().includes(query)
     );
   });
+
+  // Search results should not be restricted by visibleCount.
+  const displayedBookings = search.trim()
+    ? filteredBookings
+    : filteredBookings.slice(0, visibleCount);
 
   const columns = [
     {
@@ -216,7 +301,9 @@ export default function Bookings() {
 
               <Select
                 value={status}
-                onChange={(e) => setStatus(e.target.value)}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                }}
                 className="w-full sm:w-40"
                 aria-label="Filter bookings by status"
               >
@@ -229,24 +316,59 @@ export default function Bookings() {
             </div>
           }
         >
-          <ErrorBanner message={list.error} onRetry={list.reload} />
+          <ErrorBanner
+            message={bookingsError}
+            onRetry={refresh}
+          />
 
-          {list.loading ? (
-            <Spinner label="Loading bookings..." />
+          {bookingsLoading ? (
+            <Spinner label="Loading all bookings..." />
           ) : (
-            <Table
-              columns={columns}
-              rows={filteredBookings}
-              keyOf={(b) => b.booking_id}
-              onRowClick={(b) => setOpenId(b.booking_id)}
-              empty={
-                search.trim()
-                  ? `No reservations found for "${search}".`
-                  : status
-                    ? `No ${status} bookings.`
-                    : "No bookings yet."
-              }
-            />
+            <>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-(--text-secondary)">
+                  {search.trim()
+                    ? `${filteredBookings.length} matching bookings found`
+                    : `Showing ${displayedBookings.length} of ${allBookings.length} bookings`}
+                </p>
+              </div>
+
+              <Table
+                columns={columns}
+                rows={displayedBookings}
+                keyOf={(b) => b.booking_id}
+                onRowClick={(b) => setOpenId(b.booking_id)}
+                empty={
+                  search.trim()
+                    ? `No reservations found for "${search}".`
+                    : status
+                      ? `No ${status} bookings.`
+                      : "No bookings yet."
+                }
+              />
+
+              {!search.trim() && visibleCount < allBookings.length && (
+                <div className="mt-5 flex justify-center border-t border-(--border) pt-5">
+                  <Button
+                    variant="outline"
+                    onClick={loadMoreBookings}
+                    disabled={loadingMore}
+                  >
+                    <Plus size={16} />
+                    Load More Bookings
+                    <span className="ml-1 text-(--text-muted)">
+                      (+{Math.min(50, allBookings.length - visibleCount)})
+                    </span>
+                  </Button>
+                </div>
+              )}
+
+              {!search.trim() && allBookings.length > 50 && visibleCount >= allBookings.length && (
+                <p className="mt-5 text-center text-xs text-(--text-muted)">
+                  All {allBookings.length} bookings are displayed.
+                </p>
+              )}
+            </>
           )}
         </Card>
       </motion.section>
