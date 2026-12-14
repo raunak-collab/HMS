@@ -176,3 +176,63 @@ export async function removeHotelLogo(hotelId) {
     client.release();
   }
 }
+
+
+
+export async function getHotelBookingEngineSettings(hotelId) {
+  const { rows } = await pool.query(
+    `SELECT
+       public_booking_enabled,
+       public_confirmation_mode,
+       public_payment_mode,
+       public_deposit_percent,
+       public_booking_window_days,
+       public_max_rooms_per_booking
+     FROM hotels
+     WHERE hotel_id = $1`,
+    [hotelId]
+  );
+
+  if (!rows[0]) {
+    throw notFoundError("Hotel not found.");
+  }
+
+  return rows[0];
+}
+
+export async function updateHotelBookingEngineSettings(data, hotelId) {
+  const { rows } = await pool.query(
+    `UPDATE hotels
+        SET
+          public_booking_enabled = $2,
+          public_confirmation_mode = $3,
+          public_payment_mode = $4,
+          public_deposit_percent = $5,
+          public_booking_window_days = $6,
+          public_max_rooms_per_booking = $7,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE hotel_id = $1
+      RETURNING
+        public_booking_enabled,
+        public_confirmation_mode,
+        public_payment_mode,
+        public_deposit_percent,
+        public_booking_window_days,
+        public_max_rooms_per_booking`,
+    [
+      hotelId,
+      data.public_booking_enabled,
+      data.public_confirmation_mode,
+      data.public_payment_mode,
+      data.public_deposit_percent,
+      data.public_booking_window_days,
+      data.public_max_rooms_per_booking,
+    ]
+  );
+
+  if (!rows[0]) {
+    throw notFoundError("Hotel not found.");
+  }
+
+  return rows[0];
+}

@@ -18,6 +18,7 @@ const PLAN_COLUMNS = `
   min_stay,
   max_stay,
   is_active,
+  is_public,
   created_at,
   updated_at
 `;
@@ -114,6 +115,7 @@ export async function updateRatePlan(ratePlanId, data, hotelId) {
     "min_stay",
     "max_stay",
     "is_active",
+    "is_public",
   ]);
 
   const updates = fields.filter((field) => allowed.has(field));

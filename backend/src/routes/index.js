@@ -33,12 +33,14 @@ import hotelRoutes from "./hotel.routes.js";
 import ratePlanRoutes from "./rate-plan.routes.js";
 
 import bookingAdditionalChargeRoutes from "./booking-additional-charge.routes.js";
+import publicBookingRoutes from "./public-booking.routes.js";
 
 
 const router = Router();
 
 // --- public / self-guarding ------------------------------------------------
 router.use("/auth", authRoutes);
+router.use("/public", publicBookingRoutes)
 
 // --- everything past this line requires a valid token ----------------------
 router.use(requireAuth);

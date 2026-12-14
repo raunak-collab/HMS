@@ -1,0 +1,617 @@
+import { pool } from "../config/db.js";
+import {
+  notFoundError,
+  badRequest,
+  conflict,
+} from "../middleware/error.js";
+import { createReservationGroupWithClient } from "./booking.service.js";
+/**
+ * Returns a hotel only when its public booking engine is enabled.
+ * All subsequent inventory and pricing queries are scoped to this hotel.
+ */
+async function getEnabledHotel(slug) {
+  const { rows } = await pool.query(
+    `SELECT
+       hotel_id,
+       hotel_name,
+       slug,
+       logo_url,
+       theme_preset,
+       primary_color,
+       accent_color,
+       hotel_address,
+       hotel_phone,
+       state,
+       public_confirmation_mode,
+       public_payment_mode,
+       public_deposit_percent,
+       public_booking_window_days,
+       public_max_rooms_per_booking
+     FROM hotels
+     WHERE slug = $1
+       AND public_booking_enabled = TRUE`,
+    [slug]
+  );
+
+  if (!rows[0]) {
+    throw notFoundError(
+      "This hotel's public booking page is unavailable."
+    );
+  }
+
+  return rows[0];
+}
+
+/**
+ * Validate stay dates using the database business date.
+ *
+ * Date arithmetic is performed by PostgreSQL to avoid UTC date
+ * mismatches caused by JavaScript's toISOString().
+ */
+async function validateStay(checkIn, checkOut, bookingWindowDays) {
+  if (
+    typeof checkIn !== "string" ||
+    typeof checkOut !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(checkIn) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(checkOut)
+  ) {
+    throw badRequest("Invalid stay dates.");
+  }
+
+  const { rows } = await pool.query(
+    `SELECT
+       CURRENT_DATE::text AS today,
+       (CURRENT_DATE + $1::integer)::text AS maximum_date,
+       ($3::date - $2::date)::integer AS nights`,
+    [bookingWindowDays, checkIn, checkOut]
+  );
+
+  const result = rows[0];
+  const nights = Number(result.nights);
+
+  if (nights <= 0) {
+    throw badRequest("Check-out must be after check-in.");
+  }
+
+  if (checkIn < result.today) {
+    throw badRequest("Check-in cannot be in the past.");
+  }
+
+  if (nights > 365) {
+    throw badRequest("A stay cannot exceed 365 nights.");
+  }
+
+  if (checkIn > result.maximum_date) {
+    throw badRequest(
+      "The selected dates are outside the booking window."
+    );
+  }
+
+  return nights;
+}
+
+export async function getPublicHotel(slug) {
+  const hotel = await getEnabledHotel(slug);
+
+  console.log("PUBLIC HOTEL RESPONSE:", JSON.stringify(hotel.body, null, 2));
+  return {
+    hotel: {
+      hotel_name: hotel.hotel_name,
+      slug: hotel.slug,
+      logo_url: hotel.logo_url,
+      theme_preset: hotel.theme_preset,
+      primary_color: hotel.primary_color,
+      accent_color: hotel.accent_color,
+      hotel_address: hotel.hotel_address,
+      hotel_phone: hotel.hotel_phone,
+      state: hotel.state,
+    },
+
+    booking_policy: {
+      confirmation_mode: hotel.public_confirmation_mode,
+      payment_mode: hotel.public_payment_mode,
+
+      deposit_percent:
+        hotel.public_payment_mode === "Deposit"
+          ? hotel.public_deposit_percent
+          : null,
+
+      booking_window_days: hotel.public_booking_window_days,
+      max_rooms_per_booking: hotel.public_max_rooms_per_booking,
+    },
+  };
+}
+
+/**
+ * Returns public room-type availability and public rate plans.
+ *
+ * Physical room IDs and room numbers are never exposed.
+ *
+ * Capacity is calculated using the actual N largest eligible rooms
+ * for each room type, where N is the requested room count.
+ *
+ * This endpoint is advisory only. Final allocation must happen
+ * transactionally with the existing booking exclusion constraint.
+ */
+export async function getPublicAvailability(slug, filters) {
+  const hotel = await getEnabledHotel(slug);
+
+  const {
+    check_in,
+    check_out,
+    adults,
+    children,
+    rooms,
+  } = filters;
+
+  const nights = await validateStay(
+    check_in,
+    check_out,
+    hotel.public_booking_window_days
+  );
+
+  if (rooms > hotel.public_max_rooms_per_booking) {
+    throw badRequest(
+      `You can book a maximum of ${hotel.public_max_rooms_per_booking} rooms at a time.`
+    );
+  }
+
+  if (adults < rooms) {
+    throw badRequest(
+      "At least one adult is required for each requested room."
+    );
+  }
+
+  const totalGuests = adults + children;
+
+  /**
+   * First identify rooms that are eligible for the requested dates.
+   *
+   * Maintenance/Cleaning room statuses are excluded.
+   * Open and InProgress maintenance tickets are excluded.
+   * Overlapping non-cancelled bookings are excluded.
+   *
+   * Reserved/Occupied statuses are not treated as permanent
+   * date-based blockers. The booking interval is the source of
+   * truth for whether a room is occupied during this stay.
+   */
+  const { rows: availability } = await pool.query(
+    `WITH room_totals AS (
+       SELECT
+         room_type,
+         COUNT(*)::integer AS total_rooms
+       FROM rooms
+       WHERE hotel_id = $1
+       GROUP BY room_type
+     ),
+
+     eligible_rooms AS (
+       SELECT
+         r.room_id,
+         r.room_type,
+         r.capacity
+       FROM rooms r
+       WHERE r.hotel_id = $1
+         AND r.status NOT IN ('Maintenance', 'Cleaning')
+
+         AND NOT EXISTS (
+           SELECT 1
+           FROM maintenance m
+           WHERE m.room_id = r.room_id
+             AND m.hotel_id = r.hotel_id
+             AND m.status IN ('Open', 'InProgress')
+         )
+
+         AND NOT EXISTS (
+           SELECT 1
+           FROM bookings b
+           WHERE b.room_id = r.room_id
+             AND b.hotel_id = r.hotel_id
+             AND b.booking_status <> 'Cancelled'
+             AND b.check_in < $3::date
+             AND COALESCE(b.released_on, b.check_out) > $2::date
+         )
+     ),
+
+     ranked_rooms AS (
+       SELECT
+         room_id,
+         room_type,
+         capacity,
+
+         ROW_NUMBER() OVER (
+           PARTITION BY room_type
+           ORDER BY capacity DESC, room_id
+         ) AS capacity_rank
+
+       FROM eligible_rooms
+     ),
+
+     inventory AS (
+       SELECT
+         room_type,
+         COUNT(*)::integer AS available_rooms,
+         MAX(capacity)::integer AS maximum_capacity,
+
+         COALESCE(
+           SUM(capacity) FILTER (
+             WHERE capacity_rank <= $4
+           ),
+           0
+         )::integer AS capacity_for_requested_rooms
+
+       FROM ranked_rooms
+       GROUP BY room_type
+     )
+
+     SELECT
+       totals.room_type,
+       totals.total_rooms,
+
+       COALESCE(
+         inventory.available_rooms, 0
+       )::integer AS available_rooms,
+
+       COALESCE(
+         inventory.maximum_capacity, 0
+       )::integer AS maximum_capacity,
+
+       COALESCE(
+         inventory.capacity_for_requested_rooms, 0
+       )::integer AS capacity_for_requested_rooms
+
+     FROM room_totals totals
+
+     LEFT JOIN inventory
+       ON inventory.room_type = totals.room_type
+
+     ORDER BY totals.room_type`,
+    [hotel.hotel_id, check_in, check_out, rooms]
+  );
+
+  /**
+   * Only active and explicitly published rate plans are returned.
+   *
+   * Each night's override is used when available.
+   * Otherwise the rate plan's base_rate is used.
+   *
+   * Prices remain decimal strings to avoid JavaScript float
+   * precision problems.
+   */
+  const { rows: ratePlans } = await pool.query(
+    `SELECT
+       rp.rate_plan_id,
+       rp.name,
+       rp.code,
+       rp.room_type,
+       rp.description,
+       rp.meal_plan,
+       rp.cancellation_type,
+       rp.cancellation_hours,
+       rp.base_rate,
+       rp.min_stay,
+       rp.max_stay,
+
+       pricing.room_total,
+       pricing.nightly_rates
+
+     FROM rate_plans rp
+
+     CROSS JOIN LATERAL (
+       SELECT
+         SUM(
+           COALESCE(d.rate, rp.base_rate)
+         )::numeric(14, 2) AS room_total,
+
+         JSON_AGG(
+           JSON_BUILD_OBJECT(
+             'stay_date', daily.stay_date,
+             'rate', COALESCE(d.rate, rp.base_rate)::text
+           )
+           ORDER BY daily.stay_date
+         ) AS nightly_rates
+
+       FROM (
+         SELECT
+           gs.stay_date::date AS stay_date
+
+         FROM GENERATE_SERIES(
+           $2::date::timestamp,
+           ($3::date - 1)::timestamp,
+           INTERVAL '1 day'
+         ) AS gs(stay_date)
+       ) daily
+
+       LEFT JOIN rate_plan_daily_rates d
+         ON d.hotel_id = rp.hotel_id
+        AND d.rate_plan_id = rp.rate_plan_id
+        AND d.stay_date = daily.stay_date
+
+     ) pricing
+
+     WHERE rp.hotel_id = $1
+       AND rp.is_active = TRUE
+       AND rp.is_public = TRUE
+       AND rp.min_stay <= $4
+       AND (
+         rp.max_stay IS NULL
+         OR rp.max_stay >= $4
+       )
+       AND pricing.room_total IS NOT NULL
+
+     ORDER BY rp.room_type, rp.base_rate`,
+    [hotel.hotel_id, check_in, check_out, nights]
+  );
+
+  /**
+   * A room type is returned only when:
+   * 1. At least the requested number of rooms is available.
+   * 2. The requested guests fit into the N largest eligible rooms.
+   * 3. At least one valid public rate plan exists.
+   */
+  const availableTypes = availability
+    .filter((item) => {
+      return (
+        Number(item.available_rooms) >= rooms &&
+        Number(item.capacity_for_requested_rooms) >= totalGuests
+      );
+    })
+    .map((item) => {
+      const matchingPlans = ratePlans
+        .filter((plan) => plan.room_type === item.room_type)
+        .map((plan) => ({
+          ...plan,
+          base_rate: String(plan.base_rate),
+          room_total: String(plan.room_total),
+          nightly_rates: plan.nightly_rates,
+        }));
+
+      return {
+        room_type: item.room_type,
+        total_rooms: Number(item.total_rooms),
+        available_rooms: Number(item.available_rooms),
+        maximum_capacity: Number(item.maximum_capacity),
+        capacity_for_requested_rooms: Number(
+          item.capacity_for_requested_rooms
+        ),
+        rate_plans: matchingPlans,
+      };
+    })
+    .filter((item) => item.rate_plans.length > 0);
+
+  return {
+    stay: {
+      check_in,
+      check_out,
+      nights,
+      adults,
+      children,
+      rooms,
+      total_guests: totalGuests,
+    },
+
+    room_types: availableTypes,
+  };
+}
+
+
+
+/**
+ * Public reservation creation.
+ *
+ * Guest + reservation group + individual room bookings are committed
+ * in one transaction. Room IDs are selected internally and never
+ * returned to the public customer.
+ */
+export async function createPublicReservation(slug, data) {
+  const hotel = await getEnabledHotel(slug);
+
+  const nights = await validateStay(
+    data.check_in,
+    data.check_out,
+    hotel.public_booking_window_days
+  );
+
+  if (data.rooms.length > hotel.public_max_rooms_per_booking) {
+    throw badRequest(
+      `You can book a maximum of ${hotel.public_max_rooms_per_booking} rooms.`
+    );
+  }
+
+  if (data.rooms.reduce((sum, room) => sum + room.adults, 0) < data.rooms.length) {
+    throw badRequest("At least one adult is required in each room.");
+  }
+
+  // Do not create fake Pending or Paid bookings.
+  if (hotel.public_confirmation_mode !== "Instant") {
+    throw badRequest(
+      "Manual confirmation is not available yet. Please contact the hotel."
+    );
+  }
+
+  if (hotel.public_payment_mode !== "None") {
+    throw badRequest(
+      "Online payment is not configured yet. Please contact the hotel."
+    );
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Recheck public access and policy inside the transaction.
+    const { rows: currentHotels } = await client.query(
+      `SELECT hotel_id,
+              public_confirmation_mode,
+              public_payment_mode,
+              public_max_rooms_per_booking,
+              public_booking_window_days
+         FROM hotels
+        WHERE hotel_id = $1
+          AND slug = $2
+          AND public_booking_enabled = TRUE
+        FOR SHARE`,
+      [hotel.hotel_id, slug]
+    );
+
+    const currentHotel = currentHotels[0];
+
+    if (!currentHotel) {
+      throw notFoundError("This hotel's public booking page is unavailable.");
+    }
+
+    if (
+      currentHotel.public_confirmation_mode !== "Instant" ||
+      currentHotel.public_payment_mode !== "None"
+    ) {
+      throw badRequest(
+        "This hotel's current public booking settings do not support direct confirmation."
+      );
+    }
+
+    if (data.rooms.length > currentHotel.public_max_rooms_per_booking) {
+      throw badRequest("The requested room count exceeds the hotel limit.");
+    }
+
+    // Allocate one physical room for each requested room type.
+    // SKIP LOCKED prevents concurrent requests from selecting the same
+    // room row while another transaction is allocating it.
+    const allocatedRoomIds = [];
+    const allocatedRooms = [];
+
+    for (const requestedRoom of data.rooms) {
+      const totalGuests =
+        requestedRoom.adults + requestedRoom.children;
+
+      const { rows: availableRooms } = await client.query(
+        `SELECT r.room_id, r.room_type, r.capacity
+           FROM rooms r
+          WHERE r.hotel_id = $1
+            AND r.room_type = $2
+            AND r.capacity >= $3
+            AND r.status NOT IN ('Maintenance', 'Cleaning')
+
+            AND NOT (r.room_id = ANY($4::int[]))
+
+            AND NOT EXISTS (
+              SELECT 1
+                FROM maintenance m
+               WHERE m.room_id = r.room_id
+                 AND m.hotel_id = r.hotel_id
+                 AND m.status IN ('Open', 'InProgress')
+            )
+
+            AND NOT EXISTS (
+              SELECT 1
+                FROM bookings b
+               WHERE b.room_id = r.room_id
+                 AND b.hotel_id = r.hotel_id
+                 AND b.booking_status <> 'Cancelled'
+                 AND b.check_in < $6::date
+                 AND COALESCE(b.released_on, b.check_out) > $5::date
+            )
+
+          ORDER BY r.capacity ASC, r.room_id
+          LIMIT 1
+          FOR UPDATE OF r SKIP LOCKED`,
+        [
+          hotel.hotel_id,
+          requestedRoom.room_type,
+          totalGuests,
+          allocatedRoomIds,
+          data.check_in,
+          data.check_out,
+        ]
+      );
+
+      if (!availableRooms[0]) {
+        throw conflict(
+          `No available ${requestedRoom.room_type} room can accommodate the requested guests for these dates.`
+        );
+      }
+
+      const room = availableRooms[0];
+
+      allocatedRoomIds.push(room.room_id);
+
+      allocatedRooms.push({
+        ...requestedRoom,
+        room_id: room.room_id,
+      });
+    }
+
+    // Public booking creates a new guest record.
+    // It does not force-merge a phone-number match with another guest.
+    const { rows: guestRows } = await client.query(
+      `INSERT INTO guests
+         (hotel_id, full_name, phone, email, address, id_type, id_number)
+       VALUES ($1, $2, $3, $4, $5, NULL, NULL)
+       RETURNING guest_id`,
+      [
+        hotel.hotel_id,
+        data.guest.full_name,
+        data.guest.phone,
+        data.guest.email,
+        data.guest.address,
+      ]
+    );
+
+    const guestId = guestRows[0].guest_id;
+
+    const group = await createReservationGroupWithClient(
+      client,
+      {
+        guest_id: guestId,
+        check_in: data.check_in,
+        check_out: data.check_out,
+        source: "Website",
+        rooms: allocatedRooms,
+      },
+      hotel.hotel_id,
+      null,
+      { requirePublicRatePlans: true }
+    );
+
+    // Calculate the total in PostgreSQL NUMERIC, not JS floating point.
+    const { rows: totals } = await client.query(
+      `SELECT
+         COALESCE(
+           SUM((rate_plan_snapshot->>'room_total')::numeric),
+           0
+         )::text AS total_room_amount
+       FROM bookings
+       WHERE hotel_id = $1
+         AND reservation_group_id = $2`,
+      [hotel.hotel_id, group.reservation_group_id]
+    );
+
+    await client.query("COMMIT");
+
+    // Do not expose guest IDs, room IDs or internal booking IDs.
+    return {
+      reservation_reference: group.group_reference,
+      check_in: data.check_in,
+      check_out: data.check_out,
+      nights,
+      room_count: group.room_count,
+      booking_status: "Confirmed",
+      source: "Website",
+      total_room_amount: totals[0].total_room_amount,
+      currency: "hotel_default",
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+
+    // Existing exclusion constraint remains the final concurrency guard.
+    if (err.code === "23P01") {
+      throw conflict(
+        "Room availability changed while completing your reservation. Please search again."
+      );
+    }
+
+    throw err;
+  } finally {
+    client.release();
+  }
+}

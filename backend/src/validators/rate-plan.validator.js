@@ -72,9 +72,9 @@ export function validateCreateRatePlan(body = {}) {
       body.description === undefined || body.description === null
         ? null
         : str(body.description, "description", {
-            max: 1000,
-            min: 0,
-          }),
+          max: 1000,
+          min: 0,
+        }),
 
     meal_plan:
       body.meal_plan === undefined
@@ -85,18 +85,18 @@ export function validateCreateRatePlan(body = {}) {
       body.cancellation_type === undefined
         ? "Flexible"
         : oneOf(
-            body.cancellation_type,
-            "cancellation_type",
-            CANCELLATION_TYPES
-          ),
+          body.cancellation_type,
+          "cancellation_type",
+          CANCELLATION_TYPES
+        ),
 
     cancellation_hours:
       body.cancellation_hours === undefined
         ? 24
         : int(body.cancellation_hours, "cancellation_hours", {
-            min: 0,
-            max: 720,
-          }),
+          min: 0,
+          max: 720,
+        }),
 
     base_rate: decimal(body.base_rate, "base_rate", { min: 0.01 }),
 
@@ -107,6 +107,14 @@ export function validateCreateRatePlan(body = {}) {
 
 export function validateUpdateRatePlan(body = {}) {
   const clean = {};
+
+  if (body.is_public !== undefined) {
+    if (typeof body.is_public !== "boolean") {
+      throw badRequest("is_public must be true or false.");
+    }
+
+    clean.is_public = body.is_public;
+  }
 
   if (body.name !== undefined) {
     clean.name = str(body.name, "name", { max: 80 });
@@ -129,9 +137,9 @@ export function validateUpdateRatePlan(body = {}) {
       body.description === null
         ? null
         : str(body.description, "description", {
-            max: 1000,
-            min: 0,
-          });
+          max: 1000,
+          min: 0,
+        });
   }
 
   if (body.meal_plan !== undefined) {
@@ -172,9 +180,9 @@ export function validateUpdateRatePlan(body = {}) {
       body.max_stay === null
         ? null
         : int(body.max_stay, "max_stay", {
-            min: 1,
-            max: 365,
-          });
+          min: 1,
+          max: 365,
+        });
   }
 
   if (body.is_active !== undefined) {

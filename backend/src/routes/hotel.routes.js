@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 import * as controller from "../controllers/hotel.controller.js";
 import { requireRole } from "../middleware/auth.js";
@@ -29,6 +28,18 @@ router.delete(
   "/branding/logo",
   requireRole(),
   controller.removeLogo
+);
+
+router.get(
+  "/booking-engine",
+  requireRole(),
+  controller.getBookingEngineSettings
+);
+
+router.put(
+  "/booking-engine",
+  requireRole(),
+  controller.updateBookingEngineSettings
 );
 
 export default router;

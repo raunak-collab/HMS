@@ -563,21 +563,21 @@ b.guest_id, b.room_id, b.check_in, b.check_out,
  * Build an immutable pricing snapshot for a booking.
  * All prices and totals are calculated by PostgreSQL (NUMERIC), not JS floats.
  */
-async function buildRatePlanSnapshot(client, data, hotelId) {
+async function buildRatePlanSnapshot(client, data, hotelId, { requirePublic = false } = {}) {
   if (!data.rate_plan_id) return null;
 
   const { rows: plans } = await client.query(
     `SELECT rate_plan_id, name, code, room_type, meal_plan,
-            cancellation_type, cancellation_hours,
-            base_rate, min_stay, max_stay
-       FROM rate_plans
-      WHERE rate_plan_id = $1
-        AND hotel_id = $2
-        AND is_active = TRUE
-      FOR SHARE`,
-    [data.rate_plan_id, hotelId],
+          cancellation_type, cancellation_hours,
+          base_rate, min_stay, max_stay
+     FROM rate_plans
+    WHERE rate_plan_id = $1
+      AND hotel_id = $2
+      AND is_active = TRUE
+      AND ($3::boolean = FALSE OR is_public = TRUE)
+    FOR SHARE`,
+    [data.rate_plan_id, hotelId, requirePublic]
   );
-
   const plan = plans[0];
 
   if (!plan) {
@@ -895,7 +895,7 @@ export async function createBooking(data, hotelId, actorId) {
 
     const { rows: dateCheck } = await client.query(
       `SELECT $1::date < CURRENT_DATE AS is_past`,
-      [data.check_in],
+      [data.check_in]
     );
 
     if (dateCheck[0].is_past) {
@@ -905,11 +905,11 @@ export async function createBooking(data, hotelId, actorId) {
     // Existing guest, room, capacity and maintenance validations.
     await assertBookingValid(client, data, { hotelId });
 
-    // If a rate plan was selected, calculate and freeze its terms now.
+    // Freeze selected rate plan terms.
     const ratePlanSnapshot = await buildRatePlanSnapshot(
       client,
       data,
-      hotelId,
+      hotelId
     );
 
     const pricingOverrideSnapshot = data.pricing_override
@@ -927,8 +927,8 @@ export async function createBooking(data, hotelId, actorId) {
          (hotel_id, guest_id, room_id, check_in, check_out,
           adults, children, special_request,
           rate_plan_id, rate_plan_snapshot,
-          pricing_override_snapshot)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          pricing_override_snapshot, reservation_group_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING ${RETURNING}`,
       [
         hotelId,
@@ -942,13 +942,16 @@ export async function createBooking(data, hotelId, actorId) {
         ratePlanSnapshot?.rate_plan_id ?? null,
         ratePlanSnapshot,
         pricingOverrideSnapshot,
+        null, // Legacy single-room booking has no reservation group.
       ]
     );
+
+    const booking = rows[0];
 
     if (pricingOverrideSnapshot) {
       await recordPricingAudit(
         client,
-        rows[0].booking_id,
+        booking.booking_id,
         "RateOverride",
         null,
         pricingOverrideSnapshot,
@@ -959,7 +962,7 @@ export async function createBooking(data, hotelId, actorId) {
       if (Number(pricingOverrideSnapshot.discount_amount) > 0) {
         await recordPricingAudit(
           client,
-          rows[0].booking_id,
+          booking.booking_id,
           "DiscountApplied",
           null,
           pricingOverrideSnapshot,
@@ -969,7 +972,7 @@ export async function createBooking(data, hotelId, actorId) {
       }
     }
 
-    // Preserve the existing room-status behavior.
+    // Preserve existing room-status behavior.
     await client.query(
       `UPDATE rooms
           SET status = 'Reserved'
@@ -977,11 +980,12 @@ export async function createBooking(data, hotelId, actorId) {
           AND hotel_id = $3
           AND status = 'Available'
           AND $2::date = CURRENT_DATE`,
-      [data.room_id, data.check_in, hotelId],
+      [data.room_id, data.check_in, hotelId]
     );
 
     await client.query("COMMIT");
-    return rows[0];
+
+    return booking;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -989,7 +993,6 @@ export async function createBooking(data, hotelId, actorId) {
     client.release();
   }
 }
-
 
 
 /**
@@ -1002,164 +1005,149 @@ export async function createBooking(data, hotelId, actorId) {
  * If any room fails validation or the database rejects an overlapping
  * booking, the complete group is rolled back.
  */
+
+/**
+ * Create a reservation group using an existing transaction client.
+ *
+ * Public and Front Desk flows share the same booking creation logic.
+ * The caller owns BEGIN / COMMIT / ROLLBACK.
+ */
+export async function createReservationGroupWithClient(
+  client,
+  data,
+  hotelId,
+  actorId,
+  { requirePublicRatePlans = false } = {}
+) {
+  const { rows: dateCheck } = await client.query(
+    `SELECT $1::date < CURRENT_DATE AS is_past`,
+    [data.check_in]
+  );
+
+  if (dateCheck[0].is_past) {
+    throw badRequest("check_in cannot be before today.");
+  }
+
+  const groupReference =
+    `RG-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+
+  const { rows: groupRows } = await client.query(
+    `INSERT INTO reservation_groups
+       (hotel_id, group_reference, guest_id,
+        check_in, check_out, source, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING
+       reservation_group_id,
+       group_reference,
+       guest_id,
+       check_in,
+       check_out,
+       source,
+       created_at`,
+    [
+      hotelId,
+      groupReference,
+      data.guest_id,
+      data.check_in,
+      data.check_out,
+      data.source,
+      actorId ?? null,
+    ]
+  );
+
+  const group = groupRows[0];
+  const createdBookings = [];
+
+  for (const roomData of data.rooms) {
+    const bookingData = {
+      guest_id: data.guest_id,
+      room_id: roomData.room_id,
+      check_in: data.check_in,
+      check_out: data.check_out,
+      adults: roomData.adults,
+      children: roomData.children,
+      special_request: roomData.special_request,
+      rate_plan_id: roomData.rate_plan_id,
+      pricing_override: null,
+    };
+
+    await assertBookingValid(client, bookingData, { hotelId });
+
+    const ratePlanSnapshot = await buildRatePlanSnapshot(
+      client,
+      bookingData,
+      hotelId,
+      { requirePublic: requirePublicRatePlans }
+    );
+
+    const { rows: bookingRows } = await client.query(
+      `INSERT INTO bookings
+         (hotel_id, guest_id, room_id, check_in, check_out,
+          adults, children, special_request,
+          rate_plan_id, rate_plan_snapshot,
+          pricing_override_snapshot, reservation_group_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL, $11)
+       RETURNING ${RETURNING}`,
+      [
+        hotelId,
+        bookingData.guest_id,
+        bookingData.room_id,
+        bookingData.check_in,
+        bookingData.check_out,
+        bookingData.adults,
+        bookingData.children,
+        bookingData.special_request,
+        ratePlanSnapshot?.rate_plan_id ?? null,
+        ratePlanSnapshot,
+        group.reservation_group_id,
+      ]
+    );
+
+    const booking = bookingRows[0];
+
+    await client.query(
+      `UPDATE rooms
+          SET status = 'Reserved'
+        WHERE room_id = $1
+          AND hotel_id = $3
+          AND status = 'Available'
+          AND $2::date = CURRENT_DATE`,
+      [bookingData.room_id, bookingData.check_in, hotelId]
+    );
+
+    createdBookings.push({
+      ...booking,
+      reservation_group_id: group.reservation_group_id,
+    });
+  }
+
+  return {
+    ...group,
+    bookings: createdBookings,
+    room_count: createdBookings.length,
+  };
+}
+
+/**
+ * Existing Front Desk API preserved.
+ * It still owns its transaction exactly as before.
+ */
 export async function createReservationGroup(data, hotelId, actorId) {
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    // A new reservation cannot start in the past.
-    const { rows: dateCheck } = await client.query(
-      `SELECT $1::date < CURRENT_DATE AS is_past`,
-      [data.check_in],
+    const result = await createReservationGroupWithClient(
+      client,
+      data,
+      hotelId,
+      actorId
     );
-
-    if (dateCheck[0].is_past) {
-      throw badRequest("check_in cannot be before today.");
-    }
-
-    // Generate a unique, human-readable group reference.
-    const groupReference =
-      `RG-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
-
-    // Create the parent reservation group.
-    const { rows: groupRows } = await client.query(
-      `INSERT INTO reservation_groups
-         (hotel_id, group_reference, guest_id,
-          check_in, check_out, source, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING
-         reservation_group_id,
-         group_reference,
-         guest_id,
-         check_in,
-         check_out,
-         source,
-         created_at`,
-      [
-        hotelId,
-        groupReference,
-        data.guest_id,
-        data.check_in,
-        data.check_out,
-        data.source,
-        actorId ?? null,
-      ],
-    );
-
-    const group = groupRows[0];
-    const createdBookings = [];
-
-    // Create one independent booking for every selected room.
-    for (const roomData of data.rooms) {
-      const bookingData = {
-        guest_id: data.guest_id,
-        room_id: roomData.room_id,
-        check_in: data.check_in,
-        check_out: data.check_out,
-        adults: roomData.adults,
-        children: roomData.children,
-        special_request: roomData.special_request,
-        rate_plan_id: roomData.rate_plan_id,
-        pricing_override: roomData.pricing_override,
-      };
-
-      // Reuse existing guest, room, capacity and maintenance rules.
-      await assertBookingValid(client, bookingData, { hotelId });
-
-      // Freeze the selected rate plan for this room, if supplied.
-      const ratePlanSnapshot = await buildRatePlanSnapshot(
-        client,
-        bookingData,
-        hotelId,
-      );
-
-      // Calculate and freeze any guest-specific pricing override.
-      const pricingOverrideSnapshot = bookingData.pricing_override
-        ? await buildPricingOverrideSnapshot(
-          client,
-          bookingData,
-          ratePlanSnapshot,
-          hotelId,
-          bookingData.pricing_override,
-        )
-        : null;
-
-      const { rows: bookingRows } = await client.query(
-        `INSERT INTO bookings
-           (hotel_id, guest_id, room_id, check_in, check_out,
-            adults, children, special_request,
-            rate_plan_id, rate_plan_snapshot,
-            pricing_override_snapshot, reservation_group_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-         RETURNING ${RETURNING}`,
-        [
-          hotelId,
-          bookingData.guest_id,
-          bookingData.room_id,
-          bookingData.check_in,
-          bookingData.check_out,
-          bookingData.adults,
-          bookingData.children,
-          bookingData.special_request,
-          ratePlanSnapshot?.rate_plan_id ?? null,
-          ratePlanSnapshot,
-          pricingOverrideSnapshot,
-          group.reservation_group_id,
-        ],
-      );
-
-      const booking = bookingRows[0];
-
-      // Preserve the existing booking-level pricing audit trail.
-      if (pricingOverrideSnapshot) {
-        await recordPricingAudit(
-          client,
-          booking.booking_id,
-          "RateOverride",
-          null,
-          pricingOverrideSnapshot,
-          bookingData.pricing_override.reason,
-          actorId,
-        );
-
-        if (Number(pricingOverrideSnapshot.discount_amount) > 0) {
-          await recordPricingAudit(
-            client,
-            booking.booking_id,
-            "DiscountApplied",
-            null,
-            pricingOverrideSnapshot,
-            bookingData.pricing_override.reason,
-            actorId,
-          );
-        }
-      }
-
-      // Preserve the existing same-day room status behavior.
-      await client.query(
-        `UPDATE rooms
-            SET status = 'Reserved'
-          WHERE room_id = $1
-            AND hotel_id = $3
-            AND status = 'Available'
-            AND $2::date = CURRENT_DATE`,
-        [bookingData.room_id, bookingData.check_in, hotelId],
-      );
-
-      createdBookings.push({
-        ...booking,
-        reservation_group_id: group.reservation_group_id,
-      });
-    }
 
     await client.query("COMMIT");
 
-    return {
-      ...group,
-      bookings: createdBookings,
-      room_count: createdBookings.length,
-    };
+    return result;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -1167,6 +1155,7 @@ export async function createReservationGroup(data, hotelId, actorId) {
     client.release();
   }
 }
+
 
 
 
