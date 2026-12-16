@@ -26,6 +26,7 @@ import RatePlans from "./pages/RatePlans.jsx";
 import CheckIn from "./pages/CheckIn.jsx";
 import CheckOut from "./pages/CheckOut.jsx";
 import PublicHotel from "./pages/public-booking/PublicHotel.jsx";
+import PublicReservationLookup from "./pages/public-booking/PublicReservationLookup.jsx";
 
 /**
  * The route table.
@@ -85,6 +86,10 @@ export default function App() {
 
       <Route path="/book/:slug" element={<PublicHotel />} />
       <Route path="/book/:slug/rooms" element={<PublicHotel />} />
+      <Route
+        path="/book/:slug/lookup"
+        element={<PublicReservationLookup />}
+      />
 
       <Route
         element={

@@ -4,7 +4,7 @@ import {
   int,
   str,
 } from "../validators/common.js";
-import { validatePublicReservation } from "../validators/public-booking.validator.js";
+import { validatePublicReservation, validatePublicReservationLookup } from "../validators/public-booking.validator.js";
 
 export async function hotel(req, res) {
   const slug = str(req.params.slug, "slug", { max: 180 });
@@ -50,5 +50,21 @@ export async function createReservation(req, res) {
   res.status(201).json({
     message: "Reservation confirmed successfully.",
     reservation: result,
+  });
+}
+
+
+export async function lookupReservation(req, res) {
+  const slug = str(req.params.slug, "slug", { max: 180 });
+
+  const payload = validatePublicReservationLookup(req.body);
+
+  const reservation = await publicBooking.lookupPublicReservation(
+    slug,
+    payload
+  );
+
+  res.json({
+    reservation,
   });
 }

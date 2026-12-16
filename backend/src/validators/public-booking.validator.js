@@ -21,6 +21,66 @@ function optionalText(value, field, max) {
   return result || null;
 }
 
+
+function normalizePhone(raw) {
+  const cleaned = String(raw).trim();
+
+  // Allow digits, spaces, brackets, dots, hyphens
+  // and an optional leading plus only.
+  if (!/^\+?[0-9\s().-]+$/.test(cleaned)) {
+    throw badRequest("Enter a valid phone number.");
+  }
+
+  const hasPlus = cleaned.startsWith("+");
+  const digits = cleaned.replace(/\D/g, "");
+
+  if (digits.length < 7 || digits.length > 15) {
+    throw badRequest("Enter a valid phone number.");
+  }
+
+  // International format
+  if (hasPlus) {
+    if (digits.startsWith("0")) {
+      throw badRequest("Enter a valid phone number.");
+    }
+
+    return `+${digits}`;
+  }
+
+  // Indian local format: exactly 10 digits
+  if (digits.length === 10) {
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      throw badRequest("Enter a valid phone number.");
+    }
+
+    return `+91${digits}`;
+  }
+
+  // Indian format with leading 0: 11 digits
+  if (digits.length === 11 && digits.startsWith("0")) {
+    const local = digits.slice(1);
+
+    if (!/^[6-9]\d{9}$/.test(local)) {
+      throw badRequest("Enter a valid phone number.");
+    }
+
+    return `+91${local}`;
+  }
+
+  // Indian format with country code 91: 12 digits
+  if (digits.length === 12 && digits.startsWith("91")) {
+    const local = digits.slice(2);
+
+    if (!/^[6-9]\d{9}$/.test(local)) {
+      throw badRequest("Enter a valid phone number.");
+    }
+
+    return `+91${local}`;
+  }
+
+  throw badRequest("Enter a valid phone number.");
+}
+
 export function validatePublicReservation(body = {}) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw badRequest("Invalid reservation request.");
@@ -36,16 +96,10 @@ export function validatePublicReservation(body = {}) {
     max: 120,
   });
 
-  const phone = str(guest.phone, "phone", {
-    max: 25,
-  });
+  const phone = normalizePhone(str(guest.phone, "phone", { max: 25 }));
 
   const email = optionalText(guest.email, "email", 180);
   const address = optionalText(guest.address, "address", 500);
-
-  if (!/^\+?[0-9\s().-]{7,25}$/.test(phone)) {
-    throw badRequest("Enter a valid phone number.");
-  }
 
   if (
     email &&
@@ -116,5 +170,28 @@ export function validatePublicReservation(body = {}) {
     check_in,
     check_out,
     rooms,
+  };
+}
+
+export function validatePublicReservationLookup(body = {}) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw badRequest("Invalid lookup request.");
+  }
+
+  const reservation_reference = str(
+    body.reservation_reference,
+    "reservation_reference",
+    { max: 40 }
+  ).toUpperCase();
+
+  const phone = normalizePhone(str(body.phone, "phone", { max: 25 }));
+
+  if (!/^RG-[A-F0-9]{8,32}$/i.test(reservation_reference)) {
+    throw badRequest("Invalid reservation reference.");
+  }
+  
+  return {
+    reservation_reference,
+    phone,
   };
 }

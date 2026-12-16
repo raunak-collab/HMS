@@ -13,6 +13,7 @@
  */
 
 import { BASE, signIn, authHeaders } from "./test-helpers.js";
+import { pool } from "./src/config/db.js";
 
 let passed = 0;
 let failed = 0;
@@ -808,6 +809,7 @@ async function main() {
         tampered.status === 201
     );
 
+
     // ----------------------------------------------------------
     // 14. Concurrent booking protection
     // ----------------------------------------------------------
@@ -817,13 +819,13 @@ async function main() {
     const concurrentIn = day(60);
     const concurrentOut = day(62);
 
-    const concurrentPayload = () => ({
+    const concurrentPayload = (index) => ({
         check_in: concurrentIn,
         check_out: concurrentOut,
         guest: {
-            full_name: `Concurrent Guest ${tag}`,
-            phone: `7${String(Date.now()).slice(-9)}`,
-            email: `concurrent-${tag}@example.com`,
+            full_name: `Concurrent Guest ${tag} ${index}`,
+            phone: `7${String(Date.now() + index).slice(-9)}`,
+            email: `concurrent-${tag}-${index}@example.com`,
         },
         rooms: [
             {
@@ -835,23 +837,9 @@ async function main() {
         ],
     });
 
-    // Use one room for this test by first occupying all but one
-    // would require controlling allocator selection. Therefore,
-    // the assertion below checks only that the API does not
-    // return successful duplicate public references.
     const concurrentResults = await Promise.all([
-        call(
-            "POST",
-            publicPath("/reservations"),
-            concurrentPayload(),
-            false
-        ),
-        call(
-            "POST",
-            publicPath("/reservations"),
-            concurrentPayload(),
-            false
-        ),
+        call("POST", publicPath("/reservations"), concurrentPayload(1), false),
+        call("POST", publicPath("/reservations"), concurrentPayload(2), false),
     ]);
 
     const successfulConcurrent = concurrentResults.filter(
@@ -859,17 +847,12 @@ async function main() {
     );
 
     const concurrentReferences = successfulConcurrent
-        .map(
-            (result) =>
-                result.body?.reservation?.reservation_reference
-        )
+        .map((result) => result.body?.reservation?.reservation_reference)
         .filter(Boolean);
 
     check(
         "Concurrent requests return valid API responses",
-        concurrentResults.every(
-            (result) => [201, 409].includes(result.status)
-        ),
+        concurrentResults.every((result) => [201, 409].includes(result.status)),
         JSON.stringify(concurrentResults)
     );
 
@@ -880,10 +863,189 @@ async function main() {
         JSON.stringify(concurrentResults)
     );
 
+    // Verify actual physical room allocations directly in PostgreSQL.
+    // Room IDs are never exposed through the public API.
+    let concurrentBookingRows = [];
+
+    if (concurrentReferences.length > 0) {
+        const { rows } = await pool.query(
+            `SELECT
+          rg.group_reference,
+          b.room_id,
+          b.check_in,
+          b.check_out,
+          b.booking_status
+       FROM reservation_groups rg
+       JOIN bookings b
+         ON b.reservation_group_id = rg.reservation_group_id
+        AND b.hotel_id = rg.hotel_id
+       WHERE rg.group_reference = ANY($1::text[])
+       ORDER BY rg.group_reference, b.room_id`,
+            [concurrentReferences]
+        );
+
+        concurrentBookingRows = rows;
+    }
+
+    check(
+        "Every successful concurrent reservation has a persisted room allocation",
+        concurrentBookingRows.length === successfulConcurrent.length &&
+        concurrentBookingRows.every((row) => row.room_id != null),
+        JSON.stringify(concurrentBookingRows)
+    );
+
+    const concurrentRoomIds = concurrentBookingRows.map(
+        (row) => String(row.room_id)
+    );
+
+    check(
+        "Concurrent reservations never allocate the same physical room",
+        new Set(concurrentRoomIds).size === concurrentRoomIds.length,
+        JSON.stringify(concurrentBookingRows)
+    );
+
+    check(
+        "Concurrent reservations have the requested stay dates",
+        concurrentBookingRows.every(
+            (row) =>
+                String(row.check_in).slice(0, 10) === concurrentIn &&
+                String(row.check_out).slice(0, 10) === concurrentOut
+        ),
+        JSON.stringify(concurrentBookingRows)
+    );
+
+
     console.log("\nTest hotel slug:", hotelSlug);
     console.log("Public rate plan ID:", publicPlan.rate_plan_id);
     console.log("Private rate plan ID:", privatePlan.rate_plan_id);
     console.log("Test stay:", checkIn, "to", checkOut);
+
+
+
+    // ----------------------------------------------------------
+    // 15. Atomic rollback protection
+    // ----------------------------------------------------------
+
+    console.log("\n--- Atomic rollback protection ---");
+
+    const rollbackIn = day(90);
+    const rollbackOut = day(92);
+
+    const rollbackEmail = `rollback-${tag}@example.com`;
+
+    // Both rooms use a valid room type.
+    // First rate plan is public; second rate plan is private.
+    // This forces failure during reservation creation,
+    // after physical room allocation and guest insertion.
+    const rollbackPayload = {
+        check_in: rollbackIn,
+        check_out: rollbackOut,
+        guest: {
+            full_name: `Rollback Guest ${tag}`,
+            phone: `8${String(Date.now()).slice(-9)}`,
+            email: rollbackEmail,
+            address: "Rollback Test",
+        },
+        rooms: [
+            {
+                room_type: "Standard",
+                rate_plan_id: publicPlan.rate_plan_id,
+                adults: 2,
+                children: 0,
+            },
+            {
+                room_type: "Standard",
+                rate_plan_id: privatePlan.rate_plan_id,
+                adults: 2,
+                children: 0,
+            },
+        ],
+    };
+
+    const rollbackResult = await call(
+        "POST",
+        publicPath("/reservations"),
+        rollbackPayload,
+        false
+    );
+
+    check(
+        "Reservation fails when a private rate plan is included",
+        rollbackResult.status === 400,
+        JSON.stringify(rollbackResult)
+    );
+
+    // Resolve the correct hotel ID using the test hotel slug.
+    const rollbackHotelResult = await pool.query(
+        `SELECT hotel_id
+           FROM hotels
+          WHERE slug = $1`,
+        [hotelSlug]
+    );
+
+    const rollbackHotelId = rollbackHotelResult.rows[0]?.hotel_id;
+
+    if (!rollbackHotelId) {
+        throw new Error("Could not resolve hotel ID for rollback test.");
+    }
+
+    // Verify guest insertion was rolled back.
+    const rollbackGuestResult = await pool.query(
+        `SELECT guest_id
+           FROM guests
+          WHERE hotel_id = $1
+            AND email = $2`,
+        [rollbackHotelId, rollbackEmail]
+    );
+
+    check(
+        "Failed transaction leaves no guest record",
+        rollbackGuestResult.rows.length === 0,
+        JSON.stringify(rollbackGuestResult.rows)
+    );
+
+    // Verify reservation group was rolled back.
+    const rollbackGroupResult = await pool.query(
+        `SELECT reservation_group_id
+           FROM reservation_groups
+          WHERE hotel_id = $1
+            AND guest_id IN (
+                SELECT guest_id
+                  FROM guests
+                 WHERE hotel_id = $1
+                   AND email = $2
+            )`,
+        [rollbackHotelId, rollbackEmail]
+    );
+
+    check(
+        "Failed transaction leaves no reservation group",
+        rollbackGroupResult.rows.length === 0,
+        JSON.stringify(rollbackGroupResult.rows)
+    );
+
+    // Verify child booking records were rolled back.
+    const rollbackBookingResult = await pool.query(
+        `SELECT booking_id
+           FROM bookings
+          WHERE hotel_id = $1
+            AND reservation_group_id IN (
+                SELECT rg.reservation_group_id
+                  FROM reservation_groups rg
+                  JOIN guests g
+                    ON g.guest_id = rg.guest_id
+                   AND g.hotel_id = rg.hotel_id
+                 WHERE rg.hotel_id = $1
+                   AND g.email = $2
+            )`,
+        [rollbackHotelId, rollbackEmail]
+    );
+
+    check(
+        "Failed transaction leaves no child bookings",
+        rollbackBookingResult.rows.length === 0,
+        JSON.stringify(rollbackBookingResult.rows)
+    );
 
 }
 

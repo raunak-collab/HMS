@@ -6,9 +6,16 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import {
-  CORS_ORIGINS, IS_PRODUCTION,
-  AUTH_RATE_WINDOW_MS, AUTH_RATE_MAX,
-  API_RATE_WINDOW_MS, API_RATE_MAX,
+  CORS_ORIGINS,
+  IS_PRODUCTION,
+  AUTH_RATE_WINDOW_MS,
+  AUTH_RATE_MAX,
+  API_RATE_WINDOW_MS,
+  API_RATE_MAX,
+  PUBLIC_LOOKUP_RATE_WINDOW_MS,
+  PUBLIC_LOOKUP_RATE_MAX,
+  PUBLIC_RESERVATION_RATE_WINDOW_MS,
+  PUBLIC_RESERVATION_RATE_MAX,
 } from "../config/security.js";
 
 /**
@@ -117,4 +124,63 @@ export const apiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: limitHandler("Too many requests. Please slow down."),
+});
+
+
+
+/**
+ * Public booking rate-limit response.
+ *
+ * Retry-After is expressed in seconds so clients know when to retry.
+ */
+function publicLimitHandler(message, windowMs) {
+  return (req, res) => {
+    const resetTime = req.rateLimit?.resetTime;
+
+    const retryAfter = resetTime
+      ? Math.max(
+          1,
+          Math.ceil(
+            (new Date(resetTime).getTime() - Date.now()) / 1000
+          )
+        )
+      : Math.ceil(windowMs / 1000);
+
+    res.setHeader("Retry-After", String(retryAfter));
+
+    return res.status(429).json({
+      error: "TooManyRequests",
+      message,
+      retry_after_seconds: retryAfter,
+    });
+  };
+}
+
+/**
+ * Prevents repeated reservation-reference and phone guesses.
+ * Counts successful and unsuccessful lookup attempts.
+ */
+export const publicLookupLimiter = rateLimit({
+  windowMs: PUBLIC_LOOKUP_RATE_WINDOW_MS,
+  max: PUBLIC_LOOKUP_RATE_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: publicLimitHandler(
+    "Too many reservation lookup attempts. Please wait before trying again.",
+    PUBLIC_LOOKUP_RATE_WINDOW_MS
+  ),
+});
+
+/**
+ * Prevents automated repeated public reservation submissions.
+ */
+export const publicReservationLimiter = rateLimit({
+  windowMs: PUBLIC_RESERVATION_RATE_WINDOW_MS,
+  max: PUBLIC_RESERVATION_RATE_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: publicLimitHandler(
+    "Too many booking attempts. Please wait before submitting another reservation.",
+    PUBLIC_RESERVATION_RATE_WINDOW_MS
+  ),
 });

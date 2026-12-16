@@ -93,7 +93,6 @@ async function validateStay(checkIn, checkOut, bookingWindowDays) {
 export async function getPublicHotel(slug) {
   const hotel = await getEnabledHotel(slug);
 
-  console.log("PUBLIC HOTEL RESPONSE:", JSON.stringify(hotel.body, null, 2));
   return {
     hotel: {
       hotel_name: hotel.hotel_name,
@@ -598,7 +597,7 @@ export async function createPublicReservation(slug, data) {
       booking_status: "Confirmed",
       source: "Website",
       total_room_amount: totals[0].total_room_amount,
-      currency: "hotel_default",
+      currency: "hotel_default"
     };
   } catch (err) {
     await client.query("ROLLBACK");
@@ -614,4 +613,159 @@ export async function createPublicReservation(slug, data) {
   } finally {
     client.release();
   }
+}
+
+
+/**
+ * Retrieve a public reservation using its reference and
+ * the phone number registered during booking.
+ *
+ * All queries are scoped to the enabled hotel.
+ * Internal database IDs are never returned.
+ */
+function maskPhone(phone = "") {
+  const digits = String(phone).replace(/\D/g, "");
+
+  if (digits.length < 7) return "*******";
+
+  return `${digits.slice(0, 2)}${"*".repeat(digits.length - 4)}${digits.slice(-2)}`;
+}
+
+export async function lookupPublicReservation(slug, data) {
+  const hotel = await getEnabledHotel(slug);
+
+  const { rows: groups } = await pool.query(
+    `SELECT
+       rg.reservation_group_id,
+       rg.group_reference,
+       rg.check_in::text,
+       rg.check_out::text,
+       rg.source,
+       rg.guest_id,
+       g.full_name,
+       g.phone
+     FROM reservation_groups rg
+     JOIN guests g
+       ON g.guest_id = rg.guest_id
+      AND g.hotel_id = rg.hotel_id
+     WHERE rg.hotel_id = $1
+      AND rg.source = 'Website'
+       AND UPPER(rg.group_reference) = UPPER($2)
+       AND regexp_replace(g.phone, '[^0-9]', '', 'g')
+           = regexp_replace($3, '[^0-9]', '', 'g')
+     LIMIT 1`,
+    [
+      hotel.hotel_id,
+      data.reservation_reference,
+      data.phone,
+    ]
+  );
+
+  const group = groups[0];
+
+  if (!group) {
+    throw notFoundError(
+      "Reservation not found. Please check your reference and phone number."
+    );
+  }
+
+  const { rows: rooms } = await pool.query(
+    `SELECT
+       r.room_type,
+       b.booking_status,
+       b.rate_plan_snapshot,
+       b.pricing_override_snapshot,
+
+       COALESCE(
+         NULLIF(
+           b.pricing_override_snapshot->>'final_room_total',
+           ''
+         )::numeric,
+         NULLIF(
+           b.rate_plan_snapshot->>'room_total',
+           ''
+         )::numeric,
+         0
+       )::text AS room_total
+
+     FROM bookings b
+
+     JOIN rooms r
+       ON r.room_id = b.room_id
+      AND r.hotel_id = b.hotel_id
+
+     WHERE b.hotel_id = $1
+       AND b.reservation_group_id = $2
+
+     ORDER BY b.booking_id`,
+    [hotel.hotel_id, group.reservation_group_id]
+  );
+
+  if (!rooms.length) {
+    throw notFoundError("Reservation details are unavailable.");
+  }
+
+  const { rows: totals } = await pool.query(
+    `SELECT
+       COALESCE(
+         SUM(
+           COALESCE(
+             NULLIF(
+               b.pricing_override_snapshot->>'final_room_total',
+               ''
+             )::numeric,
+             NULLIF(
+               b.rate_plan_snapshot->>'room_total',
+               ''
+             )::numeric,
+             0
+           )
+         ),
+         0
+       )::text AS total_room_amount
+
+     FROM bookings b
+     WHERE b.hotel_id = $1
+       AND b.reservation_group_id = $2`,
+    [hotel.hotel_id, group.reservation_group_id]
+  );
+
+  return {
+    reservation_reference: group.group_reference,
+    booking_status: rooms.every(
+      (room) => room.booking_status === "Cancelled"
+    )
+      ? "Cancelled"
+      : rooms.some((room) => room.booking_status === "CheckedIn")
+        ? "CheckedIn"
+        : rooms.every((room) => room.booking_status === "CheckedOut" || room.booking_status === "Cancelled")
+          ? "CheckedOut"
+          : "Confirmed",
+
+    guest: {
+      full_name: group.full_name,
+      phone: maskPhone(group.phone),
+    },
+
+    check_in: group.check_in,
+    check_out: group.check_out,
+    source: group.source,
+    room_count: rooms.length,
+
+    rooms: rooms.map((room) => {
+      const snapshot = room.rate_plan_snapshot || {};
+
+      return {
+        room_type: room.room_type,
+        booking_status: room.booking_status,
+        rate_plan_name: snapshot.name || null,
+        meal_plan: snapshot.meal_plan || null,
+        cancellation_type: snapshot.cancellation_type || null,
+        room_total: room.room_total,
+      };
+    }),
+
+    total_room_amount: totals[0].total_room_amount,
+    currency: "hotel_default",
+  };
 }

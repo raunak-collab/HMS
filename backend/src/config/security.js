@@ -58,3 +58,26 @@ export const API_RATE_MAX = Number(optional('API_RATE_MAX', '2000'))
  * lets anyone spoof their address and slip past the limiter entirely.
  */
 export const TRUST_PROXY = optional('TRUST_PROXY', '')
+
+/**
+ * Public booking protection.
+ *
+ * These limits are independent from the global API limiter.
+ * They are applied only to public reservation endpoints.
+ */
+export const PUBLIC_LOOKUP_RATE_WINDOW_MS = Number(
+  optional("PUBLIC_LOOKUP_RATE_WINDOW_MS", String(15 * 60 * 1000))
+);
+
+export const PUBLIC_LOOKUP_RATE_MAX = Number(
+  optional("PUBLIC_LOOKUP_RATE_MAX", "10")
+);
+
+export const PUBLIC_RESERVATION_RATE_WINDOW_MS = Number(
+  optional("PUBLIC_RESERVATION_RATE_WINDOW_MS", String(15 * 60 * 1000))
+);
+
+export const PUBLIC_RESERVATION_RATE_MAX = Number(
+  optional("PUBLIC_RESERVATION_RATE_MAX", "5")
+);
+

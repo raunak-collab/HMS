@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -13,8 +12,6 @@ import {
     Search,
     ShieldCheck,
     Users,
-    Utensils,
-    Wifi,
 } from "lucide-react";
 
 import {
@@ -23,6 +20,7 @@ import {
     getPublicAvailability,
     getPublicError,
     getPublicHotel,
+    createPublicReservation
 } from "../../lib/publicBooking.js";
 
 function localDate(offset = 0) {
@@ -103,7 +101,7 @@ function RoomTypeCard({
 
     return (
         <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-            <div className="flex h-40 items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
+            <div className="flex h-40 items-center justify-center bg-linear-to-br from-slate-100 to-slate-200">
                 <Hotel size={42} className="text-slate-400" />
             </div>
 
@@ -233,6 +231,19 @@ export default function PublicHotel() {
     const [availabilityLoading, setAvailabilityLoading] = useState(false);
     const [availabilityError, setAvailabilityError] = useState("");
     const [searched, setSearched] = useState(false);
+
+    const [bookingStep, setBookingStep] = useState("selection");
+
+    const [guestDetails, setGuestDetails] = useState({
+        full_name: "",
+        phone: "",
+        email: "",
+        address: "",
+    });
+
+    const [submitting, setSubmitting] = useState(false);
+    const [bookingError, setBookingError] = useState("");
+    const [confirmedReservation, setConfirmedReservation] = useState(null);
 
     const nights = useMemo(
         () => getNights(checkIn, checkOut),
@@ -374,6 +385,7 @@ export default function PublicHotel() {
                 meal_plan: plan.meal_plan,
                 cancellation_type: plan.cancellation_type,
                 room_total: Number(plan.room_total),
+                maximum_capacity: Number(item.maximum_capacity || 1),
             },
         ]);
     }
@@ -390,6 +402,101 @@ export default function PublicHotel() {
         (total, room) => total + room.room_total,
         0
     );
+
+    function distributeGuests() {
+        if (selectedRoomItems.length !== rooms) {
+            throw new Error(`Please select all ${rooms} rooms.`);
+        }
+
+        if (adults < rooms) {
+            throw new Error("At least one adult is required per room.");
+        }
+
+        const allocations = selectedRoomItems.map((room) => ({
+            adults: 1,
+            children: 0,
+        }));
+
+        let remainingAdults = adults - rooms;
+
+        for (let i = 0; i < allocations.length && remainingAdults > 0; i++) {
+            const capacity = selectedRoomItems[i].maximum_capacity;
+            const available = capacity - allocations[i].adults;
+            const assigned = Math.min(available, remainingAdults);
+
+            allocations[i].adults += assigned;
+            remainingAdults -= assigned;
+        }
+
+        if (remainingAdults > 0) {
+            throw new Error("Selected rooms do not have enough adult capacity.");
+        }
+
+        let remainingChildren = children;
+
+        for (let i = 0; i < allocations.length && remainingChildren > 0; i++) {
+            const capacity = selectedRoomItems[i].maximum_capacity;
+            const available =
+                capacity - allocations[i].adults - allocations[i].children;
+
+            const assigned = Math.min(available, remainingChildren);
+
+            allocations[i].children += assigned;
+            remainingChildren -= assigned;
+        }
+
+        if (remainingChildren > 0) {
+            throw new Error("Selected rooms do not have enough total guest capacity.");
+        }
+
+        return allocations;
+    }
+
+    async function handleConfirmBooking(event) {
+        event.preventDefault();
+        setBookingError("");
+
+        try {
+            const allocations = distributeGuests();
+
+            setSubmitting(true);
+
+            const payload = {
+                guest: {
+                    full_name: guestDetails.full_name.trim(),
+                    phone: guestDetails.phone.trim(),
+                    email: guestDetails.email.trim(),
+                    address: guestDetails.address.trim(),
+                },
+
+                check_in: checkIn,
+                check_out: checkOut,
+
+                rooms: selectedRoomItems.map((room, index) => ({
+                    room_type: room.room_type,
+                    rate_plan_id: room.rate_plan_id,
+                    adults: allocations[index].adults,
+                    children: allocations[index].children,
+                    special_request: "",
+                })),
+            };
+
+            const response = await createPublicReservation(slug, payload);
+
+            const reservation = response.reservation ?? response;
+
+            setConfirmedReservation(reservation);
+            setBookingStep("success");
+        } catch (error) {
+            setBookingError(
+                error.response?.data?.message ||
+                error.message ||
+                getPublicError(error)
+            );
+        } finally {
+            setSubmitting(false);
+        }
+    }
 
     const primary = hotel?.primary || "#358D8C";
     const accent = hotel?.accent || "#50AAA7";
@@ -460,13 +567,22 @@ export default function PublicHotel() {
                     </div>
 
                     {hotel.phone && (
+                        <div className="flex gap-2.5 sm:flex-row flex-col">
                         <a
                             href={`tel:${hotel.phone}`}
-                            className="hidden items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:flex"
+                            className="items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:flex"
                         >
                             Contact hotel
                         </a>
+                         <a
+                        href={`/book/${encodeURIComponent(slug)}/lookup`}
+                        className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                        Find my booking
+                    </a>
+                    </div>
                     )}
+                   
                 </div>
             </header>
 
@@ -477,8 +593,8 @@ export default function PublicHotel() {
                         background: `linear-gradient(115deg, ${primary}, ${accent})`,
                     }}
                 >
-                    <div className="absolute -right-20 -top-28 h-80 w-80 rounded-full border-[45px] border-white/10" />
-                    <div className="absolute -bottom-36 left-1/3 h-80 w-80 rounded-full border-[55px] border-white/10" />
+                    <div className="absolute -right-20 -top-28 h-80 w-80 rounded-full border-45 border-white/10" />
+                    <div className="absolute -bottom-36 left-1/3 h-80 w-80 rounded-full border-55 border-white/10" />
 
                     <div className="relative mx-auto max-w-7xl px-5 py-16 lg:px-8 lg:py-24">
                         <div className="max-w-2xl">
@@ -731,9 +847,8 @@ export default function PublicHotel() {
                                                 type="button"
                                                 disabled={selectedRoomItems.length !== rooms}
                                                 onClick={() => {
-                                                    console.log("SELECTED ROOMS:", selectedRoomItems);
-                                                    console.log("TOTAL ROOM AMOUNT:", selectedTotal);
-                                                    alert("Room selection complete. Guest details step is next.");
+                                                    setBookingError("");
+                                                    setBookingStep("guest");
                                                 }}
                                                 className="flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                                                 style={
@@ -782,6 +897,434 @@ export default function PublicHotel() {
                         </div>
                     )}
                 </section>
+
+                {bookingStep === "guest" && (
+                    <section className="mx-auto max-w-7xl px-5 pb-14 lg:px-8">
+                        <div className="grid gap-6 lg:grid-cols-[1.3fr_0.7fr]">
+
+                            <form
+                                onSubmit={handleConfirmBooking}
+                                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                            >
+                                <h2 className="text-2xl font-bold text-slate-900">
+                                    Guest details
+                                </h2>
+
+                                <p className="mt-2 text-sm text-slate-500">
+                                    Enter the primary guest details for your reservation.
+                                </p>
+
+                                <div className="mt-6 space-y-4">
+
+                                    <label className="block">
+                                        <span className="mb-2 block text-sm font-medium text-slate-700">
+                                            Full name *
+                                        </span>
+
+                                        <input
+                                            type="text"
+                                            required
+                                            maxLength={100}
+                                            value={guestDetails.full_name}
+                                            onChange={(e) =>
+                                                setGuestDetails((prev) => ({
+                                                    ...prev,
+                                                    full_name: e.target.value,
+                                                }))
+                                            }
+                                            placeholder="Enter full name"
+                                            className="h-12 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none focus:border-teal-600"
+                                        />
+                                    </label>
+
+                                    <label className="block">
+                                        <span className="mb-2 block text-sm font-medium text-slate-700">
+                                            Phone number *
+                                        </span>
+
+                                        <input
+                                            type="tel"
+                                            required
+                                            maxLength={25}
+                                            value={guestDetails.phone}
+                                            onChange={(e) =>
+                                                setGuestDetails((prev) => ({
+                                                    ...prev,
+                                                    phone: e.target.value,
+                                                }))
+                                            }
+                                            placeholder="+91 9876543210"
+                                            className="h-12 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none focus:border-teal-600"
+                                        />
+                                    </label>
+
+                                    <label className="block">
+                                        <span className="mb-2 block text-sm font-medium text-slate-700">
+                                            Email address
+                                        </span>
+
+                                        <input
+                                            type="email"
+                                            maxLength={150}
+                                            value={guestDetails.email}
+                                            onChange={(e) =>
+                                                setGuestDetails((prev) => ({
+                                                    ...prev,
+                                                    email: e.target.value,
+                                                }))
+                                            }
+                                            placeholder="guest@example.com"
+                                            className="h-12 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none focus:border-teal-600"
+                                        />
+                                    </label>
+
+                                    <label className="block">
+                                        <span className="mb-2 block text-sm font-medium text-slate-700">
+                                            Address
+                                        </span>
+
+                                        <textarea
+                                            rows={3}
+                                            maxLength={500}
+                                            value={guestDetails.address}
+                                            onChange={(e) =>
+                                                setGuestDetails((prev) => ({
+                                                    ...prev,
+                                                    address: e.target.value,
+                                                }))
+                                            }
+                                            placeholder="Enter your address"
+                                            className="w-full rounded-xl border border-slate-200 p-4 text-sm outline-none focus:border-teal-600"
+                                        />
+                                    </label>
+                                </div>
+
+                                {bookingError && (
+                                    <div className="mt-5 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+                                        {bookingError}
+                                    </div>
+                                )}
+
+                                <div className="mt-6 flex flex-wrap gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setBookingStep("selection")}
+                                        disabled={submitting}
+                                        className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                                    >
+                                        Back
+                                    </button>
+
+                                    <button
+                                        type="submit"
+                                        disabled={submitting}
+                                        className="flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+                                        style={{ background: primary }}
+                                    >
+                                        {submitting ? "Confirming reservation..." : "Confirm booking"}
+                                        {!submitting && <ArrowRight size={16} />}
+                                    </button>
+                                </div>
+                            </form>
+
+                            <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                                <h3 className="text-lg font-bold text-slate-900">
+                                    Booking summary
+                                </h3>
+
+                                <div className="mt-4 space-y-3 text-sm">
+                                    <div className="flex justify-between gap-3">
+                                        <span className="text-slate-500">Check-in</span>
+                                        <strong>{checkIn}</strong>
+                                    </div>
+
+                                    <div className="flex justify-between gap-3">
+                                        <span className="text-slate-500">Check-out</span>
+                                        <strong>{checkOut}</strong>
+                                    </div>
+
+                                    <div className="flex justify-between gap-3">
+                                        <span className="text-slate-500">Nights</span>
+                                        <strong>{nights}</strong>
+                                    </div>
+
+                                    <div className="flex justify-between gap-3">
+                                        <span className="text-slate-500">Guests</span>
+                                        <strong>{adults + children}</strong>
+                                    </div>
+                                </div>
+
+                                <div className="my-5 border-t border-slate-100" />
+
+                                {selectedRoomItems.map((room, index) => (
+                                    <div key={index} className="mb-3">
+                                        <p className="text-sm font-semibold text-slate-800">
+                                            Room {index + 1} · {room.room_type}
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            {room.rate_plan_name}
+                                        </p>
+                                        <p className="mt-1 text-sm font-semibold text-slate-900">
+                                            {formatPrice(room.room_total)}
+                                        </p>
+                                    </div>
+                                ))}
+
+                                <div className="mt-5 border-t border-slate-100 pt-4">
+                                    <p className="text-sm text-slate-500">Total room amount</p>
+                                    <p className="mt-1 text-2xl font-bold text-slate-900">
+                                        {formatPrice(selectedTotal)}
+                                    </p>
+                                </div>
+                            </aside>
+                        </div>
+                    </section>
+                )}
+
+                {bookingStep === "success" && confirmedReservation && (
+                    <section className="mx-auto max-w-4xl px-5 py-12">
+                        <style>{`
+      @media print {
+        @page {
+          size: A4;
+          margin: 15mm;
+        }
+
+        body * {
+          visibility: hidden !important;
+        }
+
+        #booking-voucher,
+        #booking-voucher * {
+          visibility: visible !important;
+        }
+
+        #booking-voucher {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 100%;
+          max-width: none;
+          margin: 0;
+          padding: 20px;
+          border: none;
+          box-shadow: none;
+        }
+
+        .voucher-no-print {
+          display: none !important;
+        }
+      }
+    `}</style>
+
+                        <div
+                            id="booking-voucher"
+                            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6">
+                                <div className="flex items-center gap-3">
+                                    {hotel.logo ? (
+                                        <img
+                                            src={hotel.logo}
+                                            alt="Hotel logo"
+                                            className="h-14 w-14 rounded-xl object-contain"
+                                        />
+                                    ) : (
+                                        <div
+                                            className="flex h-14 w-14 items-center justify-center rounded-xl text-xl font-bold text-white"
+                                            style={{ background: primary }}
+                                        >
+                                            {hotel.name.slice(0, 1).toUpperCase()}
+                                        </div>
+                                    )}
+
+                                    <div>
+                                        <h1 className="text-xl font-bold text-slate-900">
+                                            {hotel.name}
+                                        </h1>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            Official Reservation Confirmation
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="text-right">
+                                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                                        Booking Confirmed
+                                    </p>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        Source: Website
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="py-7 text-center">
+                                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                                    Reservation Reference
+                                </p>
+
+                                <h2 className="mt-2 text-3xl font-bold tracking-wide text-slate-900">
+                                    {confirmedReservation.reservation_reference}
+                                </h2>
+
+                                <p className="mt-2 text-sm text-emerald-700">
+                                    Your reservation has been successfully confirmed.
+                                </p>
+                            </div>
+
+                            <div className="grid gap-6 border-y border-slate-200 py-6 sm:grid-cols-2">
+                                <div>
+                                    <p className="text-xs text-slate-500">Guest name</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                        {guestDetails.full_name}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="text-xs text-slate-500">Phone number</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                        {guestDetails.phone}
+                                    </p>
+                                </div>
+
+                                {guestDetails.email && (
+                                    <div>
+                                        <p className="text-xs text-slate-500">Email address</p>
+                                        <p className="mt-1 font-semibold text-slate-900">
+                                            {guestDetails.email}
+                                        </p>
+                                    </div>
+                                )}
+
+                                {guestDetails.address && (
+                                    <div>
+                                        <p className="text-xs text-slate-500">Address</p>
+                                        <p className="mt-1 font-semibold text-slate-900">
+                                            {guestDetails.address}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-5 py-6">
+                                <div className="rounded-xl bg-slate-50 p-4">
+                                    <p className="text-xs text-slate-500">Check-in</p>
+                                    <p className="mt-2 text-lg font-bold text-slate-900">
+                                        {confirmedReservation.check_in || checkIn}
+                                    </p>
+                                </div>
+
+                                <div className="rounded-xl bg-slate-50 p-4">
+                                    <p className="text-xs text-slate-500">Check-out</p>
+                                    <p className="mt-2 text-lg font-bold text-slate-900">
+                                        {confirmedReservation.check_out || checkOut}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="text-xs text-slate-500">Number of nights</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                        {confirmedReservation.nights ?? nights}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="text-xs text-slate-500">Number of rooms</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                        {confirmedReservation.room_count ?? selectedRoomItems.length}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="border-t border-slate-200 pt-6">
+                                <h3 className="text-base font-bold text-slate-900">
+                                    Room details
+                                </h3>
+
+                                <div className="mt-4 space-y-3">
+                                    {selectedRoomItems.map((room, index) => (
+                                        <div
+                                            key={`${room.rate_plan_id}-${index}`}
+                                            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-100 p-4"
+                                        >
+                                            <div>
+                                                <p className="font-semibold text-slate-900">
+                                                    Room {index + 1} · {room.room_type}
+                                                </p>
+
+                                                <p className="mt-1 text-sm text-slate-500">
+                                                    {room.rate_plan_name}
+                                                </p>
+
+                                                <p className="mt-1 text-xs text-slate-500">
+                                                    {room.meal_plan} · {room.cancellation_type}
+                                                </p>
+                                            </div>
+
+                                            <p className="font-bold text-slate-900">
+                                                {formatPrice(room.room_total)}
+                                            </p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-6">
+                                <div>
+                                    <p className="text-sm text-slate-500">
+                                        Total room amount
+                                    </p>
+                                    <p className="mt-1 text-xs text-slate-400">
+                                        As confirmed by the hotel
+                                    </p>
+                                </div>
+
+                                <p className="text-2xl font-bold text-slate-900">
+                                    {formatPrice(
+                                        confirmedReservation.total_room_amount ?? selectedTotal
+                                    )}
+                                </p>
+                            </div>
+
+                            <div className="mt-8 border-t border-slate-200 pt-5 text-center">
+                                {hotel.address && (
+                                    <p className="text-sm text-slate-600">{hotel.address}</p>
+                                )}
+
+                                {hotel.phone && (
+                                    <p className="mt-1 text-sm text-slate-600">
+                                        Contact: {hotel.phone}
+                                    </p>
+                                )}
+
+                                <p className="mt-4 text-xs text-slate-400">
+                                    Thank you for choosing {hotel.name}.
+                                    Please present this confirmation at check-in.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="voucher-no-print mt-6 flex flex-wrap justify-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => window.print()}
+                                className="flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white"
+                                style={{ background: primary }}
+                            >
+                                Print / Save as PDF
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => window.location.assign(`/book/${encodeURIComponent(slug)}`)}
+                                className="rounded-xl border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                                Back to hotel
+                            </button>
+                        </div>
+                    </section>
+                )}
+
             </main>
 
             <footer className="border-t border-slate-200 bg-white">

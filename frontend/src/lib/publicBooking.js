@@ -63,3 +63,21 @@ export function getNights(checkIn, checkOut) {
 
   return Math.round((end - start) / 86400000);
 }
+
+export async function createPublicReservation(slug, payload) {
+  const response = await publicApi.post(
+    `/public/hotels/${encodeURIComponent(slug)}/reservations`,
+    payload
+  );
+
+  return response.data;
+}
+
+export async function lookupPublicReservation(slug, payload) {
+  const response = await publicApi.post(
+    `/public/hotels/${encodeURIComponent(slug)}/reservations/lookup`,
+    payload
+  );
+
+  return response.data?.reservation;
+}
