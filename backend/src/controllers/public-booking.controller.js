@@ -4,7 +4,11 @@ import {
   int,
   str,
 } from "../validators/common.js";
-import { validatePublicReservation, validatePublicReservationLookup } from "../validators/public-booking.validator.js";
+import {
+  validatePublicReservation,
+  validatePublicReservationLookup,
+  validatePublicReservationCancellation,
+} from "../validators/public-booking.validator.js";
 
 export async function hotel(req, res) {
   const slug = str(req.params.slug, "slug", { max: 180 });
@@ -42,6 +46,13 @@ export async function createReservation(req, res) {
 
   const payload = validatePublicReservation(req.body);
 
+  console.log("[PUBLIC CREATE CONTROLLER]", {
+    bodyRoomsIsArray: Array.isArray(req.body?.rooms),
+    bodyRoomsCount: req.body?.rooms?.length,
+    payloadRoomsIsArray: Array.isArray(payload?.rooms),
+    payloadRoomsCount: payload?.rooms?.length,
+  });
+
   const result = await publicBooking.createPublicReservation(
     slug,
     payload
@@ -54,8 +65,15 @@ export async function createReservation(req, res) {
 }
 
 
+
 export async function lookupReservation(req, res) {
   const slug = str(req.params.slug, "slug", { max: 180 });
+
+  console.log("[PUBLIC LOOKUP CONTROLLER]", {
+    bodyIsObject: Boolean(req.body && typeof req.body === "object"),
+    referenceType: typeof req.body?.reservation_reference,
+    phoneType: typeof req.body?.phone,
+  });
 
   const payload = validatePublicReservationLookup(req.body);
 
@@ -66,5 +84,21 @@ export async function lookupReservation(req, res) {
 
   res.json({
     reservation,
+  });
+}
+
+
+export async function cancelReservation(req, res) {
+  const slug = str(req.params.slug, "slug", { max: 180 });
+  const payload = validatePublicReservationCancellation(req.body);
+
+  const cancellation = await publicBooking.cancelPublicReservation(
+    slug,
+    payload
+  );
+
+  res.json({
+    message: "Reservation cancelled successfully.",
+    cancellation,
   });
 }

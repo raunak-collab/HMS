@@ -81,3 +81,10 @@ export const PUBLIC_RESERVATION_RATE_MAX = Number(
   optional("PUBLIC_RESERVATION_RATE_MAX", "5")
 );
 
+export const PUBLIC_CANCELLATION_RATE_WINDOW_MS = Number(
+  optional("PUBLIC_CANCELLATION_RATE_WINDOW_MS", String(15 * 60 * 1000))
+);
+
+export const PUBLIC_CANCELLATION_RATE_MAX = Number(
+  optional("PUBLIC_CANCELLATION_RATE_MAX", "5")
+);

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
+  Ban,
   CheckCircle2,
   Hotel,
   Search,
@@ -12,6 +13,7 @@ import {
   formatPrice,
   getPublicError,
   lookupPublicReservation,
+  cancelPublicReservation,
 } from "../../lib/publicBooking.js";
 
 export default function PublicReservationLookup() {
@@ -20,8 +22,14 @@ export default function PublicReservationLookup() {
   const [reference, setReference] = useState("");
   const [phone, setPhone] = useState("");
   const [reservation, setReservation] = useState(null);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const [cancellationReason, setCancellationReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancellationMessage, setCancellationMessage] = useState("");
+  const [cancellationResult, setCancellationResult] = useState(null);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -29,6 +37,8 @@ export default function PublicReservationLookup() {
     setLoading(true);
     setError("");
     setReservation(null);
+    setCancellationMessage("");
+    setCancellationResult(null);
 
     try {
       const result = await lookupPublicReservation(slug, {
@@ -43,6 +53,49 @@ export default function PublicReservationLookup() {
       setLoading(false);
     }
   }
+
+  async function handleCancel() {
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this reservation?"
+    );
+
+    if (!confirmed) return;
+
+    setCancelling(true);
+    setError("");
+    setCancellationMessage("");
+    setCancellationResult(null);
+
+    try {
+      const result = await cancelPublicReservation(slug, {
+        reservation_reference: reference.trim().toUpperCase(),
+        phone: phone.trim(),
+        reason: cancellationReason.trim(),
+      });
+
+      const cancellation = result?.cancellation;
+
+      setReservation((current) => ({
+        ...current,
+        booking_status:
+          cancellation?.booking_status || "Cancelled",
+      }));
+
+      setCancellationMessage(
+        result?.message || "Reservation cancelled successfully."
+      );
+
+      setCancellationResult(cancellation || null);
+    } catch (err) {
+      setError(getPublicError(err));
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  const canCancel =
+    reservation?.booking_status === "Confirmed" &&
+    !cancellationMessage;
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-12">
@@ -81,7 +134,7 @@ export default function PublicReservationLookup() {
 
               <input
                 value={reference}
-                onChange={(e) => setReference(e.target.value)}
+                onChange={(event) => setReference(event.target.value)}
                 placeholder="RG-XXXXXXXXXXXX"
                 required
                 maxLength={40}
@@ -97,7 +150,7 @@ export default function PublicReservationLookup() {
               <input
                 type="tel"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(event) => setPhone(event.target.value)}
                 placeholder="Enter your booking phone number"
                 required
                 maxLength={25}
@@ -106,7 +159,10 @@ export default function PublicReservationLookup() {
             </div>
 
             {error && (
-              <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+              <div
+                role="alert"
+                className="rounded-xl bg-red-50 p-3 text-sm text-red-700"
+              >
                 {error}
               </div>
             )}
@@ -152,14 +208,14 @@ export default function PublicReservationLookup() {
               <div>
                 <p className="text-xs text-slate-500">Guest name</p>
                 <p className="mt-1 font-semibold text-slate-900">
-                  {reservation.guest?.full_name}
+                  {reservation.guest?.full_name || "—"}
                 </p>
               </div>
 
               <div>
                 <p className="text-xs text-slate-500">Phone</p>
                 <p className="mt-1 font-semibold text-slate-900">
-                  {reservation.guest?.phone}
+                  {reservation.guest?.phone || "—"}
                 </p>
               </div>
 
@@ -198,7 +254,7 @@ export default function PublicReservationLookup() {
               <div className="mt-4 space-y-3">
                 {reservation.rooms?.map((room, index) => (
                   <div
-                    key={index}
+                    key={room.booking_id || index}
                     className="flex flex-wrap justify-between gap-3 rounded-xl border border-slate-100 p-4"
                   >
                     <div>
@@ -233,6 +289,70 @@ export default function PublicReservationLookup() {
                 {formatPrice(reservation.total_room_amount)}
               </p>
             </div>
+
+            {cancellationMessage && (
+              <div
+                role="status"
+                className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+              >
+                <p className="font-semibold">{cancellationMessage}</p>
+
+                {cancellationResult && (
+                  <p className="mt-1">
+                    Refund eligibility:{" "}
+                    {cancellationResult.refund_eligible
+                      ? "Eligible — contact the hotel for refund processing."
+                      : "Not eligible / not processed online."}
+                    {cancellationResult.refund_status
+                      ? ` ${cancellationResult.refund_status}.`
+                      : ""}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {canCancel && (
+              <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                <h3 className="font-semibold text-amber-900">
+                  Cancel reservation
+                </h3>
+
+                <p className="mt-1 text-sm text-amber-800">
+                  Cancellation is subject to the rate plan policy.
+                  Non-refundable reservations may be cancelled without
+                  an online refund.
+                </p>
+
+                <label
+                  className="mt-3 block text-sm font-medium text-amber-900"
+                  htmlFor="cancellation-reason"
+                >
+                  Reason (optional)
+                </label>
+
+                <textarea
+                  id="cancellation-reason"
+                  value={cancellationReason}
+                  onChange={(event) =>
+                    setCancellationReason(event.target.value)
+                  }
+                  maxLength={500}
+                  rows={2}
+                  className="mt-2 w-full rounded-lg border border-amber-200 bg-white p-3 text-sm text-slate-800 outline-none focus:border-amber-500"
+                  placeholder="Tell us why you are cancelling"
+                />
+
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  disabled={cancelling}
+                  className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-4 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-60"
+                >
+                  <Ban size={16} />
+                  {cancelling ? "Cancelling..." : "Cancel reservation"}
+                </button>
+              </div>
+            )}
 
             <button
               type="button"

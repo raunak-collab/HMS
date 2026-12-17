@@ -226,45 +226,58 @@ export async function getPublicAvailability(slug, filters) {
        FROM eligible_rooms
      ),
 
-     inventory AS (
-       SELECT
-         room_type,
-         COUNT(*)::integer AS available_rooms,
-         MAX(capacity)::integer AS maximum_capacity,
+    
+  inventory AS (
+    SELECT
+    room_type,
+    COUNT(*)::integer AS available_rooms,
+    MAX(capacity)::integer AS maximum_capacity,
 
-         COALESCE(
-           SUM(capacity) FILTER (
-             WHERE capacity_rank <= $4
-           ),
-           0
-         )::integer AS capacity_for_requested_rooms
+    COALESCE(
+      SUM(capacity) FILTER (
+        WHERE capacity_rank <= $4
+      ),
+      0
+    )::integer AS capacity_for_requested_rooms,
 
-       FROM ranked_rooms
-       GROUP BY room_type
-     )
+    COALESCE(
+      ARRAY_AGG(capacity ORDER BY capacity DESC)
+        FILTER (WHERE capacity_rank <= $4),
+      ARRAY[]::integer[]
+    )::integer[] AS room_capacities
 
-     SELECT
-       totals.room_type,
-       totals.total_rooms,
+    FROM ranked_rooms
+    GROUP BY room_type
+  )
+    
+      
+SELECT
+  totals.room_type,
+  totals.total_rooms,
 
-       COALESCE(
-         inventory.available_rooms, 0
-       )::integer AS available_rooms,
+  COALESCE(
+    inventory.available_rooms, 0
+  )::integer AS available_rooms,
 
-       COALESCE(
-         inventory.maximum_capacity, 0
-       )::integer AS maximum_capacity,
+  COALESCE(
+    inventory.maximum_capacity, 0
+  )::integer AS maximum_capacity,
 
-       COALESCE(
-         inventory.capacity_for_requested_rooms, 0
-       )::integer AS capacity_for_requested_rooms
+  COALESCE(
+    inventory.capacity_for_requested_rooms, 0
+  )::integer AS capacity_for_requested_rooms,
 
-     FROM room_totals totals
+  COALESCE(
+    inventory.room_capacities,
+    ARRAY[]::integer[]
+  )::integer[] AS room_capacities
 
-     LEFT JOIN inventory
-       ON inventory.room_type = totals.room_type
+FROM room_totals totals
 
-     ORDER BY totals.room_type`,
+LEFT JOIN inventory
+  ON inventory.room_type = totals.room_type
+
+ORDER BY totals.room_type`,
     [hotel.hotel_id, check_in, check_out, rooms]
   );
 
@@ -374,6 +387,7 @@ export async function getPublicAvailability(slug, filters) {
           item.capacity_for_requested_rooms
         ),
         rate_plans: matchingPlans,
+        room_capacities: (item.room_capacities || []).map(Number)
       };
     })
     .filter((item) => item.rate_plans.length > 0);
@@ -403,6 +417,10 @@ export async function getPublicAvailability(slug, filters) {
  * returned to the public customer.
  */
 export async function createPublicReservation(slug, data) {
+  console.log("[PUBLIC CREATE SERVICE]", {
+    roomsIsArray: Array.isArray(data?.rooms),
+    roomsCount: data?.rooms?.length,
+  });
   const hotel = await getEnabledHotel(slug);
 
   const nights = await validateStay(
@@ -479,9 +497,24 @@ export async function createPublicReservation(slug, data) {
     const allocatedRoomIds = [];
     const allocatedRooms = [];
 
-    for (const requestedRoom of data.rooms) {
+    // Allocate rooms with the highest guest count first.
+    // This avoids consuming a larger-capacity room unnecessarily.
+    const roomsForAllocation = data.rooms
+      .map((room, originalIndex) => ({
+        ...room,
+        _originalIndex: originalIndex,
+      }))
+      .sort((a, b) => {
+        const guestsA = Number(a.adults) + Number(a.children);
+        const guestsB = Number(b.adults) + Number(b.children);
+
+        return guestsB - guestsA;
+      });
+
+    for (const requestedRoom of roomsForAllocation) {
       const totalGuests =
-        requestedRoom.adults + requestedRoom.children;
+        Number(requestedRoom.adults) +
+        Number(requestedRoom.children);
 
       const { rows: availableRooms } = await client.query(
         `SELECT r.room_id, r.room_type, r.capacity
@@ -540,6 +573,14 @@ export async function createPublicReservation(slug, data) {
       });
     }
 
+    const cleanAllocatedRooms = allocatedRooms.map(
+      ({ _originalIndex, ...room }) => room
+    );
+
+    console.log("[PUBLIC CLEAN ALLOCATION RESULT]", {
+      allocatedRooms: allocatedRooms.length,
+      cleanAllocatedRooms: cleanAllocatedRooms.length,
+    });
     // Public booking creates a new guest record.
     // It does not force-merge a phone-number match with another guest.
     const { rows: guestRows } = await client.query(
@@ -558,6 +599,12 @@ export async function createPublicReservation(slug, data) {
 
     const guestId = guestRows[0].guest_id;
 
+    console.log("[PUBLIC ALLOCATION RESULT]", {
+      requestedRooms: data.rooms.length,
+      allocatedRooms: allocatedRooms.length,
+      allocatedRoomIds: allocatedRoomIds.length,
+    });
+
     const group = await createReservationGroupWithClient(
       client,
       {
@@ -565,7 +612,7 @@ export async function createPublicReservation(slug, data) {
         check_in: data.check_in,
         check_out: data.check_out,
         source: "Website",
-        rooms: allocatedRooms,
+        rooms: cleanAllocatedRooms,
       },
       hotel.hotel_id,
       null,
@@ -768,4 +815,254 @@ export async function lookupPublicReservation(slug, data) {
     total_room_amount: totals[0].total_room_amount,
     currency: "hotel_default",
   };
+}
+
+
+/**
+ * Cancel a Website reservation group.
+ * Separate from Front Desk cancellation.
+ */
+export async function cancelPublicReservation(slug, data) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Existing customers can cancel even if the hotel disables
+    // its public booking engine after their reservation.
+    const { rows: hotelRows } = await client.query(
+      `SELECT hotel_id
+         FROM hotels
+        WHERE slug = $1`,
+      [slug]
+    );
+
+    const hotel = hotelRows[0];
+
+    if (!hotel) {
+      throw notFoundError(
+        "Reservation not found. Please check your details."
+      );
+    }
+
+    // Lock reservation group to prevent duplicate cancellation.
+    const { rows: groupRows } = await client.query(
+      `SELECT
+         rg.reservation_group_id,
+         rg.group_reference,
+         rg.check_in::text AS check_in,
+         rg.check_out::text AS check_out,
+         rg.source
+       FROM reservation_groups rg
+       JOIN guests g
+         ON g.guest_id = rg.guest_id
+        AND g.hotel_id = rg.hotel_id
+       WHERE rg.hotel_id = $1
+         AND rg.source = 'Website'
+         AND UPPER(rg.group_reference) = UPPER($2)
+         AND regexp_replace(g.phone, '[^0-9]', '', 'g')
+             = regexp_replace($3, '[^0-9]', '', 'g')
+       FOR UPDATE OF rg`,
+      [hotel.hotel_id, data.reservation_reference, data.phone]
+    );
+
+    const group = groupRows[0];
+
+    if (!group) {
+      throw notFoundError(
+        "Reservation not found. Please check your reference and phone number."
+      );
+    }
+
+    // Online cancellation is not allowed on or after check-in date.
+    const { rows: dateRows } = await client.query(
+      `SELECT CURRENT_DATE < $1::date AS is_future_stay`,
+      [group.check_in]
+    );
+
+    if (!dateRows[0].is_future_stay) {
+      throw conflict(
+        "This reservation has reached its check-in date and cannot be cancelled online. Please contact the hotel."
+      );
+    }
+
+    // Lock every child booking in the group.
+    const { rows: bookings } = await client.query(
+      `SELECT
+         b.booking_id,
+         b.room_id,
+         b.booking_status,
+         b.check_in::text AS check_in,
+         b.rate_plan_snapshot,
+         b.pricing_override_snapshot,
+         (
+           LOCALTIMESTAMP <
+           (b.check_in::timestamp - make_interval(
+             hours => COALESCE(
+               NULLIF(
+                 b.rate_plan_snapshot->>'cancellation_hours',
+                 ''
+               )::integer,
+               -1
+             )
+           ))
+         ) AS before_cancellation_deadline
+       FROM bookings b
+       WHERE b.hotel_id = $1
+         AND b.reservation_group_id = $2
+       ORDER BY b.booking_id
+       FOR UPDATE OF b`,
+      [hotel.hotel_id, group.reservation_group_id]
+    );
+
+    if (!bookings.length) {
+      throw notFoundError("Reservation details are unavailable.");
+    }
+
+    if (
+      bookings.some(
+        (booking) => booking.booking_status !== "Confirmed"
+      )
+    ) {
+      throw conflict(
+        "Only reservations that are still Confirmed can be cancelled online. Please contact the hotel for assistance."
+      );
+    }
+
+    // Always use the policy saved at booking time.
+    // Never use today's rate-plan configuration for old bookings.
+    let refundEligible = true;
+
+    for (const booking of bookings) {
+      const snapshot = booking.rate_plan_snapshot || {};
+      const policy = snapshot.cancellation_type;
+
+      if (
+        !policy ||
+        !Number.isInteger(Number(snapshot.cancellation_hours))
+      ) {
+        throw conflict(
+          "The cancellation policy for this reservation needs hotel review. Please contact the hotel."
+        );
+      }
+
+      if (policy === "NonRefundable") {
+        refundEligible = false;
+        continue;
+      }
+
+      if (!["Flexible", "Moderate", "Strict"].includes(policy)) {
+        throw conflict(
+          "The cancellation policy for this reservation needs hotel review. Please contact the hotel."
+        );
+      }
+
+      if (!booking.before_cancellation_deadline) {
+        throw conflict(
+          "The free-cancellation deadline has passed. Please contact the hotel for assistance."
+        );
+      }
+    }
+
+    const bookingIds = bookings.map(
+      (booking) => booking.booking_id
+    );
+
+    // Never fake a refund or delete financial history.
+    // Payment/invoice cases are handled by hotel staff.
+    const { rows: financialRows } = await client.query(
+      `SELECT
+         EXISTS (
+           SELECT 1
+           FROM payments
+           WHERE booking_id = ANY($1::int[])
+         ) AS has_payments,
+         EXISTS (
+           SELECT 1
+           FROM invoices
+           WHERE booking_id = ANY($1::int[])
+         ) AS has_invoices`,
+      [bookingIds]
+    );
+
+    if (
+      financialRows[0].has_payments ||
+      financialRows[0].has_invoices
+    ) {
+      throw conflict(
+        "This reservation has payment or invoice records. Please contact the hotel to complete cancellation and any applicable refund."
+      );
+    }
+
+    // Cancel all child bookings atomically.
+    await client.query(
+      `UPDATE bookings
+          SET booking_status = 'Cancelled'
+        WHERE hotel_id = $1
+          AND reservation_group_id = $2
+          AND booking_status = 'Confirmed'`,
+      [hotel.hotel_id, group.reservation_group_id]
+    );
+
+    // Release reserved rooms using the existing Front Desk rule.
+    for (const booking of bookings) {
+      await client.query(
+        `UPDATE rooms
+            SET status = 'Available'
+          WHERE room_id = $1
+            AND hotel_id = $3
+            AND status = 'Reserved'
+            AND NOT EXISTS (
+              SELECT 1
+                FROM bookings
+               WHERE room_id = $1
+                 AND hotel_id = $3
+                 AND booking_id <> $2
+                 AND check_in = CURRENT_DATE
+                 AND booking_status = 'Confirmed'
+            )`,
+        [
+          booking.room_id,
+          booking.booking_id,
+          hotel.hotel_id,
+        ]
+      );
+    }
+
+    // Cancellation audit trail.
+    await client.query(
+      `UPDATE reservation_groups
+          SET cancelled_at = CURRENT_TIMESTAMP,
+              cancellation_source = 'Website',
+              cancellation_reason = $3,
+              cancellation_refund_eligible = $4,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE hotel_id = $1
+          AND reservation_group_id = $2`,
+      [
+        hotel.hotel_id,
+        group.reservation_group_id,
+        data.reason,
+        refundEligible,
+      ]
+    );
+
+    await client.query("COMMIT");
+
+    return {
+      reservation_reference: group.group_reference,
+      booking_status: "Cancelled",
+      check_in: group.check_in,
+      check_out: group.check_out,
+      room_count: bookings.length,
+      cancellation_source: "Website",
+      refund_eligible: refundEligible,
+      refund_status: "Not processed online",
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }

@@ -16,6 +16,8 @@ import {
   PUBLIC_LOOKUP_RATE_MAX,
   PUBLIC_RESERVATION_RATE_WINDOW_MS,
   PUBLIC_RESERVATION_RATE_MAX,
+  PUBLIC_CANCELLATION_RATE_WINDOW_MS,
+  PUBLIC_CANCELLATION_RATE_MAX,
 } from "../config/security.js";
 
 /**
@@ -139,11 +141,11 @@ function publicLimitHandler(message, windowMs) {
 
     const retryAfter = resetTime
       ? Math.max(
-          1,
-          Math.ceil(
-            (new Date(resetTime).getTime() - Date.now()) / 1000
-          )
+        1,
+        Math.ceil(
+          (new Date(resetTime).getTime() - Date.now()) / 1000
         )
+      )
       : Math.ceil(windowMs / 1000);
 
     res.setHeader("Retry-After", String(retryAfter));
@@ -182,5 +184,18 @@ export const publicReservationLimiter = rateLimit({
   handler: publicLimitHandler(
     "Too many booking attempts. Please wait before submitting another reservation.",
     PUBLIC_RESERVATION_RATE_WINDOW_MS
+  ),
+});
+
+
+/** Separate limiter for customer cancellation attempts. */
+export const publicCancellationLimiter = rateLimit({
+  windowMs: PUBLIC_CANCELLATION_RATE_WINDOW_MS,
+  max: PUBLIC_CANCELLATION_RATE_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: publicLimitHandler(
+    "Too many cancellation attempts. Please wait before trying again.",
+    PUBLIC_CANCELLATION_RATE_WINDOW_MS
   ),
 });

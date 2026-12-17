@@ -223,10 +223,22 @@ export function errorHandler(err, req, res, next) {
    * detail stays in the server log where it belongs.
    */
   const isOurs = mapped instanceof AppError
+  const isServerError = statusCode >= 500
+
   res.status(statusCode).json({
-    error: STATUS_NAMES[statusCode] || (statusCode >= 500 ? 'InternalServerError' : 'Error'),
-    message: isOurs ? mapped.message : 'Something went wrong. Please try again.',
-    // Only ever present when WE attached it deliberately.
-    ...(isOurs && mapped.details ? { details: mapped.details } : {}),
+    error: STATUS_NAMES[statusCode] ||
+      (isServerError ? 'InternalServerError' : 'Error'),
+
+    message: isServerError
+      ? 'Something went wrong. Please try again.'
+      : isOurs
+        ? mapped.message
+        : 'Something went wrong. Please try again.',
+
+    ...(
+      !isServerError && isOurs && mapped.details
+        ? { details: mapped.details }
+        : {}
+    ),
   })
 }

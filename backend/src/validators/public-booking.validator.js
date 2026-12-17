@@ -195,3 +195,15 @@ export function validatePublicReservationLookup(body = {}) {
     phone,
   };
 }
+
+
+/** Validate a public cancellation request. */
+export function validatePublicReservationCancellation(body = {}) {
+  const lookup = validatePublicReservationLookup(body);
+  const reason = optionalText(body.reason, "reason", 500);
+
+  return {
+    ...lookup,
+    reason,
+  };
+}

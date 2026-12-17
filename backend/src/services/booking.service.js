@@ -47,7 +47,7 @@ const FROM = `
 
 const RETURNING = `
   booking_id, guest_id, room_id, check_in, check_out,
-  booking_status, adults, children, special_request,
+  booking_status, adults, children, special_request, source,
   rate_plan_id, rate_plan_snapshot, pricing_override_snapshot
 `;
 
@@ -121,6 +121,7 @@ export async function listBookings(query = {}, hotelId, rawPaging = {}) {
    b.booking_id, b.reservation_group_id,
 b.guest_id, b.room_id, b.check_in, b.check_out,
    b.booking_status, b.adults, b.children, b.special_request,
+   COALESCE(rg.source, b.source, 'Other') AS source,
    b.created_at,
    (b.check_out - b.check_in) AS nights,
    g.full_name AS guest_name, g.phone AS guest_phone, g.email AS guest_email,
@@ -138,6 +139,9 @@ b.guest_id, b.room_id, b.check_in, b.check_out,
  JOIN rooms r
    ON r.room_id = b.room_id
   AND r.hotel_id = b.hotel_id
+ LEFT JOIN reservation_groups rg
+   ON rg.reservation_group_id = b.reservation_group_id
+  AND rg.hotel_id = b.hotel_id
  WHERE b.hotel_id = $1
    AND ($2::text IS NULL OR b.booking_status = $2)
    AND ($3::int IS NULL OR b.guest_id = $3)
@@ -150,17 +154,18 @@ b.guest_id, b.room_id, b.check_in, b.check_out,
    AND ($10::date IS NULL OR b.check_out <= $10)
    AND ($11::date IS NULL OR b.created_at::date >= $11)
    AND ($12::date IS NULL OR b.created_at::date <= $12)
+   AND ($13::text IS NULL OR COALESCE(rg.source, b.source, 'Other') = $13)
    AND (
-        $13::text IS NULL
-     OR g.full_name ILIKE $13
-     OR g.phone ILIKE $13
-     OR r.room_number ILIKE $13
-     OR ($14::bigint IS NOT NULL AND b.display_booking_number = $14::bigint)
-     OR ($15::text IS NOT NULL
-         AND regexp_replace(g.phone, '\\D', '', 'g') LIKE $15)
+        $14::text IS NULL
+     OR g.full_name ILIKE $14
+     OR g.phone ILIKE $14
+     OR r.room_number ILIKE $14
+     OR ($15::bigint IS NOT NULL AND b.display_booking_number = $15::bigint)
+     OR ($16::text IS NOT NULL
+         AND regexp_replace(g.phone, '\\D', '', 'g') LIKE $16)
    )
  ORDER BY b.check_in DESC, b.booking_id DESC
- LIMIT $16 OFFSET $17`,
+ LIMIT $17 OFFSET $18`,
     [
       hotelId,
       query.status ?? null,
@@ -174,6 +179,7 @@ b.guest_id, b.room_id, b.check_in, b.check_out,
       query.departure_to ?? null,
       query.reserved_from ?? null,
       query.reserved_to ?? null,
+      query.source ?? null,
       search ? `%${likeEscape(search)}%` : null,
       search ? bookingNumberFrom(search) : null,
       search && phoneDigitsFrom(search)
@@ -273,6 +279,7 @@ export async function calendarBookings({ from, to }, hotelId) {
   const { rows } = await pool.query(
     `SELECT b.booking_id, b.room_id, r.room_number,
             b.check_in, b.check_out, b.booking_status,
+            COALESCE(rg.source, b.source, 'Other') AS source,
             g.full_name AS guest_name
        FROM bookings b
        JOIN rooms r
@@ -281,6 +288,9 @@ export async function calendarBookings({ from, to }, hotelId) {
        JOIN guests g
          ON g.guest_id = b.guest_id
         AND g.hotel_id = b.hotel_id
+       LEFT JOIN reservation_groups rg
+         ON rg.reservation_group_id = b.reservation_group_id
+        AND rg.hotel_id = b.hotel_id
       WHERE b.hotel_id = $1
         AND b.booking_status <> 'Cancelled'
         AND COALESCE(b.released_on, b.check_out) > $2::date   -- overlaps the window...
@@ -348,7 +358,9 @@ export async function getBooking(bookingId, hotelId) {
    b.pricing_override_snapshot,
    b.booking_id, b.reservation_group_id,
 b.guest_id, b.room_id, b.check_in, b.check_out,
-   b.booking_status, b.adults, b.children, b.special_request, b.created_at,
+   b.booking_status, b.adults, b.children, b.special_request,
+   COALESCE(rg.source, b.source, 'Other') AS source,
+   b.created_at,
    (b.check_out - b.check_in) AS nights,
    g.full_name AS guest_name, g.phone AS guest_phone, g.email AS guest_email,
    r.room_number, r.room_type, r.price_per_night,
@@ -364,6 +376,9 @@ b.guest_id, b.room_id, b.check_in, b.check_out,
  JOIN rooms r
    ON r.room_id = b.room_id
   AND r.hotel_id = b.hotel_id
+ LEFT JOIN reservation_groups rg
+   ON rg.reservation_group_id = b.reservation_group_id
+  AND rg.hotel_id = b.hotel_id
  WHERE b.booking_id = $1
    AND b.hotel_id = $2`,
       [bookingId, hotelId],
@@ -925,10 +940,10 @@ export async function createBooking(data, hotelId, actorId) {
     const { rows } = await client.query(
       `INSERT INTO bookings
          (hotel_id, guest_id, room_id, check_in, check_out,
-          adults, children, special_request,
+          adults, children, special_request, source,
           rate_plan_id, rate_plan_snapshot,
           pricing_override_snapshot, reservation_group_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING ${RETURNING}`,
       [
         hotelId,
@@ -939,6 +954,7 @@ export async function createBooking(data, hotelId, actorId) {
         data.adults,
         data.children,
         data.special_request,
+        data.source,
         ratePlanSnapshot?.rate_plan_id ?? null,
         ratePlanSnapshot,
         pricingOverrideSnapshot,
@@ -1019,6 +1035,12 @@ export async function createReservationGroupWithClient(
   actorId,
   { requirePublicRatePlans = false } = {}
 ) {
+
+  console.log("[GROUP CREATION INPUT]", {
+    roomsIsArray: Array.isArray(data?.rooms),
+    roomsCount: data?.rooms?.length,
+    requirePublicRatePlans,
+  });
   const { rows: dateCheck } = await client.query(
     `SELECT $1::date < CURRENT_DATE AS is_past`,
     [data.check_in]
@@ -1026,6 +1048,10 @@ export async function createReservationGroupWithClient(
 
   if (dateCheck[0].is_past) {
     throw badRequest("check_in cannot be before today.");
+  }
+
+  if (!Array.isArray(data.rooms) || data.rooms.length === 0) {
+    throw badRequest("At least one room is required for a reservation.");
   }
 
   const groupReference =
@@ -1117,6 +1143,7 @@ export async function createReservationGroupWithClient(
 
     createdBookings.push({
       ...booking,
+      source: group.source,
       reservation_group_id: group.reservation_group_id,
     });
   }

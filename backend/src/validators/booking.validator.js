@@ -27,6 +27,16 @@ export const BOOKING_STATUSES = [
 const PRICING_MODES = ['Nightly', 'FullStay']
 const DISCOUNT_TYPES = ['Fixed', 'Percentage']
 
+const RESERVATION_SOURCES = [
+  "WalkIn",
+  "Phone",
+  "Website",
+  "BookingCom",
+  "Expedia",
+  "Other",
+];
+
+
 /**
  * Validate a pricing override's request shape.
  *
@@ -236,6 +246,12 @@ export function validateCreateBooking(body) {
       ? str(body.special_request, 'special_request', { max: 1000 })
       : null,
 
+    // Booking source is captured for independent single-room reservations.
+    // Multi-room reservations use reservation_groups.source as the source of truth.
+    source: body.source === undefined
+      ? 'WalkIn'
+      : oneOf(body.source, 'source', RESERVATION_SOURCES),
+
     // Optional: existing physical-room bookings remain supported.
     rate_plan_id:
       body.rate_plan_id === undefined ||
@@ -373,6 +389,11 @@ export function validateBookingListQuery(query = {}) {
     clean.status = oneOf(status, 'status', BOOKING_STATUSES)
   }
 
+  const source = optionalText(query, 'source')
+  if (source !== undefined) {
+    clean.source = oneOf(source, 'source', RESERVATION_SOURCES)
+  }
+
   const search = optionalText(query, 'search')
   if (search !== undefined && search.trim() !== '') {
     clean.search = str(search, 'search', { max: 100 })
@@ -415,15 +436,6 @@ export function validateOccupancyQuery(query = {}) {
 }
 
 
-
-const RESERVATION_SOURCES = [
-  "WalkIn",
-  "Phone",
-  "Website",
-  "BookingCom",
-  "Expedia",
-  "Other",
-];
 
 export function validateCreateReservationGroup(body) {
   requireFields(body, [

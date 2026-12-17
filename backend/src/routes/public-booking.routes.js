@@ -2,6 +2,7 @@ import { Router } from "express";
 import * as controller from "../controllers/public-booking.controller.js";
 
 import {
+  publicCancellationLimiter,
   publicLookupLimiter,
   publicReservationLimiter,
 } from "../middleware/security.js";
@@ -32,6 +33,13 @@ router.post(
   "/hotels/:slug/reservations/lookup",
   publicLookupLimiter,
   controller.lookupReservation
+);
+
+// Cancel a public reservation using its reference and registered phone.
+router.post(
+  "/hotels/:slug/reservations/cancel",
+  publicCancellationLimiter,
+  controller.cancelReservation
 );
 
 export default router;

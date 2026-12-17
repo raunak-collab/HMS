@@ -117,15 +117,23 @@ function requireRecord(record, label, idField) {
     return record;
 }
 
-async function createRatePlan(name, planCode, isPublic = false) {
+
+async function createRatePlan(
+    name,
+    planCode,
+    isPublic = false,
+    roomType = "Standard",
+    cancellationType = "Flexible",
+    cancellationHours = 24
+) {
     const created = await call("POST", planPath, {
         name,
         code: planCode,
-        room_type: "Standard",
+        room_type: roomType,
         description: "Automated Public Booking Engine test",
         meal_plan: "RoomOnly",
-        cancellation_type: "Flexible",
-        cancellation_hours: 24,
+        cancellation_type: cancellationType,
+        cancellation_hours: cancellationHours,
         base_rate: 2500,
         min_stay: 1,
         max_stay: 10,
@@ -150,7 +158,10 @@ async function createRatePlan(name, planCode, isPublic = false) {
             { is_public: true }
         );
 
-        if (published.status !== 200 || published.body?.is_public !== true) {
+        if (
+            published.status !== 200 ||
+            published.body?.is_public !== true
+        ) {
             throw new Error(
                 `Rate plan publishing failed: ${JSON.stringify(published.body)}`
             );
@@ -159,6 +170,7 @@ async function createRatePlan(name, planCode, isPublic = false) {
 
     return plan;
 }
+
 
 async function createGuest() {
     const result = await call("POST", "/api/guests", {
@@ -545,12 +557,14 @@ async function main() {
 
     console.log("\n--- Public reservation creation ---");
 
+    const validReservationPayload = reservationPayload(publicPlan.rate_plan_id);
+
     const reservationResponse = await test(
         "Valid public reservation returns HTTP 201",
         201,
         "POST",
         publicPath("/reservations"),
-        reservationPayload(publicPlan.rate_plan_id),
+        validReservationPayload,
         false
     );
 
@@ -583,6 +597,206 @@ async function main() {
         "Reservation contains a positive room amount",
         Number(reservation?.total_room_amount) > 0
     );
+
+    // ----------------------------------------------------------
+    // 8A. Public reservation lookup security
+    // ----------------------------------------------------------
+
+    console.log("\n--- Public reservation lookup security ---");
+
+    const lookupPath = publicPath("/reservations/lookup");
+    const validLookupPayload = {
+        reservation_reference: reservation?.reservation_reference,
+        phone: validReservationPayload.guest.phone,
+    };
+
+    const lookupResult = await test(
+        "Correct reservation reference and phone retrieve reservation",
+        200,
+        "POST",
+        lookupPath,
+        validLookupPayload,
+        false
+    );
+
+    const lookedUpReservation = lookupResult.body?.reservation;
+
+    check(
+        "Lookup returns the matching reservation reference",
+        lookedUpReservation?.reservation_reference === reservation?.reservation_reference
+    );
+
+    check(
+        "Lookup masks the registered phone number",
+        typeof lookedUpReservation?.guest?.phone === "string" &&
+        lookedUpReservation.guest.phone.includes("*") &&
+        lookedUpReservation.guest.phone !== validLookupPayload.phone
+    );
+
+    function containsInternalIdentifiers(value) {
+        if (!value || typeof value !== "object") return false;
+        if (Array.isArray(value)) {
+            return value.some(containsInternalIdentifiers);
+        }
+
+        return Object.entries(value).some(([key, child]) =>
+            /(^|_)(hotel|guest|room|booking|reservation_group)_id$/i.test(key) ||
+            containsInternalIdentifiers(child)
+        );
+    }
+
+    check(
+        "Public lookup does not expose internal database IDs",
+        !containsInternalIdentifiers(lookedUpReservation),
+        JSON.stringify(lookedUpReservation)
+    );
+
+    await test(
+        "Wrong phone cannot retrieve a reservation",
+        404,
+        "POST",
+        lookupPath,
+        {
+            reservation_reference: reservation?.reservation_reference,
+            phone: "9876543210",
+        },
+        false
+    );
+
+    await test(
+        "Wrong reservation reference cannot retrieve a reservation",
+        404,
+        "POST",
+        lookupPath,
+        {
+            reservation_reference: "RG-FFFFFFFFFFFFFFFF",
+            phone: validLookupPayload.phone,
+        },
+        false
+    );
+
+    await test(
+        "Malformed reservation reference is rejected",
+        400,
+        "POST",
+        lookupPath,
+        {
+            reservation_reference: "NOT-A-REFERENCE",
+            phone: validLookupPayload.phone,
+        },
+        false
+    );
+
+
+    await test(
+        "Malformed reservation reference is rejected",
+        400,
+        "POST",
+        lookupPath,
+        {
+            reservation_reference: "NOT-A-REFERENCE",
+            phone: validLookupPayload.phone,
+        },
+        false
+    );
+
+
+    // ----------------------------------------------------------
+    // 8A.1 Cross-tenant reservation lookup isolation
+    // ----------------------------------------------------------
+
+    console.log("\n--- Cross-tenant reservation lookup isolation ---");
+
+    const otherTenantSlug = `tenant-isolation-${tag}`;
+
+    // Create a second enabled hotel directly for this integration test.
+    // No user, guest, room or booking records are created for this hotel.
+    const otherTenantResult = await pool.query(
+        `INSERT INTO hotels (
+            hotel_name,
+            slug,
+            public_booking_enabled
+        )
+        VALUES ($1, $2, TRUE)
+        RETURNING hotel_id, slug`,
+        [
+            `Tenant Isolation Test ${tag}`,
+            otherTenantSlug,
+        ]
+    );
+
+    if (!otherTenantResult.rows[0]?.hotel_id) {
+        throw new Error("Could not create second test hotel.");
+    }
+
+    try {
+        const otherTenantLookup = await call(
+            "POST",
+            `${publicHotelPath}/${encodeURIComponent(otherTenantSlug)}/reservations/lookup`,
+            validLookupPayload,
+            false
+        );
+
+        check(
+            "Reservation from Hotel A cannot be accessed through Hotel B",
+            otherTenantLookup.status === 404,
+            `Expected 404, received ${otherTenantLookup.status}: ${JSON.stringify(otherTenantLookup.body)}`
+        );
+    } finally {
+        // Remove only the temporary hotel created by this test.
+        await pool.query(
+            `DELETE FROM hotels
+             WHERE hotel_id = $1
+               AND slug = $2`,
+            [
+                otherTenantResult.rows[0].hotel_id,
+                otherTenantSlug,
+            ]
+        );
+    }
+
+
+    // ----------------------------------------------------------
+    // 8B. Public lookup rate-limit enforcement
+    // ----------------------------------------------------------
+
+    console.log("\n--- Public lookup rate-limit enforcement ---");
+
+    const lookupLimit = Math.max(
+        1,
+        Number(process.env.PUBLIC_LOOKUP_RATE_MAX || 10)
+    );
+
+    let rateLimitResponse = null;
+
+    // Keep sending lookup requests until the limiter blocks this IP.
+    // Earlier lookup tests may already have consumed some allowed attempts.
+    for (let attempt = 0; attempt <= lookupLimit; attempt++) {
+        rateLimitResponse = await call(
+            "POST",
+            lookupPath,
+            validLookupPayload,
+            false
+        );
+
+        if (rateLimitResponse.status === 429) {
+            break;
+        }
+    }
+
+    check(
+        "Public lookup rate limiter blocks excessive requests with HTTP 429",
+        rateLimitResponse?.status === 429,
+        `Expected HTTP 429, received ${rateLimitResponse?.status}: ${JSON.stringify(rateLimitResponse?.body)}`
+    );
+
+    check(
+        "Rate-limit response includes retry-after guidance",
+        rateLimitResponse?.status === 429 &&
+        Number(rateLimitResponse.body?.retry_after_seconds) > 0,
+        JSON.stringify(rateLimitResponse?.body)
+    );
+
 
     // ----------------------------------------------------------
     // 9. Reject unpublished rate plan
@@ -1046,6 +1260,559 @@ async function main() {
         rollbackBookingResult.rows.length === 0,
         JSON.stringify(rollbackBookingResult.rows)
     );
+
+
+
+    // ---------------------------------------------------------
+    // SECTION 16: ROOM STATUS + MAINTENANCE AVAILABILITY
+    // ---------------------------------------------------------
+
+    console.log("\n--- Room status and maintenance availability ---");
+
+    async function createIsolatedRoomType(label) {
+        const roomType = "Suite";
+
+        const roomId = await createRoom(
+            `X${label}${tag.slice(-6)}`,
+            2
+        );
+
+        // Ensure the actual room and rate plan use the same room type.
+        await pool.query(
+            `UPDATE rooms
+     SET room_type = $1
+     WHERE room_id = $2
+       AND hotel_id = $3`,
+            [roomType, roomId, rollbackHotelId]
+        );
+
+        await createRatePlan(
+            `Public ${label} ${tag}`,
+            `P${label}${tag}`,
+            true,
+            roomType
+        );
+
+        return { roomId, roomType };
+    }
+
+    async function createMaintenanceTicket(roomId, status) {
+        const { rows } = await pool.query(
+            `INSERT INTO maintenance (
+                hotel_id, room_id, problem, status, remarks
+             )
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING maintenance_id`,
+            [
+                rollbackHotelId,
+                roomId,
+                "Public booking availability integration test",
+                status,
+                "Automated test",
+            ]
+        );
+
+        return rows[0].maintenance_id;
+    }
+
+    async function checkRoomTypeUnavailable(roomType, label) {
+        const response = await call(
+            "GET",
+            publicPath(
+                `/availability?check_in=${checkIn}&check_out=${checkOut}&adults=2&children=0&rooms=1`
+            ),
+            undefined,
+            false
+        );
+
+        const room = response.body?.room_types?.find(
+            (item) => item.room_type === roomType
+        );
+
+        check(
+            `${label}: availability endpoint returns HTTP 200`,
+            response.status === 200,
+            JSON.stringify(response.body)
+        );
+
+        check(
+            `${label}: out-of-service room is excluded from available inventory`,
+            Boolean(room) &&
+            Number(room.total_rooms) > Number(room.available_rooms),
+            JSON.stringify(room || response.body?.room_types)
+        );
+    }
+
+    // 16.1 Cleaning room
+    {
+        const room = await createIsolatedRoomType("CL");
+
+        await pool.query(
+            `UPDATE rooms
+                SET status = 'Cleaning'
+              WHERE room_id = $1
+                AND hotel_id = $2`,
+            [room.roomId, rollbackHotelId]
+        );
+
+        await checkRoomTypeUnavailable(
+            room.roomType,
+            "Cleaning room"
+        );
+    }
+
+    // 16.2 Maintenance room
+    {
+        const room = await createIsolatedRoomType("MT");
+
+        await pool.query(
+            `UPDATE rooms
+                SET status = 'Maintenance'
+              WHERE room_id = $1
+                AND hotel_id = $2`,
+            [room.roomId, rollbackHotelId]
+        );
+
+        await checkRoomTypeUnavailable(
+            room.roomType,
+            "Maintenance room"
+        );
+    }
+
+    // 16.3 Open maintenance ticket
+    {
+        const room = await createIsolatedRoomType("OP");
+
+        await createMaintenanceTicket(room.roomId, "Open");
+
+        await checkRoomTypeUnavailable(
+            room.roomType,
+            "Open maintenance ticket"
+        );
+    }
+
+    // 16.4 InProgress maintenance ticket
+    {
+        const room = await createIsolatedRoomType("IP");
+
+        await createMaintenanceTicket(room.roomId, "InProgress");
+
+        await checkRoomTypeUnavailable(
+            room.roomType,
+            "InProgress maintenance ticket"
+        );
+    }
+
+
+
+    // ----------------------------------------------------------
+    // 17. PUBLIC RESERVATION CANCELLATION LIFECYCLE
+    // ----------------------------------------------------------
+
+    console.log("\n--- Public reservation cancellation lifecycle ---");
+
+    const cancellationPath = publicPath("/reservations/cancel");
+
+    async function createCancellationReservation(
+        ratePlanId,
+        overrides = {}
+    ) {
+        const payload = reservationPayload(ratePlanId, overrides);
+
+        const result = await call(
+            "POST",
+            publicPath("/reservations"),
+            payload,
+            false
+        );
+
+        if (
+            result.status !== 201 ||
+            !result.body?.reservation?.reservation_reference
+        ) {
+            throw new Error(
+                `Cancellation test reservation creation failed: ${JSON.stringify(result)}`
+            );
+        }
+
+        return {
+            payload,
+            reservation: result.body.reservation,
+        };
+    }
+
+    async function cancelPublicReservation(
+        reservationReference,
+        phone,
+        reason = "Automated cancellation integration test"
+    ) {
+        return call(
+            "POST",
+            cancellationPath,
+            {
+                reservation_reference: reservationReference,
+                phone,
+                reason,
+            },
+            false
+        );
+    }
+
+    // 17.1 Create a two-room reservation for successful cancellation.
+    const cancellationReservation = await createCancellationReservation(
+        publicPlan.rate_plan_id,
+        {
+            rooms: [
+                {
+                    room_type: "Standard",
+                    rate_plan_id: publicPlan.rate_plan_id,
+                    adults: 2,
+                    children: 0,
+                },
+                {
+                    room_type: "Standard",
+                    rate_plan_id: publicPlan.rate_plan_id,
+                    adults: 2,
+                    children: 0,
+                },
+            ],
+        }
+    );
+
+    const cancellationReference =
+        cancellationReservation.reservation.reservation_reference;
+
+    const cancellationPhone =
+        cancellationReservation.payload.guest.phone;
+
+    const cancellationHotelResult = await pool.query(
+        `SELECT hotel_id
+           FROM hotels
+          WHERE slug = $1`,
+        [hotelSlug]
+    );
+
+    const cancellationHotelId =
+        cancellationHotelResult.rows[0]?.hotel_id;
+
+    if (!cancellationHotelId) {
+        throw new Error("Could not resolve hotel for cancellation tests.");
+    }
+
+    const cancellationChildrenBefore = await pool.query(
+        `SELECT
+            b.booking_id,
+            b.room_id,
+            b.booking_status,
+            r.status AS room_status
+         FROM reservation_groups rg
+         JOIN bookings b
+           ON b.reservation_group_id = rg.reservation_group_id
+          AND b.hotel_id = rg.hotel_id
+         JOIN rooms r
+           ON r.room_id = b.room_id
+          AND r.hotel_id = b.hotel_id
+         WHERE rg.hotel_id = $1
+           AND rg.group_reference = $2
+         ORDER BY b.booking_id`,
+        [cancellationHotelId, cancellationReference]
+    );
+
+    check(
+        "Two-room reservation is created for cancellation",
+        cancellationChildrenBefore.rows.length === 2 &&
+        cancellationChildrenBefore.rows.every(
+            (row) => row.booking_status === "Confirmed"
+        ),
+        JSON.stringify(cancellationChildrenBefore.rows)
+    );
+
+    // 17.2 Wrong phone must not cancel the reservation.
+    const wrongPhoneCancellation = await cancelPublicReservation(
+        cancellationReference,
+        "9876543210"
+    );
+
+    check(
+        "Wrong phone cannot cancel a reservation",
+        wrongPhoneCancellation.status === 404,
+        JSON.stringify(wrongPhoneCancellation)
+    );
+
+    // 17.3 A booking past its cancellation cutoff must be rejected.
+    const strictPlan = await createRatePlan(
+        `Public Strict ${tag}`,
+        `ST${tag}`,
+        true,
+        "Standard",
+        "Strict",
+        24
+    );
+
+    const cutoffReservation = await createCancellationReservation(
+        strictPlan.rate_plan_id,
+        {
+            check_in: day(1),
+            check_out: day(3),
+        }
+    );
+
+    const cutoffResult = await cancelPublicReservation(
+        cutoffReservation.reservation.reservation_reference,
+        cutoffReservation.payload.guest.phone
+    );
+
+    check(
+        "Cancellation is rejected after the configured cutoff",
+        cutoffResult.status === 409,
+        JSON.stringify(cutoffResult)
+    );
+
+    // 17.4 NonRefundable reservation cannot be cancelled online.
+    const nonRefundablePlan = await createRatePlan(
+        `Public NonRefundable ${tag}`,
+        `NR${tag}`,
+        true,
+        "Standard",
+        "NonRefundable",
+        0
+    );
+
+    const nonRefundableReservation =
+        await createCancellationReservation(
+            nonRefundablePlan.rate_plan_id
+        );
+
+    const nonRefundableResult = await cancelPublicReservation(
+        nonRefundableReservation.reservation.reservation_reference,
+        nonRefundableReservation.payload.guest.phone
+    );
+
+    check(
+        "NonRefundable reservation can be cancelled without refund eligibility",
+        nonRefundableResult.status === 200 &&
+        nonRefundableResult.body?.cancellation?.booking_status === "Cancelled" &&
+        nonRefundableResult.body?.cancellation?.refund_eligible === false,
+        JSON.stringify(nonRefundableResult)
+    );
+    // 17.5 Successfully cancel both rooms in one atomic operation.
+    const successfulCancellation = await cancelPublicReservation(
+        cancellationReference,
+        cancellationPhone
+    );
+
+    check(
+        "Valid public cancellation returns HTTP 200",
+        successfulCancellation.status === 200,
+        JSON.stringify(successfulCancellation)
+    );
+
+    const cancellationChildrenAfter = await pool.query(
+        `SELECT
+        b.booking_id,
+        b.room_id,
+        b.booking_status,
+        r.status AS room_status,
+        EXISTS (
+            SELECT 1
+              FROM bookings active_booking
+             WHERE active_booking.hotel_id = b.hotel_id
+               AND active_booking.room_id = b.room_id
+               AND active_booking.booking_id <> b.booking_id
+               AND active_booking.check_in = CURRENT_DATE
+               AND active_booking.booking_status = 'Confirmed'
+        ) AS has_other_current_booking
+     FROM reservation_groups rg
+     JOIN bookings b
+       ON b.reservation_group_id = rg.reservation_group_id
+      AND b.hotel_id = rg.hotel_id
+     JOIN rooms r
+       ON r.room_id = b.room_id
+      AND r.hotel_id = b.hotel_id
+     WHERE rg.hotel_id = $1
+       AND rg.group_reference = $2
+     ORDER BY b.booking_id`,
+        [cancellationHotelId, cancellationReference]
+    );
+
+    check(
+        "All child bookings are cancelled together",
+        cancellationChildrenAfter.rows.length === 2 &&
+        cancellationChildrenAfter.rows.every(
+            (row) => row.booking_status === "Cancelled"
+        ),
+        JSON.stringify(cancellationChildrenAfter.rows)
+    );
+
+    check(
+        "Cancelled reservation releases inventory without overriding other room occupancy",
+        cancellationChildrenAfter.rows.length === 2 &&
+        cancellationChildrenAfter.rows.every(
+            (row) =>
+                row.booking_status === "Cancelled" &&
+                (
+                    row.room_status === "Available" ||
+                    (
+                        row.room_status === "Occupied" &&
+                        row.has_other_current_booking
+                    ) ||
+                    ["Cleaning", "Maintenance"].includes(row.room_status)
+                )
+        ),
+        JSON.stringify(cancellationChildrenAfter.rows)
+    );
+
+    // 17.6 Duplicate cancellation must not change the reservation again.
+    const duplicateCancellation = await cancelPublicReservation(
+        cancellationReference,
+        cancellationPhone
+    );
+
+    check(
+        "Duplicate cancellation is rejected",
+        duplicateCancellation.status === 409,
+        JSON.stringify(duplicateCancellation)
+    );
+
+    // 17.7 Verify cancellation audit metadata.
+    const cancellationAudit = await pool.query(
+        `SELECT
+            rg.cancelled_at,
+            rg.cancellation_source,
+            rg.cancellation_reason
+         FROM reservation_groups rg
+         WHERE rg.hotel_id = $1
+           AND rg.group_reference = $2`,
+        [cancellationHotelId, cancellationReference]
+    );
+
+    check(
+        "Cancellation audit metadata is persisted",
+        Boolean(
+            cancellationAudit.rows[0]?.cancelled_at &&
+            cancellationAudit.rows[0]?.cancellation_source === "Website" &&
+            cancellationAudit.rows[0]?.cancellation_reason
+        ),
+        JSON.stringify(cancellationAudit.rows)
+    );
+
+
+    // ----------------------------------------------------------
+    // 17.8 PAYMENT + INVOICE PROTECTION
+    // ----------------------------------------------------------
+
+    console.log("\n--- Financial record protection ---");
+
+    const financialReservation = await createCancellationReservation(
+        publicPlan.rate_plan_id
+    );
+
+    const financialReference =
+        financialReservation.reservation.reservation_reference;
+
+    const financialBookingResult = await pool.query(
+        `SELECT b.booking_id
+           FROM reservation_groups rg
+           JOIN bookings b
+             ON b.reservation_group_id = rg.reservation_group_id
+            AND b.hotel_id = rg.hotel_id
+          WHERE rg.hotel_id = $1
+            AND rg.group_reference = $2`,
+        [cancellationHotelId, financialReference]
+    );
+
+    const financialBookingId =
+        financialBookingResult.rows[0]?.booking_id;
+
+    if (!financialBookingId) {
+        throw new Error("Financial test booking was not found.");
+    }
+
+    // Add a real completed payment record.
+    await pool.query(
+        `INSERT INTO payments (
+        hotel_id,
+        booking_id,
+        amount,
+        payment_method,
+        payment_status,
+        transaction_id
+    )
+    VALUES ($1, $2, 112, 'Cash', 'Completed', $3)`,
+        [
+            cancellationHotelId,
+            financialBookingId,
+            `PB-FIN-${tag}`,
+        ]
+    );
+
+    // Add an invoice with valid arithmetic.
+    await pool.query(
+        `INSERT INTO invoices (
+        hotel_id,
+        booking_id,
+        subtotal,
+        gst,
+        discount,
+        grand_total,
+        gst_percent
+    )
+    VALUES ($1, $2, 100, 12, 0, 112, 12)`,
+        [cancellationHotelId, financialBookingId]
+    );
+
+    const financialCancellation = await cancelPublicReservation(
+        financialReference,
+        financialReservation.payload.guest.phone
+    );
+
+    check(
+        "Reservation with financial records cannot be cancelled online",
+        financialCancellation.status === 409,
+        JSON.stringify(financialCancellation)
+    );
+
+    const financialRecordsAfter = await pool.query(
+        `SELECT
+            b.booking_status,
+            p.payment_status,
+            p.amount,
+            p.transaction_id,
+            i.subtotal,
+            i.gst,
+            i.discount,
+            i.grand_total
+         FROM bookings b
+         LEFT JOIN payments p
+           ON p.booking_id = b.booking_id
+         LEFT JOIN invoices i
+           ON i.booking_id = b.booking_id
+         WHERE b.hotel_id = $1
+           AND b.booking_id = $2`,
+        [cancellationHotelId, financialBookingId]
+    );
+
+    const financialRow = financialRecordsAfter.rows[0];
+
+    check(
+        "Financial protection preserves booking and completed payment",
+        financialRow?.booking_status === "Confirmed" &&
+        financialRow?.payment_status === "Completed" &&
+        Number(financialRow?.amount) === 112 &&
+        financialRow?.transaction_id === `PB-FIN-${tag}`,
+        JSON.stringify(financialRow)
+    );
+
+    check(
+        "Financial protection preserves invoice amounts",
+        Number(financialRow?.subtotal) === 100 &&
+        Number(financialRow?.gst) === 12 &&
+        Number(financialRow?.discount) === 0 &&
+        Number(financialRow?.grand_total) === 112,
+        JSON.stringify(financialRow)
+    );
+
+
 
 }
 

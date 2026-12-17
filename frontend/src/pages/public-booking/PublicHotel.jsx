@@ -34,8 +34,14 @@ function localDate(offset = 0) {
     return `${year}-${month}-${day}`;
 }
 
+
 function normalizeHotel(data) {
     const hotel = data?.hotel ?? data ?? {};
+
+    const policy =
+        data?.booking_policy ??
+        hotel?.booking_policy ??
+        {};
 
     return {
         name: hotel.hotel_name || hotel.name || "Welcome",
@@ -46,8 +52,37 @@ function normalizeHotel(data) {
         state: hotel.state || "",
         primary: hotel.primary_color || "#358D8C",
         accent: hotel.accent_color || "#50AAA7",
+
+        bookingPolicy: {
+            confirmation_mode:
+                policy.confirmation_mode ??
+                hotel.public_confirmation_mode ??
+                null,
+
+            payment_mode:
+                policy.payment_mode ??
+                hotel.public_payment_mode ??
+                null,
+
+            deposit_percent:
+                policy.deposit_percent ??
+                hotel.public_deposit_percent ??
+                0,
+
+            booking_window_days:
+                policy.booking_window_days ??
+                hotel.public_booking_window_days ??
+                null,
+
+            max_rooms_per_booking: Number(
+                policy.max_rooms_per_booking ??
+                hotel.public_max_rooms_per_booking ??
+                10
+            ),
+        },
     };
 }
+
 
 function Counter({ label, value, min = 0, max = 20, onChange }) {
     return (
@@ -250,6 +285,21 @@ export default function PublicHotel() {
         [checkIn, checkOut]
     );
 
+    const bookingPolicy = hotel?.bookingPolicy || {};
+
+    const maxRoomsAllowed = Math.min(
+        20,
+        Math.max(
+            1,
+            Number(bookingPolicy.max_rooms_per_booking) || 10
+        )
+    );
+
+    const onlineBookingAllowed =
+        bookingPolicy.confirmation_mode === "Instant" &&
+        bookingPolicy.payment_mode === "None";
+
+
     useEffect(() => {
         let active = true;
 
@@ -292,6 +342,13 @@ export default function PublicHotel() {
         setAdults(Number(searchParams.get("adults") || 2));
         setChildren(Number(searchParams.get("children") || 0));
         setRooms(Number(searchParams.get("rooms") || 1));
+
+        // Old selections must not carry over to a new search.
+        setSelectedRoomItems([]);
+        setBookingStep("selection");
+        setConfirmedReservation(null);
+        setBookingError("");
+        setAvailabilityError("");
     }, [searchParams]);
 
     useEffect(() => {
@@ -351,8 +408,24 @@ export default function PublicHotel() {
             return;
         }
 
+
         if (adults < rooms) {
             setAvailabilityError("At least one adult is required per room.");
+            return;
+        }
+
+
+        if (rooms > maxRoomsAllowed) {
+            setAvailabilityError(
+                `This hotel accepts a maximum of ${maxRoomsAllowed} rooms per booking.`
+            );
+            return;
+        }
+
+        if (!onlineBookingAllowed) {
+            setAvailabilityError(
+                "Online reservations are currently unavailable. Please contact the hotel directly."
+            );
             return;
         }
 
@@ -386,6 +459,7 @@ export default function PublicHotel() {
                 cancellation_type: plan.cancellation_type,
                 room_total: Number(plan.room_total),
                 maximum_capacity: Number(item.maximum_capacity || 1),
+                room_capacities: (item.room_capacities || []).map(Number),
             },
         ]);
     }
@@ -403,6 +477,7 @@ export default function PublicHotel() {
         0
     );
 
+
     function distributeGuests() {
         if (selectedRoomItems.length !== rooms) {
             throw new Error(`Please select all ${rooms} rooms.`);
@@ -412,49 +487,98 @@ export default function PublicHotel() {
             throw new Error("At least one adult is required per room.");
         }
 
-        const allocations = selectedRoomItems.map((room) => ({
-            adults: 1,
-            children: 0,
-        }));
+        // Build capacity slots for each selected room type.
+        const capacitySlots = [];
+
+        selectedRoomItems.forEach((room, index) => {
+            const capacities = room.room_capacities || [];
+
+            const capacity = capacities.length
+                ? capacities.shift()
+                : room.maximum_capacity;
+
+            if (!Number.isFinite(capacity) || capacity < 1) {
+                throw new Error(
+                    `Valid room capacity is unavailable for ${room.room_type}. Please search again.`
+                );
+            }
+
+            capacitySlots.push({
+                originalIndex: index,
+                capacity,
+                adults: 1,
+                children: 0,
+            });
+        });
+
+        // Allocate remaining guests into the largest eligible capacities.
+        const allocationOrder = [...capacitySlots].sort(
+            (a, b) => b.capacity - a.capacity
+        );
 
         let remainingAdults = adults - rooms;
 
-        for (let i = 0; i < allocations.length && remainingAdults > 0; i++) {
-            const capacity = selectedRoomItems[i].maximum_capacity;
-            const available = capacity - allocations[i].adults;
+        for (const slot of allocationOrder) {
+            const available = slot.capacity - slot.adults;
             const assigned = Math.min(available, remainingAdults);
 
-            allocations[i].adults += assigned;
+            slot.adults += assigned;
             remainingAdults -= assigned;
         }
 
         if (remainingAdults > 0) {
-            throw new Error("Selected rooms do not have enough adult capacity.");
+            throw new Error(
+                "Selected rooms do not have enough adult capacity."
+            );
         }
 
         let remainingChildren = children;
 
-        for (let i = 0; i < allocations.length && remainingChildren > 0; i++) {
-            const capacity = selectedRoomItems[i].maximum_capacity;
+        for (const slot of allocationOrder) {
             const available =
-                capacity - allocations[i].adults - allocations[i].children;
+                slot.capacity - slot.adults - slot.children;
 
             const assigned = Math.min(available, remainingChildren);
 
-            allocations[i].children += assigned;
+            slot.children += assigned;
             remainingChildren -= assigned;
         }
 
         if (remainingChildren > 0) {
-            throw new Error("Selected rooms do not have enough total guest capacity.");
+            throw new Error(
+                "Selected rooms do not have enough total guest capacity."
+            );
         }
 
-        return allocations;
+        // Preserve selected room indexes.
+        return capacitySlots
+            .sort((a, b) => a.originalIndex - b.originalIndex)
+            .map((slot) => ({
+                adults: slot.adults,
+                children: slot.children,
+                totalGuests: slot.adults + slot.children,
+                capacity: slot.capacity,
+            }));
     }
+
 
     async function handleConfirmBooking(event) {
         event.preventDefault();
         setBookingError("");
+
+        if (!onlineBookingAllowed) {
+            setBookingError(
+                "Online reservations are currently unavailable. Please contact the hotel directly."
+            );
+            return;
+        }
+
+        if (rooms > maxRoomsAllowed) {
+            setBookingError(
+                `This hotel accepts a maximum of ${maxRoomsAllowed} rooms per booking.`
+            );
+            return;
+        }
 
         try {
             const allocations = distributeGuests();
@@ -472,13 +596,20 @@ export default function PublicHotel() {
                 check_in: checkIn,
                 check_out: checkOut,
 
-                rooms: selectedRoomItems.map((room, index) => ({
-                    room_type: room.room_type,
-                    rate_plan_id: room.rate_plan_id,
-                    adults: allocations[index].adults,
-                    children: allocations[index].children,
-                    special_request: "",
-                })),
+
+                rooms: selectedRoomItems
+                    .map((room, index) => ({
+                        room_type: room.room_type,
+                        rate_plan_id: room.rate_plan_id,
+                        adults: allocations[index].adults,
+                        children: allocations[index].children,
+                        special_request: "",
+                        totalGuests: allocations[index].totalGuests,
+                    }))
+                    // Backend allocates the smallest suitable room first.
+                    // Therefore allocate higher-capacity requirements first.
+                    .sort((a, b) => b.totalGuests - a.totalGuests)
+                    .map(({ totalGuests, ...room }) => room),
             };
 
             const response = await createPublicReservation(slug, payload);
@@ -566,23 +697,24 @@ export default function PublicHotel() {
                         </div>
                     </div>
 
-                    {hotel.phone && (
-                        <div className="flex gap-2.5 sm:flex-row flex-col">
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                        {hotel.phone && (
+                            <a
+                                href={`tel:${hotel.phone}`}
+                                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                                Contact hotel
+                            </a>
+                        )}
+
                         <a
-                            href={`tel:${hotel.phone}`}
-                            className="items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:flex"
+                            href={`/book/${encodeURIComponent(slug)}/lookup`}
+                            className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                         >
-                            Contact hotel
+                            Find my booking
                         </a>
-                         <a
-                        href={`/book/${encodeURIComponent(slug)}/lookup`}
-                        className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                        Find my booking
-                    </a>
                     </div>
-                    )}
-                   
+
                 </div>
             </header>
 
@@ -618,8 +750,12 @@ export default function PublicHotel() {
                                 <span className="flex items-center gap-2">
                                     <CheckCircle2 size={18} /> Live availability
                                 </span>
+
                                 <span className="flex items-center gap-2">
-                                    <Clock3 size={18} /> Instant confirmation
+                                    <Clock3 size={18} />
+                                    {onlineBookingAllowed
+                                        ? "Instant confirmation"
+                                        : "Online booking currently unavailable"}
                                 </span>
                             </div>
                         </div>
@@ -692,7 +828,7 @@ export default function PublicHotel() {
                                     label="Rooms"
                                     value={rooms}
                                     min={1}
-                                    max={20}
+                                    max={maxRoomsAllowed}
                                     onChange={setRooms}
                                 />
                             </div>

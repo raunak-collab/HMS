@@ -1,3 +1,4 @@
+
 import axios from "axios";
 
 const publicApi = axios.create({
@@ -13,15 +14,14 @@ export async function getPublicHotel(slug) {
     `/public/hotels/${encodeURIComponent(slug)}`
   );
 
-  return response.data?.hotel ?? response.data;
+  // Keep the complete API payload, including booking_policy.
+  return response.data;
 }
 
 export async function getPublicAvailability(slug, filters) {
   const response = await publicApi.get(
     `/public/hotels/${encodeURIComponent(slug)}/availability`,
-    {
-      params: filters,
-    }
+    { params: filters }
   );
 
   return response.data;
@@ -43,16 +43,26 @@ export function getPublicError(error) {
   return "Something went wrong. Please try again.";
 }
 
-export function formatPrice(value) {
+export function formatPrice(value, currency = "INR") {
   const amount = Number(value);
 
-  if (!Number.isFinite(amount)) return "Price unavailable";
+  if (!Number.isFinite(amount)) {
+    return "Price unavailable";
+  }
 
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(amount);
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
+    }).format(amount);
+  }
 }
 
 export function getNights(checkIn, checkOut) {
@@ -80,4 +90,13 @@ export async function lookupPublicReservation(slug, payload) {
   );
 
   return response.data?.reservation;
+}
+
+export async function cancelPublicReservation(slug, payload) {
+  const response = await publicApi.post(
+    `/public/hotels/${encodeURIComponent(slug)}/reservations/cancel`,
+    payload
+  );
+
+  return response.data;
 }
