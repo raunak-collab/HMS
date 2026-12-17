@@ -298,7 +298,7 @@ export async function setPaymentStatus(
     try {
       await client.query("ROLLBACK");
     } catch {
-      // Preserve the original error if rollback itself fails.
+      console.error(err)
     }
 
     throw err;

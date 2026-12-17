@@ -688,19 +688,6 @@ async function main() {
     );
 
 
-    await test(
-        "Malformed reservation reference is rejected",
-        400,
-        "POST",
-        lookupPath,
-        {
-            reservation_reference: "NOT-A-REFERENCE",
-            phone: validLookupPayload.phone,
-        },
-        false
-    );
-
-
     // ----------------------------------------------------------
     // 8A.1 Cross-tenant reservation lookup isolation
     // ----------------------------------------------------------

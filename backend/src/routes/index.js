@@ -31,10 +31,13 @@ import housekeepingRoutes from "./housekeeping.routes.js";
 import reportRoutes from "./report.routes.js";
 import hotelRoutes from "./hotel.routes.js";
 import ratePlanRoutes from "./rate-plan.routes.js";
-
 import bookingAdditionalChargeRoutes from "./booking-additional-charge.routes.js";
 import publicBookingRoutes from "./public-booking.routes.js";
-
+import channelRoutes from "./channel.routes.js";
+import channelMappingRoutes from "./channel-mapping.routes.js";
+import channelRatePlanRoutes from "./channel-rate-plan.routes.js";
+import channelSyncRoutes from "./channel-sync.routes.js";
+import channelCredentialsRoutes from "./channel-credentials.routes.js";
 
 const router = Router();
 
@@ -50,6 +53,11 @@ router.use("/guests", guestRoutes);
 router.use("/rooms", roomRoutes);
 
 router.use("/rate-plans", ratePlanRoutes);
+router.use("/channels", channelRoutes);
+router.use("/channels", channelMappingRoutes);
+router.use("/channels", channelRatePlanRoutes);
+router.use("/channels", channelSyncRoutes);
+router.use("/channels", channelCredentialsRoutes);
 
 router.use("/employees", employeeRoutes);
 router.use("/inventory", inventoryRoutes);

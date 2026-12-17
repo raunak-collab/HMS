@@ -73,3 +73,20 @@ export async function payments(req, res) {
     req.user.hotel_id
   ));
 }
+
+/**
+ * Phase 2: booking-channel analytics.
+ *
+ * Date bases:
+ * - Reservations: booking/reservation-group created_at
+ * - Revenue: invoice generated_at
+ * - Cancellations: cancelled bookings by check_in date
+ */
+export async function bookingChannels(req, res) {
+  const { from, to } = window(req);
+
+  res.json(await reports.bookingChannelReport(
+    { from, to },
+    req.user.hotel_id
+  ));
+}

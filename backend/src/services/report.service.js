@@ -346,7 +346,7 @@ const GRANULARITIES = new Set(["day", "month"]);
  * invoice.generated_at): room = nights × rate, food = invoiced subtotal −
  * room, tax/discounts from the invoice, total = grand_total. food_orders are
  * never summed separately, so the per-bucket identity
- *     total = room + food + tax − discounts
+ *    total = room + food + additional + tax - discounts
  * holds in every bucket, and the buckets sum to summary() for the same window.
  *
  * Buckets are ZERO-FILLED in SQL with generate_series so a chart has one
@@ -796,5 +796,269 @@ export async function paymentsSummary({ from, to }, hotelId) {
     refunds_total: tot.refunds_total,
     net_collected: tot.net_collected,
     by_method: byMethod.rows,
+  };
+}
+
+
+/**
+ * Phase 2 — booking-channel analytics.
+ *
+ * Date bases:
+ * - Reservations: reservation/group created_at
+ * - Cancellations: check_in cohort (no universal cancellation timestamp exists)
+ * - Revenue: invoice generated_at
+ *
+ * A reservation group is one reservation, regardless of room count.
+ * Its invoice totals are combined before calculating average booking value.
+ */
+export async function bookingChannelReport({ from, to }, hotelId) {
+  const windowDays = parseWindow(from, to);
+
+  const result = await pool.query(
+    `
+    WITH entity_bookings AS (
+      -- A reservation group is one reporting entity.
+      SELECT
+        'group'::text AS entity_type,
+        rg.reservation_group_id::text AS entity_id,
+        COALESCE(rg.source, 'Other') AS source,
+        rg.created_at,
+        b.booking_id,
+        b.check_in,
+        b.booking_status
+      FROM reservation_groups rg
+      JOIN bookings b
+        ON b.reservation_group_id = rg.reservation_group_id
+       AND b.hotel_id = rg.hotel_id
+      WHERE rg.hotel_id = $3
+
+      UNION ALL
+
+      -- Standalone bookings are individual reporting entities.
+      SELECT
+        'single'::text AS entity_type,
+        b.booking_id::text AS entity_id,
+        COALESCE(b.source, 'Other') AS source,
+        b.created_at,
+        b.booking_id,
+        b.check_in,
+        b.booking_status
+      FROM bookings b
+      WHERE b.hotel_id = $3
+        AND b.reservation_group_id IS NULL
+    ),
+
+    reservation_entities AS (
+      SELECT
+        entity_type,
+        entity_id,
+        source,
+        MIN(created_at) AS created_at,
+        MIN(check_in) AS check_in,
+        BOOL_AND(booking_status = 'Cancelled') AS is_cancelled,
+        ARRAY_AGG(booking_id) AS booking_ids
+      FROM entity_bookings
+      GROUP BY entity_type, entity_id, source
+    ),
+
+    entity_financials AS (
+      SELECT
+        e.entity_type,
+        e.entity_id,
+        e.source,
+        e.created_at,
+        e.check_in,
+        e.is_cancelled,
+        COALESCE(fin.invoice_count, 0)::int AS invoice_count,
+        COALESCE(fin.billed_revenue, 0::numeric) AS billed_revenue
+      FROM reservation_entities e
+      LEFT JOIN LATERAL (
+        SELECT
+          COUNT(i.invoice_id)::int AS invoice_count,
+          SUM(i.grand_total) AS billed_revenue
+        FROM unnest(e.booking_ids) AS x(booking_id)
+        JOIN invoices i
+          ON i.booking_id = x.booking_id
+         AND i.hotel_id = $3
+        WHERE i.generated_at >= $1::date
+          AND i.generated_at < $2::date
+      ) fin ON TRUE
+    ),
+
+    channel_aggregates AS (
+      SELECT
+        source,
+        COUNT(*) FILTER (
+          WHERE created_at >= $1::date
+            AND created_at < $2::date
+        )::int AS reservation_count,
+
+        COUNT(*) FILTER (
+          WHERE is_cancelled = TRUE
+            AND check_in >= $1::date
+            AND check_in < $2::date
+        )::int AS cancelled_reservations,
+
+        COUNT(*) FILTER (
+          WHERE check_in >= $1::date
+          AND check_in < $2::date
+       )::int AS cancellation_cohort_reservations,
+
+        COUNT(*) FILTER (
+          WHERE invoice_count > 0
+        )::int AS invoiced_reservations,
+
+        SUM(invoice_count)::int AS invoice_count,
+
+        ROUND(SUM(billed_revenue), 2) AS billed_revenue,
+
+        ROUND(
+          SUM(billed_revenue) /
+          NULLIF(COUNT(*) FILTER (WHERE invoice_count > 0), 0),
+          2
+        ) AS average_booking_value
+
+      FROM entity_financials
+      GROUP BY source
+    ),
+
+    overall AS (
+      SELECT
+        COUNT(*) FILTER (
+          WHERE created_at >= $1::date
+            AND created_at < $2::date
+        )::int AS total_reservations,
+
+        COUNT(*) FILTER (
+          WHERE is_cancelled = TRUE
+            AND check_in >= $1::date
+            AND check_in < $2::date
+        )::int AS total_cancellations,
+
+        COUNT(*) FILTER (
+        WHERE check_in >= $1::date
+        AND check_in < $2::date
+        )::int AS cancellation_cohort_reservations,
+
+        COUNT(*) FILTER (
+          WHERE invoice_count > 0
+        )::int AS invoiced_reservations,
+
+        SUM(invoice_count)::int AS invoice_count,
+
+        ROUND(SUM(billed_revenue), 2) AS billed_revenue,
+
+        ROUND(
+          SUM(billed_revenue) /
+          NULLIF(COUNT(*) FILTER (WHERE invoice_count > 0), 0),
+          2
+        ) AS average_booking_value
+
+      FROM entity_financials
+    ),
+
+    channels AS (
+      SELECT unnest(ARRAY[
+        'WalkIn',
+        'Phone',
+        'Website',
+        'BookingCom',
+        'Expedia',
+        'Other'
+      ]) AS source
+    )
+
+    SELECT
+      c.source,
+
+      COALESCE(a.reservation_count, 0)::int AS reservation_count,
+      COALESCE(a.cancelled_reservations, 0)::int AS cancelled_reservations,
+
+      CASE
+       WHEN COALESCE(a.cancellation_cohort_reservations, 0) = 0
+       THEN 0::numeric
+       ELSE ROUND(
+       100.0 * COALESCE(a.cancelled_reservations, 0) /
+       a.cancellation_cohort_reservations,
+       2
+      )
+     END AS cancellation_percentage,
+
+      COALESCE(a.invoiced_reservations, 0)::int AS invoiced_reservations,
+      COALESCE(a.invoice_count, 0)::int AS invoice_count,
+      COALESCE(a.billed_revenue, 0::numeric) AS billed_revenue,
+      COALESCE(a.average_booking_value, 0::numeric) AS average_booking_value,
+      COALESCE(a.cancellation_cohort_reservations, 0)::int AS cancellation_cohort_reservations,
+
+      o.total_reservations,
+      o.total_cancellations,
+      o.invoiced_reservations AS total_invoiced_reservations,
+      o.invoice_count AS total_invoice_count,
+      o.cancellation_cohort_reservations AS total_cancellation_cohort_reservations,
+      COALESCE(o.billed_revenue, 0::numeric) AS total_billed_revenue,
+      COALESCE(o.average_booking_value, 0::numeric) AS overall_average_booking_value
+
+    FROM channels c
+    LEFT JOIN channel_aggregates a ON a.source = c.source
+    CROSS JOIN overall o
+    ORDER BY
+      CASE c.source
+        WHEN 'WalkIn' THEN 1
+        WHEN 'Phone' THEN 2
+        WHEN 'Website' THEN 3
+        WHEN 'BookingCom' THEN 4
+        WHEN 'Expedia' THEN 5
+        ELSE 6
+      END
+    `,
+    [from, to, hotelId],
+  );
+
+  const rows = result.rows;
+  const first = rows[0];
+
+  return {
+    from,
+    to,
+    window_days: windowDays,
+
+    date_basis: {
+      reservations: "created_at",
+      revenue: "invoice.generated_at",
+      cancellations: "check_in date cohort; not cancellation event date",
+    },
+
+    total_reservations: first?.total_reservations ?? 0,
+    total_cancellations: Number(first?.total_cancellations ?? 0),
+    total_cancellation_cohort_reservations:
+      first?.total_cancellation_cohort_reservations ?? 0,
+
+    cancellation_percentage:
+      Number(first?.total_cancellation_cohort_reservations ?? 0) === 0
+        ? "0.00"
+        : (
+          (Number(first.total_cancellations) /
+            Number(first.total_cancellation_cohort_reservations)) *
+          100
+        ).toFixed(2),
+
+    total_invoiced_reservations:
+      first?.total_invoiced_reservations ?? 0,
+    total_invoice_count: first?.total_invoice_count ?? 0,
+    total_billed_revenue: first?.total_billed_revenue ?? "0",
+    average_booking_value:
+      first?.overall_average_booking_value ?? "0",
+
+    channels: rows.map((row) => ({
+      source: row.source,
+      reservation_count: row.reservation_count,
+      cancelled_reservations: row.cancelled_reservations,
+      cancellation_percentage: String(row.cancellation_percentage),
+      cancellation_cohort_reservations: row.cancellation_cohort_reservations,
+      invoiced_reservations: row.invoiced_reservations,
+      invoice_count: row.invoice_count,
+      billed_revenue: String(row.billed_revenue),
+      average_booking_value: String(row.average_booking_value),
+    })),
   };
 }

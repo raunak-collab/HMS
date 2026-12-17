@@ -15,6 +15,7 @@ const canReport = requireRole("Manager", "Accountant");
 router.get("/summary", canReport, controller.summary);
 router.get("/revenue", canReport, controller.revenue);   // Phase 2
 router.get("/rooms",   canReport, controller.rooms);     // Phase 2
+router.get("/booking-channels", canReport, controller.bookingChannels); // Phase 2: booking-channel analytics.
 router.get("/restaurant", canReport, controller.restaurant); // Phase 3A
 router.get("/payments",   canReport, controller.payments);   // Phase 3A
 
