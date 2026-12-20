@@ -1,91 +1,172 @@
 /**
- * HMS — Hotel Management System
- * Global design foundation
+ * HMS — Premium Dynamic Hospitality Design System
+ * Tailwind CSS v4
  *
- * Tailwind CSS v4 is configured through @tailwindcss/vite.
- * Keep this as the single Tailwind import.
+ * Tenant-specific Primary + Accent branding
+ * Dynamic Light and Dark themes
+ * Application-wide text scaling
+ * Reduced-motion accessibility
  */
 
 @import "tailwindcss";
 
-/* ---------------------------------------
-   1. Design tokens
----------------------------------------- */
-
-
+/* =========================================
+   1. TAILWIND THEME
+========================================= */
 
 @theme {
-  /* Dynamic hotel primary color palette */
-  --color-brand-50: color-mix(in srgb, var(--hotel-primary) 6%, white);
-  --color-brand-100: color-mix(in srgb, var(--hotel-primary) 12%, white);
-  --color-brand-200: color-mix(in srgb, var(--hotel-primary) 24%, white);
-  --color-brand-300: color-mix(in srgb, var(--hotel-primary) 40%, white);
-  --color-brand-400: color-mix(in srgb, var(--hotel-primary) 65%, white);
-  --color-brand-500: var(--hotel-primary);
-  --color-brand-600: color-mix(in srgb, var(--hotel-primary) 85%, black);
-  --color-brand-700: color-mix(in srgb, var(--hotel-primary) 75%, black);
-  --color-brand-800: color-mix(in srgb, var(--hotel-primary) 60%, black);
-  --color-brand-900: color-mix(in srgb, var(--hotel-primary) 50%, black);
+  --color-brand-50: var(--hotel-primary-50);
+  --color-brand-100: var(--hotel-primary-100);
+  --color-brand-200: var(--hotel-primary-200);
+  --color-brand-300: var(--hotel-primary-300);
+  --color-brand-400: var(--hotel-primary-400);
+  --color-brand-500: var(--hotel-primary-500);
+  --color-brand-600: var(--hotel-primary-600);
+  --color-brand-700: var(--hotel-primary-700);
+  --color-brand-800: var(--hotel-primary-800);
+  --color-brand-900: var(--hotel-primary-900);
+  --color-brand-950: var(--hotel-primary-950);
 
-  /* Dynamic hotel accent color palette */
-  --color-accent-50: color-mix(in srgb, var(--hotel-accent) 6%, white);
-  --color-accent-100: color-mix(in srgb, var(--hotel-accent) 12%, white);
-  --color-accent-200: color-mix(in srgb, var(--hotel-accent) 24%, white);
-  --color-accent-300: color-mix(in srgb, var(--hotel-accent) 40%, white);
-  --color-accent-400: color-mix(in srgb, var(--hotel-accent) 65%, white);
-  --color-accent-500: var(--hotel-accent);
-  --color-accent-600: color-mix(in srgb, var(--hotel-accent) 85%, black);
-  --color-accent-700: color-mix(in srgb, var(--hotel-accent) 75%, black);
-  --color-accent-800: color-mix(in srgb, var(--hotel-accent) 60%, black);
-  --color-accent-900: color-mix(in srgb, var(--hotel-accent) 50%, black);
+  --color-accent-50: var(--hotel-accent-50);
+  --color-accent-100: var(--hotel-accent-100);
+  --color-accent-200: var(--hotel-accent-200);
+  --color-accent-300: var(--hotel-accent-300);
+  --color-accent-400: var(--hotel-accent-400);
+  --color-accent-500: var(--hotel-accent-500);
+  --color-accent-600: var(--hotel-accent-600);
+  --color-accent-700: var(--hotel-accent-700);
+  --color-accent-800: var(--hotel-accent-800);
+  --color-accent-900: var(--hotel-accent-900);
+  --color-accent-950: var(--hotel-accent-950);
 
-  /* Backward compatibility */
   --color-brand-accent: var(--hotel-accent);
 
-  /* Typography */
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system,
+  /* Legacy HMS compatibility */
+  --color-hms-ivory: var(--surface);
+  --color-hms-stone: var(--surface-muted);
+  --color-hms-sage: var(--hotel-accent-400);
+  --color-hms-midnight: var(--hotel-primary-900);
+  --color-hms-teal: var(--hotel-primary-950);
+  --color-hms-gold: var(--hotel-accent-500);
+
+ --font-sans: "Inter", "Segoe UI", system-ui, -apple-system,
     BlinkMacSystemFont, sans-serif;
 }
 
-
-
-/* ---------------------------------------
-   2. Global variables
----------------------------------------- */
+/* =========================================
+   2. FALLBACK DESIGN TOKENS
+========================================= */
 
 :root {
   color-scheme: light;
 
-  --hotel-primary: #358d8c;
-  --hotel-accent: #50aaa7;
+  --hotel-primary: #358D8C;
+  --hotel-accent: #50AAA7;
 
-  --app-bg: #f6f8fa;
-  --surface: #ffffff;
-  --surface-muted: #f8fafb;
+  --hotel-primary-50: #F0F8F8;
+  --hotel-primary-100: #E1F0F0;
+  --hotel-primary-200: #C3E0DF;
+  --hotel-primary-300: #A5D0CF;
+  --hotel-primary-400: #70B5B4;
+  --hotel-primary-500: #358D8C;
+  --hotel-primary-600: #2D7877;
+  --hotel-primary-700: #286968;
+  --hotel-primary-800: #205453;
+  --hotel-primary-900: #17403F;
+  --hotel-primary-950: #10302F;
 
-  --text-primary: #18252f;
-  --text-secondary: #64748b;
-  --text-muted: #94a3b8;
+  --hotel-accent-50: #F0F9F9;
+  --hotel-accent-100: #E2F2F2;
+  --hotel-accent-200: #C5E5E5;
+  --hotel-accent-300: #A8D8D8;
+  --hotel-accent-400: #7AC4C3;
+  --hotel-accent-500: #50AAA7;
+  --hotel-accent-600: #44918F;
+  --hotel-accent-700: #3C807E;
+  --hotel-accent-800: #305F5E;
+  --hotel-accent-900: #285453;
+  --hotel-accent-950: #1D4140;
 
-  --border: #e5eaf0;
-  --border-strong: #d7e0e8;
+  --app-bg: #F3F7F7;
+  --surface: #FFFFFF;
+  --surface-muted: #EDF3F3;
+  --surface-raised: #FFFFFF;
+  --surface-dark: #10302F;
+  --surface-hover: #E7F0F0;
 
-  --focus-ring: rgba(53, 141, 140, 0.25);
+  --header-bg: #17403F;
+  --sidebar-bg: #10302F;
+  --footer-bg: #10302F;
 
-  --radius-card: 14px;
-  --radius-control: 9px;
+  --sidebar-text: #FFFFFF;
+  --sidebar-muted: #D0E1E1;
+  --sidebar-active-bg: #E1F0F0;
+  --sidebar-active-text: #17403F;
+
+  --text-primary: #172326;
+  --text-secondary: #526268;
+  --text-muted: #718087;
+  --text-inverse: #FFFFFF;
+
+  --border: #DCE6E6;
+  --border-strong: #BCCBCC;
+  --border-accent: #A5D0CF;
+  --header-border: rgba(255, 255, 255, 0.12);
+  --sidebar-border: rgba(255, 255, 255, 0.12);
+
+  --brand-button-bg: #286968;
+  --brand-button-hover: #205453;
+  --brand-button-text: #FFFFFF;
+
+  --accent-button-bg: #3C807E;
+  --accent-button-hover: #305F5E;
+  --accent-button-text: #FFFFFF;
+
+  --surface-brand: #F0F8F8;
+  --surface-accent: #F0F9F9;
+
+  --focus-ring: rgba(80, 170, 167, 0.65);
+
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-panel: 20px;
+  --radius-pill: 999px;
 
   --shadow-card:
-    0 1px 2px rgba(15, 23, 42, 0.03),
-    0 4px 14px rgba(15, 23, 42, 0.035);
+    0 2px 5px rgba(20, 35, 38, 0.035),
+    0 10px 26px rgba(20, 35, 38, 0.055);
+
+  --shadow-card-hover:
+    0 12px 30px rgba(20, 35, 38, 0.10);
 
   --shadow-dropdown:
-    0 10px 30px rgba(15, 23, 42, 0.10);
+    0 14px 36px rgba(20, 35, 38, 0.14);
+
+  --shadow-premium:
+    0 18px 48px rgba(20, 35, 38, 0.12);
+
+  --transition-fast: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-normal: 240ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-smooth: 350ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  --hms-text-scale: 1;
 }
 
-/* ---------------------------------------
-   3. Document defaults
----------------------------------------- */
+/* =========================================
+   3. THEME ROOTS
+========================================= */
+
+html[data-hms-theme="light"] {
+  color-scheme: light;
+}
+
+html[data-hms-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* =========================================
+   4. DOCUMENT DEFAULTS
+========================================= */
 
 html,
 body,
@@ -101,15 +182,46 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
+
+/* Smooth page scrolling */
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+
+
 body {
   margin: 0;
-  background: var(--app-bg);
+
+  background:
+    radial-gradient(ellipse at 0% 0%,
+      color-mix(in srgb,
+        var(--hotel-primary) 13%,
+        transparent),
+      transparent 42%),
+    radial-gradient(ellipse at 100% 12%,
+      color-mix(in srgb,
+        var(--hotel-accent) 11%,
+        transparent),
+      transparent 40%),
+    radial-gradient(ellipse at 55% 100%,
+      color-mix(in srgb,
+        var(--hotel-primary) 7%,
+        transparent),
+      transparent 45%),
+    var(--app-bg);
+
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.5;
-  @apply antialiased;
+  font-size: calc(14px * var(--hms-text-scale));
+  line-height: 1.55;
+
+  transition:
+    background-color var(--transition-normal),
+    color var(--transition-normal);
 }
+
 
 button,
 input,
@@ -126,13 +238,46 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* ---------------------------------------
-   4. Accessible focus states
----------------------------------------- */
+/* =========================================
+   5. TYPOGRAPHY
+========================================= */
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  color: var(--text-primary);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+
+h1 {
+  letter-spacing: -0.045em;
+}
+
+p {
+  color: inherit;
+}
+
+small {
+  color: var(--text-secondary);
+}
+
+::placeholder {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+/* =========================================
+   6. ACCESSIBLE FOCUS STATES
+========================================= */
 
 :focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 input:focus-visible,
@@ -141,22 +286,22 @@ select:focus-visible {
   outline: none;
 }
 
-/* ---------------------------------------
-   5. Selection
----------------------------------------- */
+/* =========================================
+   7. SELECTION
+========================================= */
 
 ::selection {
-  background: #d6eeeb;
-  color: #1d4144;
+  background: var(--hotel-primary-200);
+  color: var(--hotel-primary-950);
 }
 
-/* ---------------------------------------
-   6. Scrollbars
----------------------------------------- */
+/* =========================================
+   8. SCROLLBARS
+========================================= */
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: var(--hotel-primary-300) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -169,74 +314,366 @@ select:focus-visible {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--hotel-primary-300);
   border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--hotel-primary-500);
+  background-clip: padding-box;
 }
 
-/* ---------------------------------------
-   7. Reusable visual helpers
----------------------------------------- */
+/* =========================================
+   9. PREMIUM COMPONENT HELPERS
+========================================= */
 
 .hms-card {
   background: var(--surface);
+  color: var(--text-primary);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
+
+  transition:
+    background-color var(--transition-normal),
+    border-color var(--transition-normal),
+    box-shadow var(--transition-normal),
+    transform var(--transition-normal);
+}
+
+.hms-card:hover {
+  box-shadow: var(--shadow-card-hover);
 }
 
 .hms-transition {
   transition:
-    background-color 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms ease;
+    background-color var(--transition-normal),
+    border-color var(--transition-normal),
+    color var(--transition-normal),
+    box-shadow var(--transition-normal),
+    transform var(--transition-normal);
 }
 
+.hms-surface {
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
 
+.hms-surface-muted {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
 
-/* ---------------------------------------
-   8. Hotel branding helpers
----------------------------------------- */
+.hms-surface-raised {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
 
-/* Soft accent background */
+.hms-premium-surface {
+  background: linear-gradient(145deg,
+      var(--surface-raised),
+      var(--surface-muted));
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.hms-dark-surface {
+  background: linear-gradient(145deg,
+      var(--hotel-primary-800) 0%,
+      var(--hotel-primary-900) 55%,
+      var(--hotel-primary-950) 100%);
+  color: #FFFFFF;
+  box-shadow: var(--shadow-premium);
+}
+
+.hms-glass {
+  background: color-mix(in srgb,
+      var(--surface-raised) 86%,
+      transparent);
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb,
+      var(--border) 75%,
+      transparent);
+
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.hms-gradient-text {
+  background: linear-gradient(120deg,
+      var(--hotel-primary-900),
+      var(--hotel-primary-500),
+      var(--hotel-accent-500));
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/* =========================================
+   10. BRANDING HELPERS
+========================================= */
+
 .hms-accent-surface {
-  background: color-mix(in srgb, var(--hotel-accent) 9%, var(--surface));
-  border-color: color-mix(in srgb, var(--hotel-accent) 24%, var(--border));
+  background: var(--surface-accent);
+  border-color: var(--border-accent);
 }
 
-/* Accent text */
 .hms-accent-text {
-  color: var(--hotel-accent);
+  color: var(--hotel-accent-600);
 }
 
-/* Accent indicator */
 .hms-accent-indicator {
   background: var(--hotel-accent);
 }
 
-/* Accent border */
 .hms-accent-border {
   border-color: var(--hotel-accent);
 }
 
-/* Accent focus ring */
 .hms-accent-focus:focus-visible {
-  outline: 3px solid color-mix(in srgb,
-      var(--hotel-accent) 30%,
-      transparent);
-  outline-offset: 2px;
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 
+/* =========================================
+   11. INTERACTION STATES
+========================================= */
 
+.hms-interactive {
+  transition:
+    transform var(--transition-normal),
+    box-shadow var(--transition-normal),
+    background-color var(--transition-normal);
+}
 
-/* ---------------------------------------
-   9. Motion accessibility
----------------------------------------- */
+.hms-interactive:hover {
+  transform: translateY(-2px);
+}
+
+.hms-interactive:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.hms-button-primary {
+  background: linear-gradient(135deg,
+      var(--brand-button-bg),
+      var(--brand-button-hover));
+
+  color: var(--brand-button-text);
+  border: 1px solid transparent;
+
+  box-shadow: 0 4px 12px color-mix(in srgb,
+      var(--hotel-primary) 24%,
+      transparent);
+
+  transition:
+    filter var(--transition-fast),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.hms-button-primary:hover {
+  filter: brightness(1.07);
+
+  box-shadow: 0 7px 18px color-mix(in srgb,
+      var(--hotel-primary) 32%,
+      transparent);
+}
+
+.hms-button-primary:active {
+  transform: scale(0.98);
+}
+
+/* =========================================
+   12. APPLICATION-WIDE TEXT SCALING
+========================================= */
+
+html[data-hms-text-size="small"] {
+  --hms-text-scale: 0.9;
+}
+
+html[data-hms-text-size="normal"] {
+  --hms-text-scale: 1;
+}
+
+html[data-hms-text-size="large"] {
+  --hms-text-scale: 1.1;
+}
+
+html[data-hms-text-size="larger"] {
+  --hms-text-scale: 1.2;
+}
+
+html[data-hms-text-size] {
+  --text-xs: calc(0.75rem * var(--hms-text-scale));
+  --text-sm: calc(0.875rem * var(--hms-text-scale));
+  --text-base: calc(1rem * var(--hms-text-scale));
+  --text-lg: calc(1.125rem * var(--hms-text-scale));
+  --text-xl: calc(1.25rem * var(--hms-text-scale));
+  --text-2xl: calc(1.5rem * var(--hms-text-scale));
+  --text-3xl: calc(1.875rem * var(--hms-text-scale));
+  --text-4xl: calc(2.25rem * var(--hms-text-scale));
+  --text-5xl: calc(3rem * var(--hms-text-scale));
+  --text-6xl: calc(3.75rem * var(--hms-text-scale));
+}
+
+/* Fixed-pixel typography */
+
+html[data-hms-text-size] .text-\[9px\] {
+  font-size: calc(9px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[10px\] {
+  font-size: calc(10px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[11px\] {
+  font-size: calc(11px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[12px\] {
+  font-size: calc(12px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[13px\] {
+  font-size: calc(13px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[14px\] {
+  font-size: calc(14px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[15px\] {
+  font-size: calc(15px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[16px\] {
+  font-size: calc(16px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[17px\] {
+  font-size: calc(17px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[18px\] {
+  font-size: calc(18px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[20px\] {
+  font-size: calc(20px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[22px\] {
+  font-size: calc(22px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[24px\] {
+  font-size: calc(24px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[28px\] {
+  font-size: calc(28px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[30px\] {
+  font-size: calc(30px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[32px\] {
+  font-size: calc(32px * var(--hms-text-scale));
+}
+
+html[data-hms-text-size] .text-\[36px\] {
+  font-size: calc(36px * var(--hms-text-scale));
+}
+
+/* Existing fixed-pixel compatibility */
+
+.text-\[10px\] {
+  font-size: calc(10px * var(--hms-text-scale)) !important;
+}
+
+.text-\[11px\] {
+  font-size: calc(11px * var(--hms-text-scale)) !important;
+}
+
+.text-\[12px\] {
+  font-size: calc(12px * var(--hms-text-scale)) !important;
+}
+
+.text-\[13px\] {
+  font-size: calc(13px * var(--hms-text-scale)) !important;
+}
+
+.text-\[14px\] {
+  font-size: calc(14px * var(--hms-text-scale)) !important;
+}
+
+.text-\[15px\] {
+  font-size: calc(15px * var(--hms-text-scale)) !important;
+}
+
+.text-\[16px\] {
+  font-size: calc(16px * var(--hms-text-scale)) !important;
+}
+
+.text-\[17px\] {
+  font-size: calc(17px * var(--hms-text-scale)) !important;
+}
+
+.text-\[18px\] {
+  font-size: calc(18px * var(--hms-text-scale)) !important;
+}
+
+.text-\[20px\] {
+  font-size: calc(20px * var(--hms-text-scale)) !important;
+}
+
+.text-\[22px\] {
+  font-size: calc(22px * var(--hms-text-scale)) !important;
+}
+
+.text-\[24px\] {
+  font-size: calc(24px * var(--hms-text-scale)) !important;
+}
+
+.text-\[28px\] {
+  font-size: calc(28px * var(--hms-text-scale)) !important;
+}
+
+.text-\[30px\] {
+  font-size: calc(30px * var(--hms-text-scale)) !important;
+}
+
+.text-\[32px\] {
+  font-size: calc(32px * var(--hms-text-scale)) !important;
+}
+
+.text-\[36px\] {
+  font-size: calc(36px * var(--hms-text-scale)) !important;
+}
+
+body {
+  font-size: calc(14px * var(--hms-text-scale));
+}
+
+input,
+textarea,
+select,
+button {
+  font-size: inherit;
+}
+
+/* =========================================
+   13. MOTION ACCESSIBILITY
+========================================= */
 
 @media (prefers-reduced-motion: reduce) {
 
@@ -250,17 +687,24 @@ select:focus-visible {
   }
 }
 
-/* ---------------------------------------
-   10. Small-screen defaults
----------------------------------------- */
+/* =========================================
+   14. SMALL SCREEN DEFAULTS
+========================================= */
 
 @media (max-width: 640px) {
   body {
-    font-size: 13px;
+    font-size: calc(13px * var(--hms-text-scale));
+  }
+
+  :root {
+    --radius-card: 13px;
+    --radius-panel: 16px;
   }
 }
 
-
+/* =========================================
+   15. GUEST FORM ANIMATION
+========================================= */
 
 @keyframes guest-form-enter {
   from {
@@ -282,4 +726,50 @@ select:focus-visible {
   .guest-form-enter {
     animation: none;
   }
+}
+
+/* Avoid forced animation for accessibility */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Premium branded layout dividers */
+:root {
+  --hms-divider-gradient: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--hotel-primary) 75%, transparent),
+    color-mix(in srgb, var(--hotel-accent) 85%, transparent),
+    color-mix(in srgb, var(--hotel-primary) 55%, transparent)
+  );
+}
+
+.hms-premium-divider {
+  position: relative;
+  border-color: color-mix(
+    in srgb,
+    var(--hotel-primary) 30%,
+    var(--border)
+  );
+}
+
+.hms-premium-divider::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--hms-divider-gradient);
+  opacity: 0.9;
 }

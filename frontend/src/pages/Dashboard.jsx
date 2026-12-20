@@ -1,9 +1,8 @@
+
 /**
- 
  * HMS Dashboard
- * All dashboard figures come from existing API endpoints.
- * Existing role permissions, calculations and business rules are preserved.
- 
+ * Existing API endpoints, role permissions, calculations
+ * and business rules are preserved.
  */
 
 import { useResource } from "../hooks/useResource.js";
@@ -12,6 +11,7 @@ import { date, money } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import { Badge, Card, EmptyState } from "../components/ui.jsx";
+
 import {
   motion,
   animate,
@@ -19,65 +19,98 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
+
 import { useEffect, useState } from "react";
+
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  BedDouble,
+  CalendarCheck,
+  CalendarClock,
+  CheckCircle2,
+  CircleAlert,
+  ClipboardCheck,
+  Clock3,
+  CreditCard,
+  DoorOpen,
+  Package,
+  Sparkles,
+  Wrench,
+} from "lucide-react";
 
 const TILES = [
   {
     status: "Available",
-    color: "emerald",
     description: "Ready for guests",
+    icon: CheckCircle2,
+    tone: "emerald",
   },
-
   {
     status: "Reserved",
-    color: "amber",
-    description: "Booked rooms",
+    description: "Upcoming stays",
+    icon: CalendarCheck,
+    tone: "amber",
   },
-
   {
     status: "Occupied",
-    color: "blue",
     description: "Currently occupied",
+    icon: BedDouble,
+    tone: "blue",
   },
-
   {
     status: "Cleaning",
-    color: "violet",
     description: "Housekeeping",
+    icon: Sparkles,
+    tone: "violet",
   },
-
   {
     status: "Maintenance",
-    color: "red",
     description: "Under maintenance",
+    icon: Wrench,
+    tone: "red",
   },
 ];
 
-const TILE_STYLES = {
+const STATUS_STYLES = {
   emerald: {
-    card: "border-emerald-200/70 bg-emerald-50/70 dark:bg-emerald-500/5",
-    number: "text-emerald-700",
+    icon: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    number: "text-emerald-700 dark:text-emerald-400",
     dot: "bg-emerald-500",
+    progress: "bg-emerald-500",
   },
   amber: {
-    card: "border-amber-200/70 bg-amber-50/70 dark:bg-amber-500/5",
-    number: "text-amber-700",
+    icon: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    number: "text-amber-700 dark:text-amber-400",
     dot: "bg-amber-500",
+    progress: "bg-amber-500",
   },
   blue: {
-    card: "border-blue-200/70 bg-blue-50/70 dark:bg-blue-500/5",
-    number: "text-blue-700",
+    icon: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+    number: "text-blue-700 dark:text-blue-400",
     dot: "bg-blue-500",
+    progress: "bg-blue-500",
   },
   violet: {
-    card: "border-violet-200/70 bg-violet-50/70 dark:bg-violet-500/5",
-    number: "text-violet-700",
+    icon: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+    number: "text-violet-700 dark:text-violet-400",
     dot: "bg-violet-500",
+    progress: "bg-violet-500",
   },
   red: {
-    card: "border-red-200/70 bg-red-50/70 dark:bg-red-500/5",
-    number: "text-red-700",
+    icon: "bg-red-500/10 text-red-600 dark:text-red-400",
+    number: "text-red-700 dark:text-red-400",
     dot: "bg-red-500",
+    progress: "bg-red-500",
+  },
+};
+
+const sectionMotion = {
+  initial: { opacity: 0, y: 14 },
+  animate: { opacity: 1, y: 0 },
+  transition: {
+    duration: 0.38,
+    ease: [0.22, 1, 0.36, 1],
   },
 };
 
@@ -114,6 +147,7 @@ export default function Dashboard() {
     "Receptionist",
   ].includes(role);
 
+  // Existing API resources
   const stats = useResource("/rooms/stats");
 
   const movements = useResource("/bookings/today", {
@@ -134,17 +168,9 @@ export default function Dashboard() {
     enabled: canSeeMoney,
   });
 
-  /**
-
-   * Preserve the existing outstanding calculation. 
-   * Invoice balances are already calculated by the server.
-
-   */
-
+  // Existing outstanding calculation
   const outstanding = (invoices.data ?? [])
-
     .filter((i) => Number(i.balance) > 0)
-
     .reduce((sum, i) => sum + Number(i.balance), 0);
 
   const unpaidCount = (invoices.data ?? []).filter(
@@ -153,87 +179,113 @@ export default function Dashboard() {
 
   const firstName = user.full_name.split(" ")[0];
 
+  // Existing occupancy calculation
   const occupancy = stats.data?.total
     ? Math.round((stats.data.Occupied / stats.data.total) * 100)
     : 0;
 
-  return (
-    <div className="space-y-6">
-      {/* Page introduction */}
+  const today = new Intl.DateTimeFormat("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
 
-      {/* Premium dashboard welcome */}
+  return (
+    <main className="min-w-0 space-y-7 pb-8">
+
+      {/* Welcome section */}
       <motion.section
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        style={{
-          background:
-            "linear-gradient(120deg, var(--hotel-primary), color-mix(in srgb, var(--hotel-primary) 72%, #101827))",
-        }}
-        className="relative isolate overflow-hidden rounded-3xl px-6 py-7 shadow-xl shadow-black/10 sm:px-8 sm:py-9"
+        {...sectionMotion}
+        className="relative isolate overflow-hidden rounded-3xl border border-(--border-accent) bg-(--surface) shadow-[var(--shadow-card)]"
       >
         <div
-          className="pointer-events-none absolute -right-16 -top-24 -z-10 h-72 w-72 rounded-full blur-3xl"
-          style={{ background: "var(--hotel-accent)", opacity: 0.24 }}
+          className="pointer-events-none absolute inset-0 -z-10"
+          style={{
+            background: `
+              radial-gradient(
+                circle at 90% 0%,
+                var(--header-glow-accent, transparent),
+                transparent 36%
+              ),
+              radial-gradient(
+                circle at 5% 100%,
+                var(--header-glow-primary, transparent),
+                transparent 40%
+              )
+            `,
+          }}
         />
 
-        <div className="pointer-events-none absolute -bottom-32 right-1/3 -z-10 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
+        <div className="flex flex-col justify-between gap-6 p-5 sm:p-7 lg:flex-row lg:items-center lg:p-8">
+          <div className="min-w-0">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 rounded-full border border-(--border-accent) bg-(--surface-brand) px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-(--hotel-primary)">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-(--hotel-accent)" />
+                Hotel operations
+              </span>
 
-        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-          <div>
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-sm">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-              <span className="text-xs font-semibold tracking-wide text-white/80">
-                HOTEL OPERATIONS
+              <span className="text-xs text-(--text-muted)">
+                {today}
               </span>
             </div>
 
-            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
               Good day, {firstName}
+              <span className="ml-2 inline-block">👋</span>
             </h1>
 
-            <p className="mt-2 max-w-lg text-sm leading-relaxed text-white/75">
-              Welcome back! Here's your hotel's operational overview and
-              everything happening today.
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-(--text-secondary)">
+              Here's your hotel's operational overview. Keep track of
+              rooms, guest movements and pending activities.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 self-start rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-md sm:self-auto">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
-              <span className="h-3 w-3 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.7)]" />
+          <div className="flex w-full items-center gap-3 rounded-2xl border border-(--border) bg-(--surface-raised) p-4 sm:w-auto sm:min-w-56">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-(--surface-brand) text-(--hotel-primary)">
+              <CalendarClock size={21} />
             </div>
 
-            <div>
-              <p className="text-xs font-medium text-white/60">System status</p>
-              <p className="mt-0.5 text-sm font-semibold text-white">
-                Operations overview
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-(--text-muted)">
+                Dashboard
+              </p>
+              <p className="mt-1 text-sm font-semibold text-(--text-primary)">
+                Today's overview
+              </p>
+              <p className="mt-0.5 text-xs text-(--text-secondary)">
+                Hotel operations
               </p>
             </div>
+
+            <div className="ml-auto h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.45)]" />
           </div>
         </div>
+
+        <div
+          className="h-[3px] w-full opacity-80"
+          style={{
+            background:
+              "linear-gradient(90deg, var(--hotel-primary), var(--hotel-accent), transparent)",
+          }}
+        />
       </motion.section>
 
       <ErrorBanner message={stats.error} onRetry={stats.reload} />
 
-      {/* Room status overview */}
-
-      <section className="space-y-3">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-lg font-bold leading-tight tracking-tight text-(--text-primary) sm:text-xl">
-              Room status
-            </h2>
-
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-100 bg-brand-50/80 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.12em] text-brand-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+      {/* Room overview */}
+      <section className="space-y-4">
+        <SectionHeading
+          eyebrow="Property overview"
+          title="Room status"
+          description="Monitor your hotel's room availability and occupancy."
+          right={
+            <span className="inline-flex items-center gap-2 rounded-full border border-(--border-accent) bg-(--surface-brand) px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-(--hotel-primary)">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-(--hotel-accent)" />
               Live overview
             </span>
-          </div>
-
-          <p className="max-w-xl text-[13px] leading-relaxed tracking-[0.005em] text-(--text-secondary)">
-            Monitor room availability and current occupancy across your hotel.
-          </p>
-        </div>
+          }
+        />
 
         {stats.loading ? (
           <Card>
@@ -242,115 +294,129 @@ export default function Dashboard() {
         ) : stats.data ? (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-              {TILES.map(({ status, color, description }, index) => {
-                const style = TILE_STYLES[color];
+              {TILES.map((tile, index) => {
+                const style = STATUS_STYLES[tile.tone];
+                const Icon = tile.icon;
+                const count = Number(stats.data[tile.status]) || 0;
+                const total = Number(stats.data.total) || 0;
+                const percentage = total
+                  ? Math.min((count / total) * 100, 100)
+                  : 0;
 
                 return (
-                  <motion.div
-                    key={status}
-                    initial={{ opacity: 0, y: 18 }}
+                  <motion.article
+                    key={tile.status}
+                    initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
-                      duration: 0.4,
-                      delay: index * 0.08,
+                      duration: 0.35,
+                      delay: index * 0.055,
                       ease: [0.22, 1, 0.36, 1],
                     }}
-                    className={`
-                                group relative overflow-hidden rounded-2xl border p-5
-                                shadow-sm transition-all duration-300
-                                hover:-translate-y-1 hover:shadow-lg
-                               ${style.card}
-                              `}
+                    whileHover={{ y: -3 }}
+                    className="group relative min-w-0 overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-4 shadow-[var(--shadow-card)] transition-shadow duration-300 hover:border-(--border-accent) hover:shadow-[var(--shadow-card-hover)] sm:p-5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-slate-600">
-                        {status}
-                      </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${style.icon}`}>
+                        <Icon size={19} strokeWidth={1.9} />
+                      </div>
 
-                      <span className={`h-2 w-2 rounded-full ${style.dot}`} />
+                      <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${style.dot}`} />
                     </div>
 
-                    <p
-                      className={`
-                                  mt-4 text-4xl font-extrabold leading-none
-                                  tracking-tight tabular-nums
-                                  ${style.number}
-                                `}
-                    >
-                      <CountUp value={stats.data[status]} />
-                    </p>
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold text-(--text-secondary)">
+                        {tile.status}
+                      </p>
 
-                    <p className="mt-2 text-xs font-medium tracking-wide text-slate-500">
-                      {description}
-                    </p>
-                  </motion.div>
+                      <p className={`mt-2 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl ${style.number}`}>
+                        <CountUp value={stats.data[tile.status]} />
+                      </p>
+
+                      <p className="mt-1.5 text-[11px] text-(--text-muted)">
+                        {tile.description}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-(--surface-muted)">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${percentage}%` }}
+                        transition={{
+                          duration: 0.8,
+                          delay: index * 0.06,
+                          ease: "easeOut",
+                        }}
+                        className={`h-full rounded-full ${style.progress}`}
+                      />
+                    </div>
+                  </motion.article>
                 );
               })}
             </div>
 
-            {/* Premium occupancy overview */}
+            {/* Occupancy */}
             <DashboardSection>
               <Card>
-                <div className="space-y-6">
+                <div className="space-y-5">
                   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                     <div>
-                      <h3 className="text-base font-bold text-(--text-primary)">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-(--hotel-primary)">
+                        Performance snapshot
+                      </p>
+                      <h3 className="mt-1 text-lg font-bold text-(--text-primary)">
                         Hotel occupancy
                       </h3>
                       <p className="mt-1 text-xs text-(--text-secondary)">
-                        Live overview of your room availability
+                        Current room utilization across your property
                       </p>
                     </div>
 
-                    <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    <span className="inline-flex w-fit items-center gap-2 rounded-full border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-xs font-medium text-(--text-secondary)">
+                      <Clock3 size={13} />
                       Today's overview
                     </span>
                   </div>
 
-                  <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
-                    {/* Occupancy highlight */}
+                  <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
+                    {/* Main occupancy card */}
                     <div
-                      className="rounded-2xl border border-brand-100 p-5 sm:p-6"
+                      className="relative overflow-hidden rounded-2xl border border-(--border-accent) p-5 sm:p-6"
                       style={{
-                        background:
-                          "linear-gradient(135deg, color-mix(in srgb, var(--hotel-primary) 10%, var(--surface)), var(--surface))",
+                        background: `
+                          linear-gradient(
+                            135deg,
+                            color-mix(in srgb, var(--hotel-primary) 11%, var(--surface)),
+                            var(--surface)
+                          )
+                        `,
                       }}
                     >
-                      <p className="text-sm font-medium text-slate-600">
-                        Current occupancy
-                      </p>
-
-                      <div className="mt-3 flex items-end justify-between gap-3">
+                      <div className="flex items-start justify-between gap-4">
                         <div>
-                          <p className="text-4xl font-bold tracking-tight text-brand-700 tabular-nums">
+                          <p className="text-xs font-semibold text-(--text-secondary)">
+                            Current occupancy
+                          </p>
+
+                          <p
+                            className="mt-3 text-5xl font-bold tracking-tight tabular-nums sm:text-6xl"
+                            style={{ color: "var(--hotel-primary)" }}
+                          >
                             {occupancy}%
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {stats.data.Occupied} of {stats.data.total} rooms
-                            occupied
+
+                          <p className="mt-2 text-xs text-(--text-secondary)">
+                            {stats.data.Occupied} of {stats.data.total} rooms occupied
                           </p>
                         </div>
 
-                        <div className="rounded-2xl bg-white p-3 shadow-sm">
-                          <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            className="h-8 w-8 text-brand-600"
-                            stroke="currentColor"
-                            strokeWidth="1.8"
-                          >
-                            <path
-                              d="M3 21V8l9-5 9 5v13M3 11h18M7 21v-5h10v5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-(--border-accent) bg-(--surface) text-(--hotel-primary) shadow-sm">
+                          <BedDouble size={23} />
                         </div>
                       </div>
 
                       <div
-                        className="mt-5 h-3 overflow-hidden rounded-full bg-white shadow-inner"
+                        className="mt-6 h-3 overflow-hidden rounded-full bg-(--surface-muted)"
                         role="progressbar"
                         aria-label="Room occupancy"
                         aria-valuenow={occupancy}
@@ -361,109 +427,37 @@ export default function Dashboard() {
                           initial={{ width: 0 }}
                           animate={{ width: `${occupancy}%` }}
                           transition={{ duration: 1, ease: "easeOut" }}
-                          className="h-full rounded-full bg-linear-to-r from-brand-600 to-indigo-500"
+                          className="h-full rounded-full"
+                          style={{
+                            background:
+                              "linear-gradient(90deg, var(--hotel-primary), var(--hotel-accent))",
+                          }}
                         />
                       </div>
 
-                      <div className="mt-3 flex justify-between text-[11px] font-medium text-slate-500">
+                      <div className="mt-3 flex justify-between text-[10px] font-medium text-(--text-muted)">
                         <span>0% occupancy</span>
                         <span>100% occupancy</span>
                       </div>
                     </div>
 
-                    {/* Room metrics */}
-                    {/* Room metrics */}
+                    {/* Capacity metrics */}
                     <div className="grid grid-cols-2 gap-3">
-                      {/* Total Rooms */}
-                      <motion.div
-                        whileHover={{ y: -3 }}
-                        transition={{ duration: 0.2 }}
-                        className="group relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-4 shadow-sm transition-shadow duration-300 hover:shadow-md sm:p-5"
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600 transition-colors duration-300 group-hover:bg-brand-50 group-hover:text-brand-600">
-                            <svg
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              className="h-5 w-5"
-                              stroke="currentColor"
-                              strokeWidth="1.7"
-                            >
-                              <path
-                                d="M3 21V8l9-5 9 5v13M3 11h18M7 21v-5h10v5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </div>
+                      <MetricCard
+                        icon={DoorOpen}
+                        label="Total rooms"
+                        value={stats.data.total}
+                        description="Registered rooms"
+                        tone="brand"
+                      />
 
-                          <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                            Capacity
-                          </span>
-                        </div>
-
-                        <div className="mt-5">
-                          <p className="text-xs font-medium text-(--text-secondary)">
-                            Total rooms
-                          </p>
-
-                          <p className="mt-1 text-3xl font-bold tracking-tight text-(--text-primary) tabular-nums">
-                            {stats.data.total}
-                          </p>
-
-                          <p className="mt-1.5 text-[11px] font-medium text-(--text-muted)">
-                            Registered hotel rooms
-                          </p>
-                        </div>
-
-                        <div className="absolute -bottom-8 -right-8 h-24 w-24 rounded-full bg-slate-100/70 blur-2xl transition-colors group-hover:bg-brand-100/70" />
-                      </motion.div>
-
-                      {/* Available Rooms */}
-                      <motion.div
-                        whileHover={{ y: -3 }}
-                        transition={{ duration: 0.2 }}
-                        className="group relative overflow-hidden rounded-2xl border border-emerald-200/70 bg-emerald-50/50 p-4 shadow-sm hms-transition hover:shadow-md sm:p-5"
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 transition-transform duration-300 group-hover:scale-105">
-                            <svg
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              className="h-5 w-5"
-                              stroke="currentColor"
-                              strokeWidth="1.8"
-                            >
-                              <path
-                                d="m5 12 4 4L19 6"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </div>
-
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/70 bg-white/80 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            Ready
-                          </span>
-                        </div>
-
-                        <div className="mt-5">
-                          <p className="text-xs font-medium text-emerald-800/80">
-                            Available now
-                          </p>
-
-                          <p className="mt-1 text-3xl font-bold tracking-tight text-emerald-800 tabular-nums">
-                            {stats.data.Available}
-                          </p>
-
-                          <p className="mt-1.5 text-[11px] font-medium text-emerald-700/70">
-                            Ready for new guests
-                          </p>
-                        </div>
-
-                        <div className="absolute -bottom-8 -right-8 h-24 w-24 rounded-full bg-emerald-100/60 blur-2xl" />
-                      </motion.div>
+                      <MetricCard
+                        icon={CheckCircle2}
+                        label="Available now"
+                        value={stats.data.Available}
+                        description="Ready for guests"
+                        tone="success"
+                      />
                     </div>
                   </div>
                 </div>
@@ -473,34 +467,26 @@ export default function Dashboard() {
         ) : null}
       </section>
 
-      {/* Operational information */}
+      {/* Daily operations */}
+      <section className="space-y-4">
+        <SectionHeading
+          eyebrow="Daily workflow"
+          title="Operations"
+          description="Stay on top of guest movements and pending hotel activities."
+        />
 
-      <section className="space-y-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-brand-600">
-                Daily workflow
-              </span>
-            </div>
+        <div className="grid items-start gap-4 xl:grid-cols-2">
 
-            <h2 className="text-xl font-bold tracking-tight text-(--text-primary) sm:text-2xl">
-              Operations
-            </h2>
-
-            <p className="mt-1 text-sm leading-relaxed text-(--text-secondary)">
-              Monitor daily activities, pending tasks and hotel operations
-            </p>
-          </div>
-        </div>
-
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          {/* Today's arrivals and departures */}
-
+          {/* Arrivals and departures */}
           {canSeeBookings && (
             <DashboardSection>
               <Card title="Today's movements">
+                <PanelIntro
+                  icon={CalendarCheck}
+                  title="Guest movements"
+                  description="Expected arrivals and departures"
+                />
+
                 {movements.loading ? (
                   <Spinner label="Loading movements..." />
                 ) : (
@@ -514,14 +500,16 @@ export default function Dashboard() {
                       title="Arriving"
                       rows={movements.data?.arrivals}
                       empty="No arrivals due today."
+                      tone="success"
                     />
 
-                    <div className="my-4 border-t border-slate-100" />
+                    <div className="my-5 border-t border-(--border)" />
 
                     <MovementList
                       title="Departing"
                       rows={movements.data?.departures}
                       empty="No departures due today."
+                      tone="warning"
                     />
                   </>
                 )}
@@ -530,10 +518,15 @@ export default function Dashboard() {
           )}
 
           {/* Outstanding invoices */}
-
           {canSeeMoney && (
             <DashboardSection>
               <Card title="Outstanding invoices">
+                <PanelIntro
+                  icon={CreditCard}
+                  title="Payment overview"
+                  description="Unsettled invoice balances"
+                />
+
                 {invoices.loading ? (
                   <Spinner label="Loading invoices..." />
                 ) : (
@@ -547,51 +540,56 @@ export default function Dashboard() {
                       <EmptyState message="Every raised invoice is settled." />
                     ) : (
                       <>
-                        <div className="rounded-xl border border-red-200/70 bg-red-50/70 p-4 dark:bg-red-500/5">
-                          <p className="text-xs font-medium text-red-600">
-                            Total outstanding
-                          </p>
+                        <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.045] p-4 sm:p-5">
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+                                Total outstanding
+                              </p>
 
-                          <p className="mt-1 text-2xl font-bold tabular-nums text-(--text-primary)">
-                            {money(outstanding)}
-                          </p>
+                              <p className="mt-2 text-2xl font-bold tracking-tight text-(--text-primary) tabular-nums sm:text-3xl">
+                                {money(outstanding)}
+                              </p>
 
-                          <p className="mt-1 text-xs text-slate-500">
-                            Across {unpaidCount} unpaid invoice
-                            {unpaidCount === 1 ? "" : "s"}
-                          </p>
+                              <p className="mt-1 text-xs text-(--text-secondary)">
+                                Across {unpaidCount} unpaid invoice
+                                {unpaidCount === 1 ? "" : "s"}
+                              </p>
+                            </div>
+
+                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-500/10 text-red-600 dark:text-red-400">
+                              <CircleAlert size={21} />
+                            </div>
+                          </div>
                         </div>
 
-                        <ul className="mt-3 divide-y divide-slate-100">
+                        <ul className="mt-3 divide-y divide-(--border)">
                           {(invoices.data ?? [])
-
                             .filter((i) => Number(i.balance) > 0)
-
                             .slice(0, 5)
-
                             .map((i) => (
                               <li
                                 key={i.invoice_id}
-                                className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 transition-colors duration-200 hover:bg-slate-50"
+                                className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-(--surface-hover)"
                               >
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-medium text-slate-800">
+                                  <p className="truncate text-sm font-semibold text-(--text-primary)">
                                     {i.guest_name}
                                   </p>
 
-                                  <p className="mt-0.5 text-xs text-slate-400">
+                                  <p className="mt-1 text-xs text-(--text-muted)">
                                     Room {i.room_number}
                                   </p>
                                 </div>
 
-                                <span className="shrink-0 text-sm font-semibold tabular-nums text-red-700">
+                                <span className="shrink-0 text-sm font-bold text-red-600 dark:text-red-400 tabular-nums">
                                   {money(i.balance)}
                                 </span>
                               </li>
                             ))}
                         </ul>
 
-                        <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
+                        <p className="mt-3 rounded-xl bg-(--surface-muted) px-3 py-2.5 text-[11px] leading-relaxed text-(--text-muted)">
                           Covers raised invoices only — stays still in progress
                           are not billed yet.
                         </p>
@@ -604,10 +602,15 @@ export default function Dashboard() {
           )}
 
           {/* Housekeeping */}
-
           {canSeeTasks && (
             <DashboardSection>
               <Card title="Housekeeping tasks">
+                <PanelIntro
+                  icon={ClipboardCheck}
+                  title="Pending housekeeping"
+                  description="Rooms waiting for housekeeping"
+                />
+
                 {tasks.loading ? (
                   <Spinner label="Loading housekeeping tasks..." />
                 ) : (
@@ -617,22 +620,28 @@ export default function Dashboard() {
                     {!tasks.data?.length ? (
                       <EmptyState message="Nothing is waiting for housekeeping." />
                     ) : (
-                      <ul className="divide-y divide-slate-100">
+                      <ul className="divide-y divide-(--border)">
                         {tasks.data.slice(0, 6).map((task) => (
                           <li
                             key={task.housekeeping_id}
-                            className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 transition-colors duration-200 hover:bg-brand-50/60"
+                            className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-(--surface-hover)"
                           >
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold text-slate-800">
-                                Room {task.room_number}
-                              </p>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--surface-brand) text-(--hotel-primary)">
+                                <BedDouble size={17} />
+                              </div>
 
-                              {task.employee_name && (
-                                <p className="mt-0.5 truncate text-xs text-slate-400">
-                                  Assigned to {task.employee_name}
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-(--text-primary)">
+                                  Room {task.room_number}
                                 </p>
-                              )}
+
+                                {task.employee_name && (
+                                  <p className="mt-1 truncate text-xs text-(--text-muted)">
+                                    Assigned to {task.employee_name}
+                                  </p>
+                                )}
+                              </div>
                             </div>
 
                             <Badge status={task.status} />
@@ -646,10 +655,15 @@ export default function Dashboard() {
             </DashboardSection>
           )}
 
-          {/* Open maintenance faults */}
-
+          {/* Maintenance */}
           <DashboardSection>
             <Card title="Open maintenance faults">
+              <PanelIntro
+                icon={Wrench}
+                title="Maintenance overview"
+                description="Reported issues requiring attention"
+              />
+
               {faults.loading ? (
                 <Spinner label="Loading maintenance faults..." />
               ) : (
@@ -659,18 +673,24 @@ export default function Dashboard() {
                   {!faults.data?.length ? (
                     <EmptyState message="Nothing is reported broken." />
                   ) : (
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-(--border)">
                       {faults.data.slice(0, 6).map((fault) => (
-                        <li key={fault.maintenance_id} className="py-3">
+                        <li key={fault.maintenance_id} className="px-3 py-3">
                           <div className="flex items-center justify-between gap-3">
-                            <span className="text-sm font-semibold text-slate-800">
-                              Room {fault.room_number}
-                            </span>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-600 dark:text-red-400">
+                                <Wrench size={16} />
+                              </div>
+
+                              <span className="text-sm font-semibold text-(--text-primary)">
+                                Room {fault.room_number}
+                              </span>
+                            </div>
 
                             <Badge status={fault.room_status} />
                           </div>
 
-                          <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                          <p className="mt-2 pl-12 text-xs leading-relaxed text-(--text-secondary)">
                             {fault.problem}
                           </p>
                         </li>
@@ -683,10 +703,15 @@ export default function Dashboard() {
           </DashboardSection>
 
           {/* Low inventory */}
-
           {canSeeStock && (
             <DashboardSection>
               <Card title="Low inventory">
+                <PanelIntro
+                  icon={Package}
+                  title="Inventory attention"
+                  description="Items at or below reorder levels"
+                />
+
                 {lowStock.loading ? (
                   <Spinner label="Loading inventory..." />
                 ) : (
@@ -699,24 +724,30 @@ export default function Dashboard() {
                     {!lowStock.data?.length ? (
                       <EmptyState message="Everything is above its reorder level." />
                     ) : (
-                      <ul className="divide-y divide-slate-100">
+                      <ul className="divide-y divide-(--border)">
                         {lowStock.data.slice(0, 6).map((item) => (
                           <li
                             key={item.item_id}
-                            className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 transition-colors duration-200 hover:bg-amber-50/50"
+                            className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-(--surface-hover)"
                           >
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-slate-800">
-                                {item.item_name}
-                              </p>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                <Package size={17} />
+                              </div>
 
-                              <p className="mt-0.5 text-xs text-slate-400">
-                                Minimum stock: {Number(item.minimum_stock)}{" "}
-                                {item.unit}
-                              </p>
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-(--text-primary)">
+                                  {item.item_name}
+                                </p>
+
+                                <p className="mt-1 text-xs text-(--text-muted)">
+                                  Minimum stock: {Number(item.minimum_stock)}{" "}
+                                  {item.unit}
+                                </p>
+                              </div>
                             </div>
 
-                            <span className="shrink-0 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-bold tabular-nums text-red-700">
+                            <span className="shrink-0 rounded-lg border border-red-500/15 bg-red-500/[0.06] px-2.5 py-1.5 text-xs font-bold text-red-600 dark:text-red-400 tabular-nums">
                               {Number(item.quantity)} {item.unit}
                             </span>
                           </li>
@@ -730,6 +761,90 @@ export default function Dashboard() {
           )}
         </div>
       </section>
+    </main>
+  );
+}
+
+/* ---------------------------------------
+   Reusable dashboard components
+---------------------------------------- */
+
+function SectionHeading({ eyebrow, title, description, right }) {
+  return (
+    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+      <div>
+        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-(--hotel-primary)">
+          {eyebrow}
+        </p>
+
+        <h2 className="text-xl font-bold tracking-tight text-(--text-primary) sm:text-2xl">
+          {title}
+        </h2>
+
+        <p className="mt-1 text-xs leading-relaxed text-(--text-secondary) sm:text-sm">
+          {description}
+        </p>
+      </div>
+
+      {right}
+    </div>
+  );
+}
+
+function MetricCard({ icon: Icon, label, value, description, tone }) {
+  const iconStyle =
+    tone === "success"
+      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+      : "bg-(--surface-brand) text-(--hotel-primary)";
+
+  const numberStyle =
+    tone === "success"
+      ? "text-emerald-700 dark:text-emerald-400"
+      : "text-(--text-primary)";
+
+  return (
+    <motion.div
+      whileHover={{ y: -3 }}
+      transition={{ duration: 0.2 }}
+      className="relative min-w-0 overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5"
+    >
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl">
+        <span className={`flex h-full w-full items-center justify-center rounded-xl ${iconStyle}`}>
+          <Icon size={19} />
+        </span>
+      </div>
+
+      <p className="mt-5 text-xs font-medium text-(--text-secondary)">
+        {label}
+      </p>
+
+      <p className={`mt-1 text-3xl font-bold tracking-tight tabular-nums ${numberStyle}`}>
+        {value ?? 0}
+      </p>
+
+      <p className="mt-1.5 text-[10px] text-(--text-muted)">
+        {description}
+      </p>
+    </motion.div>
+  );
+}
+
+function PanelIntro({ icon: Icon, title, description }) {
+  return (
+    <div className="mb-4 flex items-center gap-3 rounded-xl border border-(--border) bg-(--surface-muted) p-3">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--surface-brand) text-(--hotel-primary)">
+        <Icon size={18} />
+      </div>
+
+      <div className="min-w-0">
+        <p className="text-xs font-bold text-(--text-primary)">
+          {title}
+        </p>
+
+        <p className="mt-0.5 text-[11px] text-(--text-muted)">
+          {description}
+        </p>
+      </div>
     </div>
   );
 }
@@ -755,7 +870,7 @@ function CountUp({ value }) {
     });
 
     const controls = animate(count, target, {
-      duration: 1.2,
+      duration: 1.1,
       ease: "easeOut",
     });
 
@@ -771,10 +886,10 @@ function CountUp({ value }) {
 function DashboardSection({ children, className = "" }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{
-        duration: 0.4,
+        duration: 0.35,
         ease: [0.22, 1, 0.36, 1],
       }}
       className={`min-w-0 ${className}`}
@@ -784,45 +899,70 @@ function DashboardSection({ children, className = "" }) {
   );
 }
 
-/* ---------------------------------------
+function MovementList({ title, rows, empty, tone }) {
+  const isArrival = tone === "success";
 
-   Supporting dashboard components
+  const countStyle = isArrival
+    ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+    : "border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400";
 
-\---------------------------------------- */
+  const iconStyle = isArrival
+    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+    : "bg-amber-500/10 text-amber-600 dark:text-amber-400";
 
-function MovementList({ title, rows, empty }) {
+  const Icon = isArrival ? ArrowDownRight : ArrowUpRight;
+
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between border-b border-(--border) pb-3">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-(--text-secondary)">
-          {title}
-        </p>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${iconStyle}`}>
+            <Icon size={16} />
+          </div>
 
-        <span className="rounded-lg border border-brand-100 bg-brand-50 px-2.5 py-1 text-xs font-bold tabular-nums text-brand-700">
+          <p className="text-xs font-bold text-(--text-primary)">
+            {title}
+          </p>
+        </div>
+
+        <span className={`rounded-lg border px-2.5 py-1 text-xs font-bold tabular-nums ${countStyle}`}>
           {rows?.length ?? 0}
         </span>
       </div>
+
       {!rows?.length ? (
         <div className="flex items-center gap-3 rounded-xl border border-dashed border-(--border) bg-(--surface-muted) px-4 py-4">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-            <span className="text-lg font-bold">✓</span>
-          </div>
+          <CheckCircle2 size={17} className="shrink-0 text-(--text-muted)" />
 
-          <p className="text-sm font-medium text-(--text-secondary)">{empty}</p>
+          <p className="text-xs font-medium text-(--text-secondary)">
+            {empty}
+          </p>
         </div>
       ) : (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-(--border)">
           {rows.slice(0, 5).map((booking) => (
             <li
               key={booking.booking_id}
-              className="group flex items-center justify-between gap-3 rounded-xl border border-transparent px-3 py-3 transition-all duration-200 hover:border-brand-100 hover:bg-brand-50/70"
+              className="flex items-center justify-between gap-3 rounded-xl border border-transparent px-3 py-3 transition-colors hover:border-(--border-accent) hover:bg-(--surface-hover)"
             >
-              <p className="min-w-0 truncate text-sm font-semibold text-(--text-primary)">
-                {booking.guest_name}
-              </p>
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--surface-brand) text-(--hotel-primary)">
+                  <BedDouble size={16} />
+                </div>
 
-              <span className="shrink-0 text-xs font-medium text-(--text-secondary)">
-                Room {booking.room_number} · {date(booking.check_in)}
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-(--text-primary)">
+                    {booking.guest_name}
+                  </p>
+
+                  <p className="mt-1 text-[11px] text-(--text-muted)">
+                    Room {booking.room_number}
+                  </p>
+                </div>
+              </div>
+
+              <span className="shrink-0 text-right text-[11px] font-medium text-(--text-secondary)">
+                {date(booking.check_in)}
               </span>
             </li>
           ))}

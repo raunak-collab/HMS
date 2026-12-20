@@ -1,10 +1,9 @@
-
 /**
  * Shared UI component kit for HMS.
  *
- * These components are used across the application.
- * Keep their public props and exports stable so existing pages
- * continue to work without changes.
+ * Premium UI redesign — presentation only.
+ * Public props, exports, event contracts and existing
+ * component functionality are preserved.
  */
 
 import {
@@ -16,7 +15,6 @@ import {
   useState,
 } from "react";
 import { STATUS_TONE } from "../lib/format.js";
-
 import { createPortal } from "react-dom";
 
 /* ---------------------------------------
@@ -24,12 +22,12 @@ import { createPortal } from "react-dom";
 ---------------------------------------- */
 
 const TONES = {
-  green: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  amber: "border-amber-200 bg-amber-50 text-amber-700",
-  blue: "border-sky-200 bg-sky-50 text-sky-700",
-  violet: "border-violet-200 bg-violet-50 text-violet-700",
-  red: "border-red-200 bg-red-50 text-red-700",
-  slate: "border-slate-200 bg-slate-100 text-slate-600",
+  green: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  amber: "border-amber-200 bg-amber-50 text-amber-800",
+  blue: "border-sky-200 bg-sky-50 text-sky-800",
+  violet: "border-violet-200 bg-violet-50 text-violet-800",
+  red: "border-rose-200 bg-rose-50 text-rose-800",
+  slate: "border-(--border) bg-(--surface-muted) text-(--text-secondary)",
 };
 
 export function Badge({ status, children, tone }) {
@@ -45,7 +43,7 @@ export function Badge({ status, children, tone }) {
         ${badgeTone}
       `}
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
+      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-75" />
       {children ?? status}
     </span>
   );
@@ -59,12 +57,12 @@ export function PageHeader({ title, subtitle, children }) {
   return (
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+        <h1 className="text-xl font-bold tracking-tight text-(--text-primary) sm:text-2xl">
           {title}
         </h1>
 
         {subtitle && (
-          <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+          <p className="mt-1.5 text-sm leading-relaxed text-(--text-secondary)">
             {subtitle}
           </p>
         )}
@@ -83,27 +81,44 @@ export function PageHeader({ title, subtitle, children }) {
    3. Cards
 ---------------------------------------- */
 
-
 export function Card({ title, actions, children, className = "" }) {
   return (
     <section
       className={`
-        group relative overflow-hidden rounded-2xl
+        group relative isolate overflow-hidden rounded-2xl
         border border-(--border)
         bg-(--surface)
-        shadow-[0_2px_12px_rgba(15,23,42,0.035)]
+        shadow-[var(--shadow-card)]
         transition-all duration-300 ease-out
         hover:-translate-y-0.5
-        hover:border-brand-200
-        hover:shadow-[0_10px_28px_rgba(15,23,42,0.07)]
+        hover:border-(--border-accent)
+        hover:shadow-[var(--shadow-card-hover)]
         ${className}
       `}
     >
-      {/* Subtle brand accent */}
-      <div className="absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-linear-to-r from-brand-400 via-brand-500 to-brand-300 opacity-0 transition-all duration-300 group-hover:scale-x-100 group-hover:opacity-100" />
+      {/* Tenant-brand accent */}
+      <div
+        className="
+          pointer-events-none absolute inset-x-0 top-0
+          h-[2px] origin-left scale-x-0 opacity-0
+          transition-all duration-300
+          group-hover:scale-x-100 group-hover:opacity-100
+        "
+        style={{
+          background:
+            "linear-gradient(90deg, var(--hotel-primary), var(--hotel-accent))",
+        }}
+      />
 
       {(title || actions) && (
-        <header className="relative flex flex-wrap items-center justify-between gap-3 border-b border-(--border) px-5 py-4">
+        <header
+          className="
+            relative flex flex-wrap items-center justify-between
+            gap-3 border-b border-(--border)
+            bg-(--surface-muted)
+            px-5 py-4
+          "
+        >
           {title && (
             <h2 className="text-sm font-bold tracking-tight text-(--text-primary)">
               {title}
@@ -125,7 +140,6 @@ export function Card({ title, actions, children, className = "" }) {
   );
 }
 
-
 /* ---------------------------------------
    4. Buttons
 ---------------------------------------- */
@@ -138,31 +152,35 @@ export function Button({
 }) {
   const variants = {
     primary: `
-      border border-brand-600 bg-brand-600 text-white
-      shadow-sm shadow-brand-900/10
-      hover:border-brand-700 hover:bg-brand-700
-      active:scale-[0.98]
-      disabled:border-brand-300 disabled:bg-brand-300
-    `,
+  border border-transparent
+  bg-(--brand-button-bg)
+  text-(--brand-button-text)
+  shadow-sm
+  hover:bg-(--brand-button-hover)
+  hover:shadow-md
+  active:scale-[0.98]
+  disabled:opacity-50
+`,
 
     secondary: `
-      border border-slate-200 bg-white text-slate-700
+      border border-(--border) bg-(--surface) text-(--text-primary)
       shadow-sm
-      hover:border-slate-300 hover:bg-slate-50
+      hover:border-brand-300 hover:bg-(--surface-muted)
       active:scale-[0.98]
-      disabled:bg-slate-50
+      disabled:opacity-60
     `,
 
     danger: `
-      border border-red-200 bg-red-50 text-red-700
-      hover:border-red-300 hover:bg-red-100
+      border border-rose-200 bg-rose-50 text-rose-700
+      hover:border-rose-300 hover:bg-rose-100
       active:scale-[0.98]
       disabled:opacity-60
     `,
 
     ghost: `
-      border border-transparent bg-transparent text-slate-600
-      hover:bg-slate-100 hover:text-slate-900
+      border border-transparent bg-transparent text-(--text-secondary)
+      hover:border-(--border) hover:bg-(--surface-muted)
+      hover:text-(--text-primary)
       active:scale-[0.98]
       disabled:opacity-50
     `,
@@ -181,16 +199,16 @@ export function Button({
       {...props}
       type={props.type ?? "button"}
       className={`
-    inline-flex items-center justify-center gap-2
-    whitespace-nowrap font-semibold
-    transition-all duration-200
-    focus-visible:outline-none focus-visible:ring-2
-    focus-visible:ring-brand-500 focus-visible:ring-offset-2
-    disabled:cursor-not-allowed
-    ${buttonVariant}
-    ${buttonSize}
-    ${className}
-  `}
+        inline-flex items-center justify-center gap-2
+        whitespace-nowrap font-semibold
+        transition-all duration-200
+        focus-visible:outline-none focus-visible:ring-2
+        focus-visible:ring-brand-500 focus-visible:ring-offset-2
+        disabled:cursor-not-allowed
+        ${buttonVariant}
+        ${buttonSize}
+        ${className}
+      `}
     />
   );
 }
@@ -202,11 +220,11 @@ export function Button({
 export function Field({ label, hint, error, children, required }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1.5 block text-[13px] font-semibold text-slate-700">
+      <span className="mb-1.5 block text-[13px] font-semibold text-(--text-primary)">
         {label}
 
         {required && (
-          <span className="ml-1 text-red-500" aria-label="required">
+          <span className="ml-1 text-rose-500" aria-label="required">
             *
           </span>
         )}
@@ -215,14 +233,14 @@ export function Field({ label, hint, error, children, required }) {
       {children}
 
       {hint && !error && (
-        <span className="mt-1.5 block text-xs leading-relaxed text-slate-400">
+        <span className="mt-1.5 block text-xs leading-relaxed text-(--text-secondary)">
           {hint}
         </span>
       )}
 
       {error && (
         <span
-          className="mt-1.5 block text-xs font-medium text-red-600"
+          className="mt-1.5 block text-xs font-medium text-rose-600"
           role="alert"
         >
           {error}
@@ -237,16 +255,22 @@ export function Field({ label, hint, error, children, required }) {
 ---------------------------------------- */
 
 const INPUT = `
-  w-full min-w-0 rounded-xl border border-slate-200
-  bg-white px-3.5 py-2.5 text-sm text-slate-800
-  placeholder:text-slate-400
-  shadow-sm shadow-slate-900/[0.02]
+  w-full min-w-0 rounded-xl
+  border border-(--border)
+  bg-(--surface)
+  px-3.5 py-2.5
+  text-sm text-(--text-primary)
+  placeholder:text-(--text-muted)
+  shadow-sm
   transition-all duration-200
-  hover:border-slate-300
-  focus:border-brand-500 focus:outline-none
-  focus:ring-4 focus:ring-brand-500/10
-  disabled:cursor-not-allowed disabled:bg-slate-50
-  disabled:text-slate-500 disabled:opacity-80
+  hover:border-(--border-accent)
+  focus:border-(--hotel-primary)
+  focus:outline-none
+  focus:ring-4 focus:ring-(--focus-ring)
+  disabled:cursor-not-allowed
+  disabled:bg-(--surface-muted)
+  disabled:text-(--text-muted)
+  disabled:opacity-80
 `;
 
 export function Input({ className = "", ...props }) {
@@ -260,24 +284,7 @@ export function Input({ className = "", ...props }) {
 
 /**
  * Custom reusable dropdown.
- *
- * Existing usage remains compatible:
- *
- * <Select value={value} onChange={(e) => setValue(e.target.value)}>
- *   <option value="">Choose...</option>
- *   <option value="1">Option 1</option>
- * </Select>
- *
- * Additional features:
- * - Smooth open/close animation
- * - Responsive width
- * - Optional searchable options
- * - Keyboard navigation
- * - Outside click handling
- * - Disabled options
- * - Accessible combobox/listbox attributes
- *
- * onChange preserves the existing event.target.value interface.
+ * Existing event.target.value contract is preserved.
  */
 
 export function Select({
@@ -312,7 +319,6 @@ export function Select({
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-  // Get the text value of an option when its value prop is not provided.
   function getOptionValue(option) {
     if (option.props.value !== undefined) {
       return String(option.props.value);
@@ -327,7 +333,6 @@ export function Select({
     return "";
   }
 
-  // Convert native option and optgroup children into a consistent option list.
   const options = useMemo(() => {
     return Children.toArray(children).flatMap((child) => {
       if (!child || typeof child !== "object") return [];
@@ -362,7 +367,6 @@ export function Select({
     .map((option, index) => option.disabled ? -1 : index)
     .filter((index) => index !== -1);
 
-  // Close the dropdown when clicking or tapping outside it.
   useEffect(() => {
     if (!open) return;
 
@@ -404,7 +408,6 @@ export function Select({
       setInternalValue(option.value);
     }
 
-    // Preserve the event.target.value contract used by existing pages.
     onChange?.({
       target: {
         value: option.value,
@@ -470,7 +473,6 @@ export function Select({
       ref={rootRef}
       className="relative w-full min-w-0"
     >
-      {/* Hidden form value keeps the selected option available to forms. */}
       {name && (
         <input
           type="hidden"
@@ -479,7 +481,6 @@ export function Select({
         />
       )}
 
-      {/* Main dropdown trigger */}
       <button
         ref={triggerRef}
         id={id}
@@ -495,29 +496,33 @@ export function Select({
         onKeyDown={handleTriggerKeyDown}
         className={`
           flex min-h-11 w-full min-w-0 items-center justify-between
-          gap-3 rounded-xl border border-slate-200 bg-white
-          px-3.5 py-2.5 text-left text-sm
-          shadow-sm shadow-slate-900/2
+          gap-3 rounded-xl border border-(--border)
+          bg-(--surface) px-3.5 py-2.5 text-left text-sm
+          text-(--text-primary)
+          shadow-[0_2px_6px_rgba(16,61,64,0.025)]
           transition-all duration-200 ease-out
-          hover:border-slate-300
+          hover:border-brand-300
           focus:border-brand-500 focus:outline-none
           focus:ring-4 focus:ring-brand-500/10
-          disabled:cursor-not-allowed disabled:bg-slate-50
-          disabled:text-slate-400 disabled:opacity-80
+          disabled:cursor-not-allowed
+          disabled:bg-(--surface-muted)
+          disabled:text-(--text-secondary) disabled:opacity-80
           ${open ? "border-brand-400 ring-4 ring-brand-500/10" : ""}
           ${className}
         `}
         {...props}
       >
         <span
-          className={`min-w-0 flex-1 truncate ${selectedOption ? "text-slate-800" : "text-slate-400"
+          className={`min-w-0 flex-1 truncate ${selectedOption
+            ? "text-(--text-primary)"
+            : "text-(--text-secondary)"
             }`}
         >
           {selectedOption ? selectedOption.label : placeholder}
         </span>
 
         <svg
-          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${open ? "rotate-180 text-brand-600" : ""
+          className={`h-4 w-4 shrink-0 text-(--text-secondary) transition-transform duration-200 ${open ? "rotate-180 text-brand-600" : ""
             }`}
           viewBox="0 0 20 20"
           fill="none"
@@ -533,13 +538,13 @@ export function Select({
         </svg>
       </button>
 
-      {/* Dropdown panel */}
       <div
         className={`
           absolute left-0 right-0 z-50 mt-2
           origin-top overflow-hidden rounded-xl
-          border border-slate-200 bg-white
-          shadow-xl shadow-slate-900/10
+          border border-(--border)
+          bg-(--surface)
+          shadow-[0_16px_40px_rgba(16,61,64,0.14)]
           transition-all duration-200 ease-out
           ${open
             ? "visible translate-y-0 scale-100 opacity-100"
@@ -575,10 +580,10 @@ export function Select({
                   gap-3 rounded-lg px-3 py-2.5 text-left text-sm
                   transition-colors duration-150
                   ${selected
-                    ? "bg-brand-50 font-semibold text-brand-700"
+                    ? "bg-brand-50 font-semibold text-brand-800"
                     : highlighted
-                      ? "bg-slate-50 text-slate-900"
-                      : "text-slate-700 hover:bg-slate-50"
+                      ? "bg-(--surface-muted) text-(--text-primary)"
+                      : "text-(--text-secondary) hover:bg-(--surface-muted)"
                   }
                   disabled:cursor-not-allowed disabled:opacity-40
                 `}
@@ -612,7 +617,6 @@ export function Select({
   );
 }
 
-
 export function Textarea({ className = "", ...props }) {
   return (
     <textarea
@@ -627,8 +631,6 @@ export function Textarea({ className = "", ...props }) {
    7. Responsive data table
 ---------------------------------------- */
 
-
-
 export function Table({
   columns,
   rows,
@@ -640,16 +642,14 @@ export function Table({
     return <EmptyState message={empty} />;
   }
 
-
   return (
     <div
       className="
-      -mx-4 w-[calc(100%+2rem)] max-w-none
-      overflow-x-auto overscroll-x-contain
-      touch-pan-x
-      rounded-xl border border-(--border)
-      sm:mx-0 sm:w-full
-    "
+        -mx-4 w-[calc(100%+2rem)] max-w-none
+        overflow-x-auto overscroll-x-contain
+        touch-pan-x rounded-xl border border-(--border)
+        sm:mx-0 sm:w-full
+      "
     >
       <div className="min-w-160">
         <table className="w-full border-collapse text-sm">
@@ -660,11 +660,11 @@ export function Table({
                   key={col.key}
                   scope="col"
                   className={`
-                  whitespace-nowrap px-4 py-3.5
-                  text-[10px] font-bold uppercase tracking-wider
-                  text-(--text-secondary)
-                  ${col.align === "right" ? "text-right" : ""}
-                `}
+                    whitespace-nowrap px-4 py-3.5
+                    text-[10px] font-bold uppercase tracking-wider
+                    text-(--text-secondary)
+                    ${col.align === "right" ? "text-right" : ""}
+                  `}
                 >
                   {col.header}
                 </th>
@@ -680,21 +680,21 @@ export function Table({
                   onRowClick ? () => onRowClick(row) : undefined
                 }
                 className={`
-                transition-colors duration-150
-                ${onRowClick
-                    ? "cursor-pointer hover:bg-brand-50/60"
+                  transition-colors duration-150
+                  ${onRowClick
+                    ? "cursor-pointer hover:bg-brand-50/50"
                     : "hover:bg-(--surface-muted)"
                   }
-              `}
+                `}
               >
                 {columns.map((col) => (
                   <td
                     key={col.key}
                     className={`
-                    px-4 py-4 align-middle text-(--text-primary)
-                    ${col.align === "right" ? "text-right tabular-nums" : ""}
-                    ${col.nowrap ? "whitespace-nowrap" : ""}
-                  `}
+                      px-4 py-4 align-middle text-(--text-primary)
+                      ${col.align === "right" ? "text-right tabular-nums" : ""}
+                      ${col.nowrap ? "whitespace-nowrap" : ""}
+                    `}
                   >
                     {col.render ? col.render(row) : row[col.key]}
                   </td>
@@ -706,9 +706,7 @@ export function Table({
       </div>
     </div>
   );
-
 }
-
 
 /* ---------------------------------------
    8. Empty state
@@ -716,8 +714,8 @@ export function Table({
 
 export function EmptyState({ message, children }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center">
-      <div className="mb-3 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-400">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-(--border) bg-(--surface-muted)/60 px-6 py-12 text-center">
+      <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl border border-(--border) bg-(--surface) text-brand-600 shadow-sm">
         <svg
           viewBox="0 0 24 24"
           width="21"
@@ -734,7 +732,7 @@ export function EmptyState({ message, children }) {
         </svg>
       </div>
 
-      <p className="text-sm font-medium text-slate-500">
+      <p className="text-sm font-medium text-(--text-secondary)">
         {message}
       </p>
 
@@ -762,8 +760,7 @@ export function Modal({
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-100 flex items-start justify-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-[3px] sm:items-center sm:p-5">
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-100 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-3 backdrop-blur-[4px] sm:items-center sm:p-5">
       <button
         type="button"
         aria-label="Close modal"
@@ -771,23 +768,24 @@ export function Modal({
         className="absolute inset-0 cursor-default"
       />
 
-      {/* Modal panel */}
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         className={`
           relative z-10 my-auto w-full overflow-hidden
-          rounded-2xl border border-slate-200/70
-          bg-white shadow-2xl shadow-slate-950/20
+          rounded-2xl border border-(--border)
+          bg-(--surface)
+          shadow-[0_24px_80px_rgba(15,35,36,0.25)]
           animate-in fade-in zoom-in-95 duration-200
           ${wide
             ? "w-[96vw] max-w-360"
-            : "w-[calc(100vw-2rem)] max-w-lg"}
+            : "w-[calc(100vw-2rem)] max-w-lg"
+          }
         `}
       >
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <h2 className="text-base font-bold tracking-tight text-slate-900">
+        <header className="flex items-center justify-between gap-3 border-b border-(--border) bg-(--surface-muted)/55 px-5 py-4">
+          <h2 className="text-base font-bold tracking-tight text-(--text-primary)">
             {title}
           </h2>
 
@@ -796,7 +794,7 @@ export function Modal({
             size="sm"
             onClick={onClose}
             aria-label="Close"
-            className="h-8 w-8 min-h-0 rounded-lg p-0 text-slate-400 hover:text-slate-800"
+            className="h-8 w-8 min-h-0 rounded-lg p-0 text-(--text-secondary) hover:text-(--text-primary)"
           >
             ✕
           </Button>
@@ -807,7 +805,7 @@ export function Modal({
         </div>
 
         {footer && (
-          <footer className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-4">
+          <footer className="flex flex-wrap justify-end gap-2 border-t border-(--border) bg-(--surface-muted)/55 px-5 py-4">
             {footer}
           </footer>
         )}
@@ -817,15 +815,14 @@ export function Modal({
   );
 }
 
-
 /* ---------------------------------------
    10. Detail value
 ---------------------------------------- */
 
 export function Detail({ label, children, strong }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-slate-100 py-2 last:border-0">
-      <span className="text-sm text-slate-500">
+    <div className="flex items-baseline justify-between gap-4 border-b border-(--border) py-2 last:border-0">
+      <span className="text-sm text-(--text-secondary)">
         {label}
       </span>
 
@@ -833,8 +830,8 @@ export function Detail({ label, children, strong }) {
         className={`
           text-right text-sm tabular-nums
           ${strong
-            ? "font-bold text-slate-900"
-            : "font-medium text-slate-600"
+            ? "font-bold text-(--text-primary)"
+            : "font-medium text-(--text-secondary)"
           }
         `}
       >

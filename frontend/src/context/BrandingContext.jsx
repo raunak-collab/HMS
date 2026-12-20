@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -10,11 +9,24 @@ import {
 
 import { AuthContext } from "./AuthContext.jsx";
 import { api } from "../lib/api.js";
+import { applyHotelTheme } from "../lib/theme.js";
 
 const BrandingContext = createContext(null);
 
 const DEFAULT_PRIMARY = "#358D8C";
 const DEFAULT_ACCENT = "#50AAA7";
+
+const THEME_STORAGE_KEY = "hms_theme_mode";
+
+function getSavedThemeMode() {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === "dark"
+      ? "dark"
+      : "light";
+  } catch {
+    return "light";
+  }
+}
 
 export function BrandingProvider({ children }) {
   const { user } = useContext(AuthContext);
@@ -22,8 +34,9 @@ export function BrandingProvider({ children }) {
   const [branding, setBranding] = useState(null);
   const [brandingLoading, setBrandingLoading] = useState(false);
 
-  // Tracks which authenticated user has finished loading branding.
   const [loadedForUser, setLoadedForUser] = useState(null);
+
+  const [themeMode, setThemeModeState] = useState(getSavedThemeMode);
 
   const brandingReady = !user || loadedForUser === user;
 
@@ -32,7 +45,6 @@ export function BrandingProvider({ children }) {
     let cancelled = false;
 
     if (!user) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setBranding(null);
       setBrandingLoading(false);
       setLoadedForUser(null);
@@ -75,11 +87,27 @@ export function BrandingProvider({ children }) {
     setBranding(updatedBranding);
   }
 
-  // Apply CSS variables before the browser paints the updated screen.
+  // Change and persist Light / Dark mode.
+  function setThemeMode(nextMode) {
+    const normalizedMode = nextMode === "dark" ? "dark" : "light";
+
+    setThemeModeState(normalizedMode);
+
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, normalizedMode);
+    } catch (error) {
+      console.warn("Could not save HMS theme preference:", error);
+    }
+  }
+
+  function toggleTheme() {
+    setThemeMode(themeMode === "dark" ? "light" : "dark");
+  }
+
+  // Generate and apply the current hotel's complete theme.
   useLayoutEffect(() => {
     const root = document.documentElement;
 
-    // Never show another hotel's branding while new branding is loading.
     const canApplyHotelBranding = user && loadedForUser === user;
 
     const primary = canApplyHotelBranding
@@ -90,22 +118,19 @@ export function BrandingProvider({ children }) {
       ? branding?.accent_color || DEFAULT_ACCENT
       : DEFAULT_ACCENT;
 
-    root.style.setProperty("--hotel-primary", primary);
-    root.style.setProperty("--hotel-accent", accent);
-
-    root.style.setProperty(
-      "--focus-ring",
-      `color-mix(in srgb, ${primary} 25%, transparent)`
-    );
-  }, [user, branding, loadedForUser]);
+    applyHotelTheme(root, primary, accent, themeMode);
+  }, [user, branding, loadedForUser, themeMode]);
 
   const value = useMemo(
     () => ({
       branding,
       brandingLoading,
       updateBranding,
+      themeMode,
+      setThemeMode,
+      toggleTheme,
     }),
-    [branding, brandingLoading]
+    [branding, brandingLoading, themeMode]
   );
 
   return (

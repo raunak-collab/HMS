@@ -3,6 +3,7 @@ import { badRequest } from "../middleware/error.js";
 
 import {
   encryptChannelCredentials,
+  decryptChannelCredentials
 } from "../lib/channel-credentials.crypto.js";
 
 async function findChannel(provider, hotelId) {
@@ -24,6 +25,38 @@ async function findChannel(provider, hotelId) {
   }
 
   return rows[0];
+}
+
+// Internal-only: retrieve and decrypt credentials for provider authentication.
+export async function getDecryptedChannelCredentials(
+  provider,
+  hotelId
+) {
+  const channel = await findChannel(provider, hotelId);
+
+  const { rows } = await pool.query(
+    `
+    SELECT
+      credentials_ciphertext,
+      encryption_nonce,
+      encryption_auth_tag,
+      key_version
+    FROM channel_credentials
+    WHERE hotel_id = $1
+      AND channel_id = $2
+    LIMIT 1
+    `,
+    [hotelId, channel.channel_id]
+  );
+
+  if (!rows.length) {
+    throw badRequest("Channel credentials are not configured.");
+  }
+
+  return decryptChannelCredentials(rows[0], {
+    hotelId,
+    channelId: channel.channel_id,
+  });
 }
 
 export async function saveChannelCredentials(

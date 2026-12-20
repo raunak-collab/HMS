@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 import * as controller from "../controllers/auth.controller.js";
 import { requireAuth, requireRole, optionalAuth } from "../middleware/auth.js";
@@ -17,7 +16,7 @@ const router = Router();
  * Supports two flows through optionalAuth:
  * - Without a token: creates a new hotel and its first Admin account.
  * - With a valid token: creates a staff account inside the actor's hotel.
- *
+ *  
  * The registration service enforces the appropriate permissions and
  * tenant ownership for each flow.
  */
