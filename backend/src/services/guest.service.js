@@ -14,8 +14,17 @@ import {
   describeMatch,
 } from "../lib/guest-matching.js";
 
-const COLUMNS = `guest_id, full_name, phone, email, address, id_type, id_number, created_at`;
-const UPDATABLE = ["full_name", "phone", "email", "address", "id_type", "id_number"];
+const COLUMNS = `guest_id, full_name, phone, email, address, id_type, id_number, company_name, gst_no, created_at`;
+const UPDATABLE = [
+  "full_name",
+  "phone",
+  "email",
+  "address",
+  "id_type",
+  "id_number",
+  "company_name",
+  "gst_no",
+];
 
 export async function listGuests(query = {}, hotelId) {
   const { limit, offset, page } = pagination(query);
@@ -124,9 +133,9 @@ export async function createGuest(data, hotelId) {
 
     const { rows } = await client.query(
       `INSERT INTO guests
-         (hotel_id, full_name, phone, email, address, id_type, id_number)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING ${COLUMNS}`,
+     (hotel_id, full_name, phone, email, address, id_type, id_number)
+   VALUES ($1, $2, $3, $4, $5, $6, $7)
+   RETURNING ${COLUMNS}`,
       [
         hotelId,
         data.full_name,

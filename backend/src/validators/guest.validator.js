@@ -1,18 +1,9 @@
+
 import { requireFields, str, phone, email } from "./common.js";
 import { badRequest } from "../middleware/error.js";
 
 const ID_TYPES = ["Aadhaar", "PAN", "Passport", "DrivingLicence", "VoterID"];
 
-/**
- * One regex per supported ID type. These are the well-known official formats,
- * matched after stripping spaces and hyphens.
- *
- * Aadhaar        12 digits
- * PAN            5 letters, 4 digits, 1 letter
- * Passport       1 letter, 7 digits
- * DrivingLicence 2 letters followed by 13 digits
- * VoterID (EPIC) 3 letters, 7 digits
- */
 const ID_FORMATS = {
   Aadhaar: /^\d{12}$/,
   PAN: /^[A-Z]{5}[0-9]{4}[A-Z]$/,
@@ -29,7 +20,6 @@ const ID_EXAMPLES = {
   VoterID: "3 letters + 7 digits, e.g. ABC1234567",
 };
 
-/** Strip spaces/hyphens, uppercase - the same normalisation for every type. */
 function normaliseIdNumber(value) {
   if (typeof value !== "string" || !value.trim()) {
     throw badRequest("id_number is required.");
@@ -57,35 +47,78 @@ function validateIdPair(id_type, id_number) {
   return { id_type: type, id_number: cleanNumber };
 }
 
+/**
+ * Create guest:
+ * Only full_name and phone are mandatory.
+ * All other fields are optional.
+ */
 export function validateCreateGuest(body) {
-  // ID type + ID number are mandatory (address stays optional).
-  requireFields(body, ["full_name", "phone", "id_type", "id_number"]);
+  requireFields(body, ["full_name", "phone"]);
 
   const clean = {
     full_name: str(body.full_name, "full_name", { max: 100 }),
     phone: phone(body.phone),
   };
 
-  if (body.email !== undefined && body.email !== null) {
+  if (body.email !== undefined && body.email !== null && body.email !== "") {
     clean.email = email(body.email);
   }
 
-  if (body.address !== undefined && body.address !== null) {
+  if (body.address !== undefined && body.address !== null && body.address !== "") {
     clean.address = str(body.address, "address", { max: 500 });
   }
 
-  Object.assign(clean, validateIdPair(body.id_type, body.id_number));
+  if (
+    body.company_name !== undefined &&
+    body.company_name !== null &&
+    body.company_name !== ""
+  ) {
+    clean.company_name = str(body.company_name, "company_name", {
+      max: 150,
+    });
+  }
+
+  if (body.gst_no !== undefined && body.gst_no !== null && body.gst_no !== "") {
+    const gst = str(body.gst_no, "gst_no", { max: 15 }).toUpperCase();
+
+    // Indian GSTIN format.
+    if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gst)) {
+      throw badRequest("gst_no must be a valid 15-character GSTIN.");
+    }
+
+    clean.gst_no = gst;
+  }
+
+  // ID details are optional, but must be supplied together.
+  const hasIdType =
+    body.id_type !== undefined &&
+    body.id_type !== null &&
+    body.id_type !== "";
+
+  const hasIdNumber =
+    body.id_number !== undefined &&
+    body.id_number !== null &&
+    body.id_number !== "";
+
+  if (hasIdType !== hasIdNumber) {
+    throw badRequest(
+      "id_type and id_number must both be provided, or both left empty."
+    );
+  }
+
+  if (hasIdType && hasIdNumber) {
+    Object.assign(clean, validateIdPair(body.id_type, body.id_number));
+  }
 
   /**
-   * force: "yes, I have seen the possible duplicates and this really is a
-   * different person". Only a human at the desk can make that call.
+   * force: human confirmation after reviewing possible duplicates.
    */
   clean.force = body.force === true || body.force === "true";
 
   return clean;
 }
 
-/** Criteria for the duplicate search - every field optional, at least one set. */
+/** Criteria for duplicate search - every field optional, at least one set. */
 export function validateDuplicateSearch(query) {
   const clean = {};
 
@@ -113,8 +146,8 @@ export function validateDuplicateSearch(query) {
 }
 
 /**
- * Update is partial: validate only what was sent. id_type and id_number are
- * still required TOGETHER if either one is being changed.
+ * Update is partial.
+ * ID type and number must be supplied together if either is changed.
  */
 export function validateUpdateGuest(body) {
   const clean = {};
@@ -128,27 +161,59 @@ export function validateUpdateGuest(body) {
   }
 
   if (body.email !== undefined) {
-    clean.email = body.email === null ? null : email(body.email);
+    clean.email =
+      body.email === null || body.email === ""
+        ? null
+        : email(body.email);
   }
 
   if (body.address !== undefined) {
     clean.address =
-      body.address === null ? null : str(body.address, "address", { max: 500 });
+      body.address === null || body.address === ""
+        ? null
+        : str(body.address, "address", { max: 500 });
+  }
+
+  if (body.company_name !== undefined) {
+    clean.company_name =
+      body.company_name === null || body.company_name === ""
+        ? null
+        : str(body.company_name, "company_name", { max: 150 });
+  }
+
+  if (body.gst_no !== undefined) {
+    if (body.gst_no === null || body.gst_no === "") {
+      clean.gst_no = null;
+    } else {
+      const gst = str(body.gst_no, "gst_no", { max: 15 }).toUpperCase();
+
+      if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gst)) {
+        throw badRequest("gst_no must be a valid 15-character GSTIN.");
+      }
+
+      clean.gst_no = gst;
+    }
   }
 
   if (body.id_type !== undefined || body.id_number !== undefined) {
-    if (
-      body.id_type === undefined ||
-      body.id_number === undefined ||
-      body.id_type === null ||
-      body.id_number === null
-    ) {
+    const hasIdType =
+      body.id_type !== null && body.id_type !== undefined && body.id_type !== "";
+
+    const hasIdNumber =
+      body.id_number !== null &&
+      body.id_number !== undefined &&
+      body.id_number !== "";
+
+    if (!hasIdType && !hasIdNumber) {
+      clean.id_type = null;
+      clean.id_number = null;
+    } else if (hasIdType && hasIdNumber) {
+      Object.assign(clean, validateIdPair(body.id_type, body.id_number));
+    } else {
       throw badRequest(
-        "id_type and id_number must both be present - a guest record cannot have one without the other."
+        "id_type and id_number must both be provided, or both cleared."
       );
     }
-
-    Object.assign(clean, validateIdPair(body.id_type, body.id_number));
   }
 
   if (Object.keys(clean).length === 0) {
