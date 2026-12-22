@@ -5,7 +5,7 @@ import { rolesFor } from "./lib/permissions.js";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
-import Bookings from "./pages/Bookings.jsx";
+import Reservation from "./pages/Reservation.jsx";
 import FrontOffice from "./pages/FrontOffice.jsx";
 import Guests from "./pages/Guests.jsx";
 import Rooms from "./pages/Rooms.jsx";
@@ -27,6 +27,8 @@ import CheckIn from "./pages/CheckIn.jsx";
 import CheckOut from "./pages/CheckOut.jsx";
 import PublicHotel from "./pages/public-booking/PublicHotel.jsx";
 import PublicReservationLookup from "./pages/public-booking/PublicReservationLookup.jsx";
+import CheckInGuest from "./pages/CheckInGuest.jsx";
+import ReservationGuest from "./pages/ReservationGuest.jsx";
 
 /**
  * The route table.
@@ -46,7 +48,9 @@ const PAGES = [
   ["/front-office", FrontOffice],
   ["/front-office/check-in", CheckIn],
   ["/front-office/check-out", CheckOut],
-  ["/front-office/reservations", Bookings],
+  ["/front-office/check-in-guest", CheckInGuest],
+  ["/front-office/reservation-guest", ReservationGuest],
+  ["/front-office/reservations", Reservation],
   ["/front-office/calendar", Calendar],
   ["/front-office/room-rack", Rooms],
   ["/guests", Guests],

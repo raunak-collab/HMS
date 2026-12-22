@@ -168,12 +168,16 @@ export default function Dashboard() {
     enabled: canSeeMoney,
   });
 
-  // Existing outstanding calculation
-  const outstanding = (invoices.data ?? [])
+  // Support both legacy array and paginated API responses.
+  const invoiceRows = Array.isArray(invoices.data)
+    ? invoices.data
+    : invoices.data?.data ?? [];
+
+  const outstanding = invoiceRows
     .filter((i) => Number(i.balance) > 0)
     .reduce((sum, i) => sum + Number(i.balance), 0);
 
-  const unpaidCount = (invoices.data ?? []).filter(
+  const unpaidCount = invoiceRows.filter(
     (i) => Number(i.balance) > 0,
   ).length;
 
@@ -564,7 +568,7 @@ export default function Dashboard() {
                         </div>
 
                         <ul className="mt-3 divide-y divide-(--border)">
-                          {(invoices.data ?? [])
+                          {invoiceRows
                             .filter((i) => Number(i.balance) > 0)
                             .slice(0, 5)
                             .map((i) => (

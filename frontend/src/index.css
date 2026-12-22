@@ -773,3 +773,554 @@ button {
   background: var(--hms-divider-gradient);
   opacity: 0.9;
 }
+
+/* =========================================
+   HMS — Premium Booking Form
+   Tenant branding + Light/Dark mode
+========================================= */
+
+.hms-form-section {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: var(--surface);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-card);
+}
+
+.hms-form-soft {
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: color-mix(
+    in srgb,
+    var(--hotel-primary) 6%,
+    var(--surface-raised)
+  );
+}
+
+.hms-form-selected {
+  border-color: var(--hotel-primary) !important;
+  background: color-mix(
+    in srgb,
+    var(--hotel-primary) 11%,
+    var(--surface-raised)
+  ) !important;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--hotel-primary) 18%, transparent),
+    var(--shadow-card);
+}
+
+.hms-form-option {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.hms-form-option:hover {
+  border-color: var(--border-accent);
+  background: var(--surface-muted);
+  transform: translateY(-2px);
+}
+
+.hms-form-brand-text {
+  color: var(--hotel-primary);
+}
+
+.hms-form-brand-soft {
+  border: 1px solid var(--border-accent);
+  background: color-mix(
+    in srgb,
+    var(--hotel-primary) 9%,
+    var(--surface-raised)
+  );
+  color: var(--hotel-primary);
+}
+
+.hms-form-brand-icon {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-accent);
+  border-radius: 0.85rem;
+  background: color-mix(
+    in srgb,
+    var(--hotel-primary) 11%,
+    var(--surface-raised)
+  );
+  color: var(--hotel-primary);
+}
+
+.hms-form-success {
+  border: 1px solid color-mix(in srgb, #16a34a 35%, var(--border));
+  background: color-mix(in srgb, #16a34a 9%, var(--surface-raised));
+  color: color-mix(in srgb, #16a34a 75%, var(--text-primary));
+}
+
+.hms-form-divider {
+  height: 1px;
+  border: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--border-accent),
+    var(--border),
+    transparent
+  );
+}
+
+.hms-form-summary {
+  overflow: hidden;
+  border: 1px solid var(--border-accent);
+  border-radius: 1.25rem;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.hms-form-summary-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.hms-form-summary-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hms-form-option {
+    transition: none;
+  }
+
+  .hms-form-option:hover {
+    transform: none;
+  }
+}
+
+
+
+/* =========================================================
+   HMS — Premium Booking Detail
+   Tenant-brand aware | Light + Dark mode
+========================================================= */
+
+.hms-detail-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow-card, 0 5px 20px rgba(0, 0, 0, 0.045));
+  min-width: 0;
+}
+
+.hms-detail-soft {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+.hms-detail-brand {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--hotel-primary) 12%, var(--surface-raised)),
+    color-mix(in srgb, var(--hotel-accent) 8%, var(--surface))
+  );
+  border: 1px solid color-mix(
+    in srgb,
+    var(--hotel-primary) 22%,
+    var(--border)
+  );
+  border-radius: 1.25rem;
+}
+
+.hms-detail-brand-text {
+  color: var(--hotel-primary);
+}
+
+.hms-detail-brand-border {
+  border-color: color-mix(
+    in srgb,
+    var(--hotel-primary) 25%,
+    var(--border)
+  );
+}
+
+.hms-detail-hover {
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.hms-detail-hover:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--hotel-primary) 42%,
+    var(--border)
+  );
+  background: color-mix(
+    in srgb,
+    var(--hotel-primary) 5%,
+    var(--surface-raised)
+  );
+}
+
+.hms-detail-payment {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--hotel-primary) 25%, var(--surface-raised)),
+    color-mix(in srgb, var(--hotel-accent) 18%, var(--surface-raised))
+  );
+  border: 1px solid color-mix(
+    in srgb,
+    var(--hotel-primary) 35%,
+    var(--border)
+  );
+  border-radius: 1.25rem;
+  color: var(--text-primary);
+}
+
+.hms-detail-success {
+  color: #16a34a;
+}
+
+.hms-detail-warning {
+  background: color-mix(in srgb, #d97706 10%, var(--surface-raised));
+  border: 1px solid color-mix(in srgb, #d97706 30%, var(--border));
+  color: color-mix(in srgb, #d97706 75%, var(--text-primary));
+  border-radius: 0.875rem;
+}
+
+.hms-detail-danger {
+  background: color-mix(in srgb, #dc2626 9%, var(--surface-raised));
+  border: 1px solid color-mix(in srgb, #dc2626 28%, var(--border));
+  color: color-mix(in srgb, #dc2626 78%, var(--text-primary));
+  border-radius: 0.875rem;
+}
+
+.hms-detail-divider {
+  border-color: var(--border);
+}
+
+.hms-detail-muted-text {
+  color: var(--text-muted);
+}
+
+.hms-detail-table-surface {
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.hms-detail-focus:focus-visible {
+  outline: 2px solid var(--hotel-primary);
+  outline-offset: 3px;
+}
+
+.hms-detail-selected {
+  border-color: var(--hotel-primary);
+  background: color-mix(
+    in srgb,
+    var(--hotel-primary) 9%,
+    var(--surface-raised)
+  );
+  box-shadow: 0 0 0 1px color-mix(
+    in srgb,
+    var(--hotel-primary) 15%,
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hms-detail-hover {
+    transition: none;
+  }
+}
+
+
+
+/* =========================================================
+   HMS Shared UI — Tenant-aware theme helpers
+========================================================= */
+
+/* Status badges: semantic colors in both themes */
+.hms-badge-green {
+  color: color-mix(in srgb, #16a34a 85%, var(--text-primary));
+  background: color-mix(in srgb, #16a34a 10%, var(--surface-raised));
+  border-color: color-mix(in srgb, #16a34a 30%, var(--border));
+}
+
+.hms-badge-amber {
+  color: color-mix(in srgb, #d97706 85%, var(--text-primary));
+  background: color-mix(in srgb, #d97706 10%, var(--surface-raised));
+  border-color: color-mix(in srgb, #d97706 30%, var(--border));
+}
+
+.hms-badge-blue {
+  color: color-mix(in srgb, #0284c7 85%, var(--text-primary));
+  background: color-mix(in srgb, #0284c7 10%, var(--surface-raised));
+  border-color: color-mix(in srgb, #0284c7 30%, var(--border));
+}
+
+.hms-badge-violet {
+  color: color-mix(in srgb, #7c3aed 85%, var(--text-primary));
+  background: color-mix(in srgb, #7c3aed 10%, var(--surface-raised));
+  border-color: color-mix(in srgb, #7c3aed 30%, var(--border));
+}
+
+.hms-badge-red {
+  color: color-mix(in srgb, #e11d48 85%, var(--text-primary));
+  background: color-mix(in srgb, #e11d48 10%, var(--surface-raised));
+  border-color: color-mix(in srgb, #e11d48 30%, var(--border));
+}
+
+/* Buttons */
+.hms-button-secondary:hover {
+  border-color: color-mix(in srgb, var(--hotel-primary) 40%, var(--border));
+  background: color-mix(in srgb, var(--hotel-primary) 6%, var(--surface-raised));
+}
+
+.hms-button-danger {
+  border-color: color-mix(in srgb, #e11d48 30%, var(--border));
+  background: color-mix(in srgb, #e11d48 9%, var(--surface-raised));
+  color: color-mix(in srgb, #e11d48 85%, var(--text-primary));
+}
+
+.hms-button-danger:hover {
+  border-color: color-mix(in srgb, #e11d48 48%, var(--border));
+  background: color-mix(in srgb, #e11d48 15%, var(--surface-raised));
+}
+
+/* Select */
+.hms-select-trigger {
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.hms-select-trigger:hover,
+.hms-select-trigger[aria-expanded="true"] {
+  border-color: var(--hotel-primary);
+}
+
+.hms-select-trigger:focus-visible {
+  outline: 2px solid var(--hotel-primary);
+  outline-offset: 2px;
+}
+
+.hms-select-option[aria-selected="true"] {
+  color: var(--hotel-primary);
+  background: color-mix(in srgb, var(--hotel-primary) 10%, var(--surface-raised));
+  font-weight: 700;
+}
+
+.hms-select-option:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--hotel-primary) 6%, var(--surface-raised));
+}
+
+.hms-select-option:focus-visible {
+  outline: 2px solid var(--hotel-primary);
+  outline-offset: -2px;
+}
+
+/* Table */
+.hms-table-row {
+  transition: background-color 150ms ease;
+}
+
+.hms-table-row:hover {
+  background: color-mix(in srgb, var(--hotel-primary) 5%, var(--surface-raised));
+}
+
+/* Modal */
+.hms-modal-backdrop {
+  background: color-mix(in srgb, #020617 58%, transparent);
+}
+
+.hms-modal-panel {
+  box-shadow:
+    0 24px 80px color-mix(in srgb, #020617 25%, transparent),
+    0 4px 16px color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+/* Shared focus */
+.hms-focus:focus-visible {
+  outline: 2px solid var(--hotel-primary);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hms-table-row {
+    transition: none;
+  }
+}
+
+
+/* Premium bookings screen refinements */
+
+.hms-bookings-panel {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card, 0 2px 12px rgb(0 0 0 / 5%));
+}
+
+.hms-bookings-soft {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.hms-bookings-brand {
+  background: color-mix(
+    in srgb,
+    var(--hotel-primary) 10%,
+    var(--surface-raised)
+  );
+  border: 1px solid color-mix(
+    in srgb,
+    var(--hotel-primary) 24%,
+    var(--border)
+  );
+  color: var(--hotel-primary);
+}
+
+.hms-bookings-hover {
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.hms-bookings-hover:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--hotel-primary) 35%,
+    var(--border)
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hms-bookings-hover {
+    transition: none;
+  }
+}
+
+
+/* HMS Premium Check-in */
+
+.hms-checkin-panel {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card, 0 2px 12px rgb(0 0 0 / 5%));
+}
+
+.hms-checkin-soft {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.hms-checkin-brand {
+  background: color-mix(
+    in srgb,
+    var(--hotel-primary) 10%,
+    var(--surface-raised)
+  );
+  border: 1px solid color-mix(
+    in srgb,
+    var(--hotel-primary) 24%,
+    var(--border)
+  );
+  color: var(--hotel-primary);
+}
+
+.hms-checkin-accent {
+  background: color-mix(
+    in srgb,
+    var(--hotel-accent) 12%,
+    var(--surface-raised)
+  );
+  border: 1px solid color-mix(
+    in srgb,
+    var(--hotel-accent) 24%,
+    var(--border)
+  );
+  color: var(--hotel-accent);
+}
+
+.hms-checkin-hover {
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.hms-checkin-hover:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--hotel-primary) 35%,
+    var(--border)
+  );
+}
+
+.hms-checkin-focus:focus-visible {
+  outline: 2px solid var(--hotel-primary);
+  outline-offset: 2px;
+}
+
+.hms-checkin-tab-active {
+  color: var(--hotel-primary);
+}
+
+.hms-checkin-tab-active::after {
+  background: var(--hotel-primary);
+}
+
+.hms-checkin-selected {
+  background: color-mix(
+    in srgb,
+    var(--hotel-primary) 9%,
+    var(--surface-raised)
+  );
+}
+
+.hms-checkin-status-confirmed {
+  color: #b7791f;
+  background: color-mix(in srgb, #d69e2e 12%, var(--surface-raised));
+  border-color: color-mix(in srgb, #d69e2e 30%, var(--border));
+}
+
+.hms-checkin-status-inhouse {
+  color: #16a34a;
+  background: color-mix(in srgb, #16a34a 12%, var(--surface-raised));
+  border-color: color-mix(in srgb, #16a34a 30%, var(--border));
+}
+
+.hms-checkin-status-closed {
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  border-color: var(--border);
+}
+
+.hms-checkin-status-cancelled {
+  color: #dc2626;
+  background: color-mix(in srgb, #dc2626 10%, var(--surface-raised));
+  border-color: color-mix(in srgb, #dc2626 30%, var(--border));
+}
+
+.hms-checkin-error {
+  background: color-mix(in srgb, #dc2626 8%, var(--surface-raised));
+  border-color: color-mix(in srgb, #dc2626 25%, var(--border));
+}
+
+.hms-checkin-success {
+  background: color-mix(in srgb, #16a34a 9%, var(--surface-raised));
+  border-color: color-mix(in srgb, #16a34a 25%, var(--border));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hms-checkin-hover {
+    transition: none;
+  }
+}

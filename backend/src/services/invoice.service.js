@@ -429,85 +429,159 @@ export async function getInvoiceByBooking(bookingId, hotelId) {
 }
 
 export async function listInvoices(query = {}, hotelId) {
-  const { rows } = await pool.query(
-    `WITH numbered_invoices AS (
-       SELECT
-         invoice_id,
-         hotel_id,
-         ROW_NUMBER() OVER (
-           PARTITION BY hotel_id
-           ORDER BY invoice_id ASC
-         )::int AS display_invoice_number
-       FROM invoices
-       WHERE hotel_id = $1
-     )
-     SELECT
-       i.invoice_id,
-       ni.display_invoice_number,
-       i.booking_id,
-       i.subtotal,
-       i.gst,
-       i.gst_percent,
-       i.discount,
-       i.grand_total,
-       i.room_charge,
-       i.food_charge,
-       i.additional_charge,
-       i.charge_breakdown,
-       i.generated_at,
+  // Preserve the legacy array response when pagination is not requested.
+  const paginated =
+    query.page !== undefined || query.limit !== undefined;
 
-       g.full_name AS guest_name,
-       r.room_number,
+  const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
+  const limit = Math.min(
+    100,
+    Math.max(1, Number.parseInt(query.limit, 10) || 50),
+  );
+  const offset = (page - 1) * limit;
 
-       COALESCE(
-         (
-           SELECT SUM(p.amount)
-           FROM payments p
-           WHERE p.booking_id = i.booking_id
-             AND p.hotel_id = i.hotel_id
-             AND p.payment_status = 'Completed'
-         ),
-         0
-       ) AS paid,
+  const search = String(query.search || "").trim();
+  const searchTerm = `%${search}%`;
+  const invoiceDigits = `%${search.replace(/\D/g, "")}%`;
 
-       i.grand_total - COALESCE(
-         (
-           SELECT SUM(p.amount)
-           FROM payments p
-           WHERE p.booking_id = i.booking_id
-             AND p.hotel_id = i.hotel_id
-             AND p.payment_status = 'Completed'
-         ),
-         0
-       ) AS balance
+  const filters = `
+    WHERE i.hotel_id = $1
+      AND ($2::date IS NULL OR i.generated_at >= $2)
+      AND ($3::date IS NULL OR i.generated_at < $3::date + 1)
+      AND (
+        $4 = ''
+        OR g.full_name ILIKE $5
+        OR r.room_number::text ILIKE $5
+        OR i.booking_id::text ILIKE $5
+        OR ni.display_invoice_number::text ILIKE $5
+        OR (
+          $6 <> '%%'
+          AND ni.display_invoice_number::text ILIKE $6
+        )
+      )
+  `;
 
-     FROM invoices i
-     JOIN numbered_invoices ni
-       ON ni.invoice_id = i.invoice_id
-      AND ni.hotel_id = i.hotel_id
-     JOIN bookings b
-       ON b.booking_id = i.booking_id
-      AND b.hotel_id = i.hotel_id
-     JOIN guests g
-       ON g.guest_id = b.guest_id
-      AND g.hotel_id = b.hotel_id
-     JOIN rooms r
-       ON r.room_id = b.room_id
-      AND r.hotel_id = b.hotel_id
-     WHERE i.hotel_id = $1
-       AND ($2::date IS NULL OR i.generated_at >= $2)
-       AND ($3::date IS NULL OR i.generated_at < $3::date + 1)
-     ORDER BY i.generated_at DESC`,
-    [
-      hotelId,
-      query.from || null,
-      query.to || null,
-    ]
+  const numberedInvoices = `
+    WITH numbered_invoices AS (
+      SELECT
+        invoice_id,
+        hotel_id,
+        ROW_NUMBER() OVER (
+          PARTITION BY hotel_id
+          ORDER BY invoice_id ASC
+        )::int AS display_invoice_number
+      FROM invoices
+      WHERE hotel_id = $1
+    )
+  `;
+
+  const joins = `
+    FROM invoices i
+    JOIN numbered_invoices ni
+      ON ni.invoice_id = i.invoice_id
+     AND ni.hotel_id = i.hotel_id
+    JOIN bookings b
+      ON b.booking_id = i.booking_id
+     AND b.hotel_id = i.hotel_id
+    JOIN guests g
+      ON g.guest_id = b.guest_id
+     AND g.hotel_id = b.hotel_id
+    JOIN rooms r
+      ON r.room_id = b.room_id
+     AND r.hotel_id = b.hotel_id
+  `;
+
+  const values = [
+    hotelId,
+    query.from || null,
+    query.to || null,
+    search,
+    searchTerm,
+    invoiceDigits,
+  ];
+
+  const paginationSql = paginated
+    ? "LIMIT $7 OFFSET $8"
+    : "";
+
+  const invoiceQuery = `
+    ${numberedInvoices}
+    SELECT
+      i.invoice_id,
+      ni.display_invoice_number,
+      i.booking_id,
+      i.subtotal,
+      i.gst,
+      i.gst_percent,
+      i.discount,
+      i.grand_total,
+      i.room_charge,
+      i.food_charge,
+      i.additional_charge,
+      i.charge_breakdown,
+      i.generated_at,
+      g.full_name AS guest_name,
+      r.room_number,
+      COALESCE(
+        (
+          SELECT SUM(p.amount)
+          FROM payments p
+          WHERE p.booking_id = i.booking_id
+            AND p.hotel_id = i.hotel_id
+            AND p.payment_status = 'Completed'
+        ),
+        0
+      ) AS paid,
+      i.grand_total - COALESCE(
+        (
+          SELECT SUM(p.amount)
+          FROM payments p
+          WHERE p.booking_id = i.booking_id
+            AND p.hotel_id = i.hotel_id
+            AND p.payment_status = 'Completed'
+        ),
+        0
+      ) AS balance
+    ${joins}
+    ${filters}
+    ORDER BY i.generated_at DESC, i.invoice_id DESC
+    ${paginationSql}
+  `;
+
+  const invoiceValues = paginated
+    ? [...values, limit, offset]
+    : values;
+
+  const { rows } = await pool.query(invoiceQuery, invoiceValues);
+
+  // Legacy callers, such as Dashboard, continue receiving an array.
+  if (!paginated) {
+    return rows;
+  }
+
+  // Billing page receives paginated data and metadata.
+  const { rows: countRows } = await pool.query(
+    `
+      ${numberedInvoices}
+      SELECT COUNT(*)::int AS total
+      ${joins}
+      ${filters}
+    `,
+    values,
   );
 
-  return rows;
-}
+  const total = countRows[0]?.total ?? 0;
 
+  return {
+    data: rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    },
+  };
+}
 
 export async function getInvoicePdfData(bookingId, hotelId) {
   // getInvoiceByBooking is already tenant-scoped and returns

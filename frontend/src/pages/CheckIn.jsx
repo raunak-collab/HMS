@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     AlertCircle,
     BedDouble,
@@ -10,13 +10,261 @@ import {
     RefreshCw,
     Search,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import { useResource } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
 import BookingDetail from "../components/BookingDetail.jsx";
-import { BookingForm } from "../pages/Bookings.jsx";
+import { BookingForm } from "../components/BookingForm.jsx";
+import { api, errorMessage } from "../lib/api.js";
 
 const CHECK_IN_ROLES = ["Admin", "Manager", "Receptionist"];
+
+
+
+const CHECKIN_PAGE_SIZE = 20;
+
+function usePagedBookings(status, search = "") {
+    const [data, setData] = useState([]);
+    const [meta, setMeta] = useState({
+        page: 1,
+        limit: CHECKIN_PAGE_SIZE,
+        total: 0,
+        pages: 0,
+    });
+
+    const [loading, setLoading] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [isUpdating, setIsUpdating] = useState(false);
+    const [error, setError] = useState("");
+    const [refreshKey, setRefreshKey] = useState(0);
+
+    const requestId = useRef(0);
+    const hasLoaded = useRef(false);
+    const pageCache = useRef(new Map());
+
+    const normalizedSearch = search.trim();
+    const queryKey = `${refreshKey}::${status}::${normalizedSearch}`;
+
+    const makeParams = useCallback((page) => {
+        const params = new URLSearchParams({
+            status,
+            page: String(page),
+            limit: String(CHECKIN_PAGE_SIZE),
+        });
+
+        if (normalizedSearch) {
+            params.set("search", normalizedSearch);
+        }
+
+        return params;
+    }, [status, normalizedSearch]);
+
+    // Load page 1 while preserving the currently visible rows.
+    useEffect(() => {
+        let cancelled = false;
+        const currentRequest = ++requestId.current;
+        const cacheKey = `${queryKey}:1`;
+
+        setError("");
+        setLoading(!hasLoaded.current);
+        setLoadingMore(false);
+        setIsUpdating(true);
+
+        const cached = pageCache.current.get(cacheKey);
+
+        if (cached && typeof cached.then !== "function") {
+            setData(cached.data);
+            setMeta(cached.meta);
+            hasLoaded.current = true;
+            setLoading(false);
+            setIsUpdating(false);
+
+            return () => {
+                cancelled = true;
+            };
+        }
+
+        const timer = setTimeout(async () => {
+            try {
+                const response = await api.get(
+                    `/bookings?${makeParams(1)}`
+                );
+
+                if (cancelled || currentRequest !== requestId.current) {
+                    return;
+                }
+
+                const result = {
+                    data: response.data?.data ?? [],
+                    meta: response.data?.meta ?? {
+                        page: 1,
+                        limit: CHECKIN_PAGE_SIZE,
+                        total: 0,
+                        pages: 0,
+                    },
+                };
+
+                pageCache.current.set(cacheKey, result);
+
+                setData(result.data);
+                setMeta(result.meta);
+                hasLoaded.current = true;
+            } catch (err) {
+                if (!cancelled && currentRequest === requestId.current) {
+                    setError(errorMessage(err));
+                }
+            } finally {
+                if (!cancelled && currentRequest === requestId.current) {
+                    setLoading(false);
+                    setIsUpdating(false);
+                }
+            }
+        }, normalizedSearch ? 350 : 0);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [queryKey, makeParams, normalizedSearch]);
+
+    // Prefetch the next page silently.
+    useEffect(() => {
+        if (
+            !hasLoaded.current ||
+            loading ||
+            meta.page >= meta.pages
+        ) {
+            return;
+        }
+
+        const nextPage = meta.page + 1;
+        const cacheKey = `${queryKey}:${nextPage}`;
+
+        if (pageCache.current.has(cacheKey)) {
+            return;
+        }
+
+        const currentRequest = requestId.current;
+
+        const request = api.get(
+            `/bookings?${makeParams(nextPage)}`
+        ).then((response) => {
+            if (currentRequest !== requestId.current) {
+                return null;
+            }
+
+            const result = {
+                data: response.data?.data ?? [],
+                meta: response.data?.meta ?? meta,
+            };
+
+            pageCache.current.set(cacheKey, result);
+            return result;
+        }).catch(() => {
+            // Prefetch failure should not interrupt the visible list.
+            pageCache.current.delete(cacheKey);
+            return null;
+        });
+
+        pageCache.current.set(cacheKey, request);
+    }, [
+        queryKey,
+        meta.page,
+        meta.pages,
+        loading,
+        makeParams,
+    ]);
+
+    const loadMore = useCallback(async () => {
+        if (
+            loading ||
+            loadingMore ||
+            meta.page >= meta.pages
+        ) {
+            return;
+        }
+
+        const currentRequest = requestId.current;
+        const nextPage = meta.page + 1;
+        const cacheKey = `${queryKey}:${nextPage}`;
+
+        setLoadingMore(true);
+        setError("");
+
+        try {
+            let result = pageCache.current.get(cacheKey);
+
+            // Wait for an existing background prefetch.
+            if (result && typeof result.then === "function") {
+                result = await result;
+            }
+
+            // If prefetch failed or was unavailable, fetch normally.
+            if (!result) {
+                const response = await api.get(
+                    `/bookings?${makeParams(nextPage)}`
+                );
+
+                result = {
+                    data: response.data?.data ?? [],
+                    meta: response.data?.meta ?? meta,
+                };
+
+                pageCache.current.set(cacheKey, result);
+            }
+
+            if (!result || currentRequest !== requestId.current) {
+                return;
+            }
+
+            setData((previous) => {
+                const existingIds = new Set(
+                    previous.map((booking) => booking.booking_id)
+                );
+
+                const newRows = result.data.filter(
+                    (booking) => !existingIds.has(booking.booking_id)
+                );
+
+                return [...previous, ...newRows];
+            });
+
+            setMeta(result.meta);
+        } catch (err) {
+            if (currentRequest === requestId.current) {
+                setError(errorMessage(err));
+            }
+        } finally {
+            if (currentRequest === requestId.current) {
+                setLoadingMore(false);
+            }
+        }
+    }, [
+        loading,
+        loadingMore,
+        meta,
+        queryKey,
+        makeParams,
+    ]);
+
+    const reload = useCallback(() => {
+        setRefreshKey((value) => value + 1);
+    }, []);
+
+    return {
+        data,
+        meta,
+        loading,
+        loadingMore,
+        isUpdating,
+        error,
+        reload,
+        loadMore,
+        hasMore: meta.page < meta.pages,
+    };
+}
+
 
 function getRows(response) {
     if (Array.isArray(response)) return response;
@@ -51,19 +299,24 @@ function getRoomNumber(booking) {
     return booking?.room_number || "Not assigned";
 }
 
+
 function StatusBadge({ status }) {
     const styles = {
-        Confirmed: "border-amber-200 bg-amber-50 text-amber-700",
-        CheckedIn: "border-emerald-200 bg-emerald-50 text-emerald-700",
-        CheckedOut: "border-slate-200 bg-slate-100 text-slate-600",
-        Cancelled: "border-red-200 bg-red-50 text-red-700",
+        Confirmed: "hms-checkin-status-confirmed",
+        CheckedIn: "hms-checkin-status-inhouse",
+        CheckedOut: "hms-checkin-status-closed",
+        Cancelled: "hms-checkin-status-cancelled",
     };
 
     return (
         <span
-            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-bold ${styles[status] || "border-(--border) bg-(--surface-muted) text-(--text-secondary)"
-                }`}
+            className={`
+                inline-flex items-center gap-1.5 rounded-full border
+                px-2.5 py-1 text-[10px] font-bold tracking-wide
+                ${styles[status] || "hms-checkin-status-closed"}
+            `}
         >
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {status || "Unknown"}
         </span>
     );
@@ -71,21 +324,32 @@ function StatusBadge({ status }) {
 
 function StatCard({ icon: Icon, label, value, description }) {
     return (
-        <div className="hms-card rounded-2xl border border-(--border) bg-(--surface) p-4 sm:p-5">
+        <div className="
+            hms-checkin-panel hms-checkin-hover group
+            rounded-2xl p-4 sm:p-5
+        ">
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <p className="text-xs font-semibold text-(--text-secondary)">
                         {label}
                     </p>
-                    <p className="mt-2 text-2xl font-bold tracking-tight text-(--text-primary)">
+
+                    <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-(--text-primary)">
                         {value}
                     </p>
+
                     <p className="mt-1 text-[11px] text-(--text-muted)">
                         {description}
                     </p>
                 </div>
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                    <Icon size={19} />
+
+                <div className="
+                    hms-checkin-brand grid h-11 w-11 shrink-0
+                    place-items-center rounded-xl
+                    transition-transform duration-200
+                    group-hover:scale-105
+                ">
+                    <Icon size={19} strokeWidth={2} />
                 </div>
             </div>
         </div>
@@ -94,28 +358,51 @@ function StatCard({ icon: Icon, label, value, description }) {
 
 function LoadingState() {
     return (
-        <div className="flex items-center justify-center gap-2 py-12 text-sm text-(--text-secondary)">
-            <LoaderCircle size={18} className="animate-spin" />
-            Loading check-in information...
+        <div className="flex min-h-48 flex-col items-center justify-center gap-3">
+            <LoaderCircle
+                size={25}
+                className="animate-spin text-(--hotel-primary)"
+            />
+            <p className="text-xs font-medium text-(--text-secondary)">
+                Loading check-in information...
+            </p>
         </div>
     );
 }
 
 function ErrorState({ message, onRetry }) {
     return (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-red-200 bg-red-50 px-5 py-8 text-center">
-            <AlertCircle size={25} className="text-red-600" />
-            <p className="mt-3 text-sm font-semibold text-red-800">
+        <div className="
+            hms-checkin-error flex flex-col items-center
+            justify-center rounded-2xl border px-5 py-8 text-center
+        ">
+            <div className="
+                grid h-11 w-11 place-items-center rounded-xl
+                bg-red-500/10 text-red-500
+            ">
+                <AlertCircle size={23} />
+            </div>
+
+            <p className="mt-3 text-sm font-bold text-(--text-primary)">
                 Unable to load information
             </p>
-            <p className="mt-1 max-w-lg text-xs text-red-700">
+
+            <p className="mt-1 max-w-lg text-xs leading-relaxed text-(--text-secondary)">
                 {message || "Something went wrong while loading the bookings."}
             </p>
+
             <button
                 type="button"
                 onClick={onRetry}
-                className="mt-4 rounded-lg border border-red-200 bg-white px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-100"
+                className="
+                    hms-checkin-focus mt-4 inline-flex items-center gap-2
+                    rounded-xl border border-(--border)
+                    bg-(--surface-raised) px-4 py-2.5
+                    text-xs font-bold text-(--text-primary)
+                    transition hover:border-red-400 hover:text-red-500
+                "
             >
+                <RefreshCw size={13} />
                 Try again
             </button>
         </div>
@@ -124,13 +411,15 @@ function ErrorState({ message, onRetry }) {
 
 function EmptyState({ title, description }) {
     return (
-        <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-(--surface-muted) text-(--text-muted)">
-                <CalendarCheck size={22} />
+        <div className="flex flex-col items-center justify-center px-5 py-14 text-center">
+            <div className="hms-checkin-brand grid h-14 w-14 place-items-center rounded-2xl">
+                <CalendarCheck size={24} />
             </div>
-            <p className="mt-3 text-sm font-bold text-(--text-primary)">
+
+            <p className="mt-4 text-sm font-bold text-(--text-primary)">
                 {title}
             </p>
+
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-(--text-secondary)">
                 {description}
             </p>
@@ -145,53 +434,74 @@ function BookingRow({ booking, selected, onSelect, canCheckIn }) {
         <button
             type="button"
             onClick={onSelect}
-            className={`grid w-full grid-cols-1 gap-3 border-b border-(--border) px-4 py-4 text-left transition-colors last:border-b-0 hover:bg-(--surface-muted) sm:grid-cols-[1.5fr_1fr_1fr_1fr_auto] sm:items-center ${selected ? "bg-brand-50/60" : "bg-transparent"
-                }`}
+            className={`
+                hms-checkin-focus group grid w-full grid-cols-1
+                gap-3 border-b border-(--border) px-4 py-4
+                text-left transition-colors last:border-b-0
+                hover:bg-(--surface-muted)
+                sm:grid-cols-[1.5fr_1fr_1fr_1fr_auto]
+                sm:items-center
+                ${selected ? "hms-checkin-selected" : "bg-transparent"}
+            `}
         >
             <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-(--text-primary)">
                     {getGuestName(booking)}
                 </p>
+
                 <p className="mt-1 text-[11px] text-(--text-secondary)">
-                    {getBookingNumber(booking)}
+                    <span className="font-semibold text-(--hotel-primary)">
+                        {getBookingNumber(booking)}
+                    </span>
                     {booking.guest_phone ? ` · ${booking.guest_phone}` : ""}
                 </p>
             </div>
 
             <div>
-                <p className="text-[11px] text-(--text-muted)">Room</p>
+                <p className="text-[10px] font-medium uppercase tracking-wide text-(--text-muted)">
+                    Room
+                </p>
                 <p className="mt-1 text-xs font-semibold text-(--text-primary)">
                     {getRoomNumber(booking)}
                 </p>
             </div>
 
             <div>
-                <p className="text-[11px] text-(--text-muted)">Check-in</p>
+                <p className="text-[10px] font-medium uppercase tracking-wide text-(--text-muted)">
+                    Check-in
+                </p>
                 <p className="mt-1 text-xs font-semibold text-(--text-primary)">
                     {formatDate(booking.check_in)}
                 </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div>
                 <StatusBadge status={status} />
             </div>
 
             <div className="flex items-center justify-between gap-3 sm:justify-end">
                 {status === "Confirmed" && canCheckIn && (
-                    <span className="text-[11px] font-bold text-brand-700">
+                    <span className="text-[11px] font-bold text-(--hotel-primary)">
                         Check in
                     </span>
                 )}
-                <span className="text-xs text-(--text-muted)">View details →</span>
+
+                <span className="
+                    text-[11px] font-medium text-(--text-muted)
+                    transition-colors group-hover:text-(--hotel-primary)
+                ">
+                    View details →
+                </span>
             </div>
         </button>
     );
 }
 
 
-
 export default function CheckIn() {
     const { user } = useAuth();
+    const navigate = useNavigate();
+    
     const canCheckIn = CHECK_IN_ROLES.includes(user?.role);
 
     const [activeTab, setActiveTab] = useState("arrivals");
@@ -201,13 +511,20 @@ export default function CheckIn() {
     const [notice, setNotice] = useState("");
 
     const todayResource = useResource("/bookings/today");
-    const pendingResource = useResource("/bookings?status=Confirmed&limit=100");
-    const inHouseResource = useResource("/bookings?status=CheckedIn&limit=100");
 
+    const pendingResource = usePagedBookings(
+        "Confirmed",
+        activeTab === "pending" ? search : ""
+    );
+
+    const inHouseResource = usePagedBookings(
+        "CheckedIn",
+        activeTab === "inhouse" ? search : ""
+    );
 
     const arrivals = getRows(todayResource.data?.arrivals);
-    const pending = getRows(pendingResource.data);
-    const inHouse = getRows(inHouseResource.data);
+    const pending = pendingResource.data;
+    const inHouse = inHouseResource.data;
 
     const tabs = [
         {
@@ -221,7 +538,7 @@ export default function CheckIn() {
         {
             id: "pending",
             label: "Pending Check-ins",
-            count: pending.length,
+            count: pendingResource.meta.total,
             rows: pending,
             emptyTitle: "No pending check-ins",
             emptyDescription: "Confirmed reservations will appear here.",
@@ -229,7 +546,7 @@ export default function CheckIn() {
         {
             id: "inhouse",
             label: "In-house Guests",
-            count: inHouse.length,
+            count: inHouseResource.meta.total,
             rows: inHouse,
             emptyTitle: "No in-house guests",
             emptyDescription: "Guests with an active CheckedIn booking will appear here.",
@@ -241,6 +558,12 @@ export default function CheckIn() {
     const visibleRows = useMemo(() => {
         const term = search.trim().toLowerCase();
 
+        // Pending aur In-house ka search backend database par hota hai.
+        if (activeTab !== "arrivals") {
+            return currentTab.rows;
+        }
+
+        // Today's Arrivals ka existing client-side search preserve.
         if (!term) return currentTab.rows;
 
         return currentTab.rows.filter((booking) => {
@@ -257,7 +580,7 @@ export default function CheckIn() {
                 String(value ?? "").toLowerCase().includes(term)
             );
         });
-    }, [currentTab.rows, search]);
+    }, [activeTab, currentTab.rows, search]);
 
     const refreshAll = () => {
         todayResource.reload();
@@ -273,40 +596,72 @@ export default function CheckIn() {
                 ? pendingResource
                 : inHouseResource;
 
-    // const selectedBooking = detailResource.data?.booking ||
-    //     detailResource.data?.data ||
-    //     detailResource.data;
-
     return (
         <div className="space-y-6">
+
             {/* Page heading */}
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div>
+            <div className="
+    relative isolate overflow-hidden
+    flex flex-col justify-between gap-4
+    rounded-3xl border border-(--border)
+    bg-(--surface-raised) p-5 shadow-sm
+    sm:flex-row sm:items-center sm:p-7
+">
+                {/* Primary decorative glow */}
+                <div
+                    className="
+            pointer-events-none absolute -right-16 -top-24
+            -z-10 h-64 w-64 rounded-full blur-3xl
+        "
+                    style={{
+                        background:
+                            "color-mix(in srgb, var(--hotel-primary) 18%, transparent)",
+                    }}
+                />
+
+                {/* Accent decorative glow */}
+                <div
+                    className="
+            pointer-events-none absolute -bottom-24 right-1/4
+            -z-10 h-48 w-48 rounded-full blur-3xl
+        "
+                    style={{
+                        background:
+                            "color-mix(in srgb, var(--hotel-accent) 15%, transparent)",
+                    }}
+                />
+
+                {/* Yahan apna existing heading content aur buttons rakho */}
+                <div className="relative z-10 min-w-0">
                     <div className="flex items-center gap-2 text-xs font-semibold text-(--text-secondary)">
                         <span>Front Office</span>
                         <span>/</span>
-                        <span className="text-brand-700">Check-in</span>
+                        <span className="text-(--hotel-primary)">Check-in</span>
                     </div>
+
                     <h1 className="mt-2 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
                         Check-in Management
                     </h1>
+
                     <p className="mt-1 text-sm text-(--text-secondary)">
                         Manage today's arrivals, pending check-ins and in-house guests.
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-2">
                     {canCheckIn && (
                         <button
                             type="button"
-                            onClick={() => setCreating(true)}
+                            onClick={() => navigate("/front-office/check-in-guest")}
                             className="
-        inline-flex h-10 items-center justify-center gap-2
-        rounded-xl bg-brand-600 px-4
-        text-xs font-bold text-white
-        shadow-sm transition
-        hover:bg-brand-700 active:scale-[0.98]
-      "
+                    inline-flex h-10 items-center justify-center gap-2
+                    rounded-xl border border-(--border)
+                    bg-(--hotel-primary) px-4
+                    text-xs font-bold text-white
+                    shadow-sm transition-all duration-200
+                    hover:brightness-110 hover:shadow-md
+                    active:scale-[0.98]
+                "
                         >
                             <Plus size={16} />
                             Check-In
@@ -317,18 +672,18 @@ export default function CheckIn() {
                         type="button"
                         onClick={refreshAll}
                         className="
-      inline-flex h-10 items-center justify-center gap-2
-      rounded-xl border border-(--border)
-      bg-(--surface) px-4
-      text-xs font-bold text-(--text-secondary)
-      transition hover:bg-(--surface-muted)
-    "
+                hms-checkin-hover hms-checkin-focus
+                inline-flex h-10 items-center justify-center gap-2
+                rounded-xl border border-(--border)
+                bg-(--surface-raised) px-4
+                text-xs font-bold text-(--text-secondary)
+                hover:text-(--hotel-primary)
+            "
                     >
                         <RefreshCw size={15} />
                         Refresh
                     </button>
                 </div>
-
             </div>
 
             {/* Summary cards */}
@@ -339,17 +694,19 @@ export default function CheckIn() {
                     value={todayResource.loading ? "—" : arrivals.length}
                     description="Confirmed stays arriving today"
                 />
+
                 <StatCard
                     icon={Clock3}
                     label="Pending Check-ins"
-                    value={pendingResource.loading ? "—" : pending.length}
-                    description="Reservations awaiting check-in"
+                    value={pendingResource.isUpdating ? "—" : pendingResource.meta.total}
+                    description="Total reservations awaiting check-in"
                 />
+
                 <StatCard
                     icon={BedDouble}
                     label="In-house Guests"
-                    value={inHouseResource.loading ? "—" : inHouse.length}
-                    description="Currently checked-in bookings"
+                    value={inHouseResource.isUpdating ? "—" : inHouseResource.meta.total}
+                    description="Total currently checked-in bookings"
                 />
             </div>
 
@@ -383,11 +740,28 @@ export default function CheckIn() {
                                     value={search}
                                     onChange={(event) => setSearch(event.target.value)}
                                     placeholder="Search guest, room or booking..."
-                                    className="h-10 w-full rounded-xl border border-(--border) bg-(--surface) pl-9 pr-3 text-xs text-(--text-primary) outline-none transition placeholder:text-(--text-muted) focus:border-brand-500 focus:ring-2 focus:ring-brand-500/10"
+                                    className="
+                                    bg-(--surface-raised) pl-9 pr-3
+                                    text-xs text-(--text-primary)
+                                    outline-none transition-all
+                                    placeholder:text-(--text-muted)
+                                    focus:border-(--hotel-primary)
+                                    focus:ring-2 focus:ring-(--hotel-primary)/15
+                                    h-10 w-full rounded-xl border border-(--border)
+                                    "
                                 />
                             </div>
                         </div>
 
+                        {activeTab !== "arrivals" && listResource.isUpdating && (
+                            <div className="mt-2 flex items-center gap-2 text-[11px] text-(--text-muted)">
+                                <LoaderCircle
+                                    size={12}
+                                    className="animate-spin text-(--hotel-primary)"
+                                />
+                                Updating booking results...
+                            </div>
+                        )}
                         <div className="mt-5 flex gap-1 overflow-x-auto border-b border-(--border)">
                             {tabs.map((tab) => (
                                 <button
@@ -398,37 +772,46 @@ export default function CheckIn() {
                                         setSearch("");
                                         setNotice("");
                                     }}
-                                    className={`relative flex shrink-0 items-center gap-2 px-3 pb-3 text-xs font-bold transition ${activeTab === tab.id
-                                        ? "text-brand-700"
-                                        : "text-(--text-secondary) hover:text-(--text-primary)"
-                                        }`}
+                                    className={`
+                        px-3 pb-3 text-xs font-bold transition-colors
+                        relative flex shrink-0 items-center gap-2
+              ${activeTab === tab.id
+                                            ? "hms-checkin-tab-active"
+                                            : "text-(--text-secondary) hover:text-(--text-primary)"
+                                        }
+                         `}
+
                                 >
                                     {tab.label}
                                     <span
-                                        className={`rounded-full px-2 py-0.5 text-[10px] ${activeTab === tab.id
-                                            ? "bg-brand-100 text-brand-700"
-                                            : "bg-(--surface-muted) text-(--text-muted)"
-                                            }`}
+
+                                        className={`
+    rounded-full border px-2 py-0.5 text-[10px] font-bold
+    ${activeTab === tab.id
+                                                ? "hms-checkin-brand"
+                                                : "border-(--border) bg-(--surface-muted) text-(--text-muted)"
+                                            }
+`}
+
                                     >
                                         {tab.count}
                                     </span>
-                                    {activeTab === tab.id && (
-                                        <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-brand-600" />
-                                    )}
+                                    <span className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full ${activeTab === tab.id ? "bg-(--hotel-primary)" : "bg-transparent"
+                                        }`} />
                                 </button>
                             ))}
                         </div>
                     </div>
 
                     <div>
-                        {listResource.error ? (
+                        {listResource.error && visibleRows.length === 0 ? (
                             <div className="p-4">
                                 <ErrorState
                                     message={listResource.error}
                                     onRetry={listResource.reload}
                                 />
                             </div>
-                        ) : listResource.loading ? (
+                        ) : listResource.loading && visibleRows.length === 0 ? (
                             <LoadingState />
                         ) : visibleRows.length === 0 ? (
                             <EmptyState
@@ -460,6 +843,43 @@ export default function CheckIn() {
                                         canCheckIn={canCheckIn}
                                     />
                                 ))}
+
+                                {activeTab !== "arrivals" && listResource.hasMore && (
+                                    <div className="flex flex-col items-center gap-2 border-t border-(--border) p-4">
+                                        <button
+                                            type="button"
+                                            onClick={listResource.loadMore}
+                                            disabled={listResource.loadingMore}
+                                            className="
+                hms-checkin-focus hms-checkin-hover
+                inline-flex h-10 min-w-40 items-center justify-center gap-2
+                rounded-xl border border-(--border)
+                bg-(--surface-raised) px-5
+                text-xs font-bold text-(--hotel-primary)
+                disabled:cursor-not-allowed disabled:opacity-50
+            "
+                                        >
+                                            {listResource.loadingMore ? (
+                                                <>
+                                                    <LoaderCircle size={15} className="animate-spin" />
+                                                    Loading...
+                                                </>
+                                            ) : (
+                                                "Load More"
+                                            )}
+                                        </button>
+
+                                        <span className="text-[10px] text-(--text-muted)">
+                                            {visibleRows.length} of {currentTab.count} bookings loaded
+                                        </span>
+                                    </div>
+                                )}
+
+                                {activeTab !== "arrivals" && listResource.error && !listResource.loading && (
+                                    <div className="px-4 pb-4 text-center text-xs text-red-500">
+                                        {listResource.error}
+                                    </div>
+                                )}
                             </>
                         )}
                     </div>

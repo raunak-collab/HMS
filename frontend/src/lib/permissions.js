@@ -101,6 +101,18 @@ export const NAV = [
     roles: ROLE_SETS.checkOut,
   },
   {
+    to: "/front-office/check-in-guest",
+    label: "Check In Guest",
+    icon: "checkInGuest",
+    roles: ROLE_SETS.checkIn,
+  },
+  {
+    to: "/front-office/reservation-guest",
+    label: "Reservation Guest",
+    icon: "reservationGuest",
+    roles: ROLE_SETS.reservations,
+  },
+  {
     to: "/front-office/reservations",
     label: "Reservations",
     icon: "reservations",
@@ -187,16 +199,26 @@ const byPath = Object.fromEntries(NAV.map((item) => [item.to, item]));
 export const NAV_GROUPS = [
   {
     id: "front-office",
-    label: "Front Office & Reservation",
+    label: "Front Office",
     icon: "frontOffice",
-    description: "Reservations and room operations",
+    description: "Daily front desk and room operations",
     paths: [
       "/front-office",
-      "/front-office/reservations",
       "/front-office/check-in",
+      "/front-office/check-in-guest",
       "/front-office/check-out",
-      "/front-office/calendar",
       "/front-office/room-rack",
+    ],
+  },
+  {
+    id: "reservations",
+    label: "Reservations",
+    icon: "reservations",
+    description: "Guest reservations and availability",
+    paths: [
+      "/front-office/reservations",
+      "/front-office/reservation-guest",
+      "/front-office/calendar",
     ],
   },
   {

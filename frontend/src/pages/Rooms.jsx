@@ -9,11 +9,17 @@
  * that offers an option the server will refuse is a UI that teaches people the
  * system is broken.
  */
-import { useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useResource, useMutation } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
+import { api, errorMessage } from "../lib/api.js";
 import { money, STATUS_TONE, today, date } from "../lib/format.js";
-import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import {
   Badge,
@@ -27,8 +33,15 @@ import {
 } from "../components/ui.jsx";
 
 import { motion } from "framer-motion";
-import { BedDouble, CalendarDays, Search, UserRound, RefreshCw, Plus } from "lucide-react";
-import { BookingForm } from "./Bookings.jsx";
+import {
+  BedDouble,
+  CalendarDays,
+  Search,
+  UserRound,
+  RefreshCw,
+  Plus,
+} from "lucide-react";
+import { BookingForm } from "../components/BookingForm.jsx";
 import BookingDetail from "../components/BookingDetail.jsx";
 import { useToast } from "../components/common/ToastProvider";
 
@@ -49,11 +62,267 @@ const MANUAL_TRANSITIONS = {
 
 const ROOM_TYPES = ["Standard", "Deluxe", "Suite"];
 
+const ROOM_PAGE_SIZE = 30;
+
+function usePagedRooms(
+  search = "",
+  floor = "all",
+  status = "",
+  checkIn = "",
+  checkOut = "",
+) {
+  const [data, setData] = useState([]);
+  const [meta, setMeta] = useState({
+    page: 1,
+    limit: ROOM_PAGE_SIZE,
+    total: 0,
+    pages: 0,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const requestId = useRef(0);
+  const hasLoaded = useRef(false);
+  const pageCache = useRef(new Map());
+
+  const normalizedSearch = search.trim();
+  const normalizedFloor = floor === "all" ? "" : floor;
+  const queryKey = [
+    refreshKey,
+    normalizedSearch,
+    normalizedFloor,
+    status,
+    checkIn,
+    checkOut,
+  ].join("::");
+
+  const makeParams = useCallback(
+    (page) => {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(ROOM_PAGE_SIZE),
+      });
+
+      if (normalizedSearch) params.set("search", normalizedSearch);
+      if (normalizedFloor) params.set("floor", normalizedFloor);
+      if (status) params.set("status", status);
+      if (checkIn && checkOut) {
+        params.set("check_in", checkIn);
+        params.set("check_out", checkOut);
+      }
+
+      return params;
+    },
+    [normalizedSearch, normalizedFloor, status, checkIn, checkOut],
+  );
+
+  // First page: retain old visible rows while new filters load.
+  useEffect(() => {
+    let cancelled = false;
+    const currentRequest = ++requestId.current;
+    const cacheKey = `${queryKey}:1`;
+
+    setError("");
+    setLoading(!hasLoaded.current);
+    setLoadingMore(false);
+    setIsUpdating(true);
+
+    const cached = pageCache.current.get(cacheKey);
+
+    if (cached && typeof cached.then !== "function") {
+      setData(cached.data);
+      setMeta(cached.meta);
+      hasLoaded.current = true;
+      setLoading(false);
+      setIsUpdating(false);
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const response = await api.get(`/rooms?${makeParams(1)}`);
+
+        if (cancelled || currentRequest !== requestId.current) return;
+
+        const result = {
+          data: Array.isArray(response.data)
+            ? response.data
+            : response.data?.data ?? [],
+          meta: response.data?.meta ?? {
+            page: 1,
+            limit: ROOM_PAGE_SIZE,
+            total: Array.isArray(response.data)
+              ? response.data.length
+              : 0,
+            pages: 1,
+          },
+        };
+
+        pageCache.current.set(cacheKey, result);
+        setData(result.data);
+        setMeta(result.meta);
+        hasLoaded.current = true;
+      } catch (err) {
+        if (!cancelled && currentRequest === requestId.current) {
+          setError(errorMessage(err));
+        }
+      } finally {
+        if (!cancelled && currentRequest === requestId.current) {
+          setLoading(false);
+          setIsUpdating(false);
+        }
+      }
+    }, normalizedSearch ? 350 : 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [queryKey, makeParams, normalizedSearch]);
+
+  // Prefetch exactly one next page in the background.
+  useEffect(() => {
+    if (
+      !hasLoaded.current ||
+      loading ||
+      meta.page >= meta.pages
+    ) {
+      return;
+    }
+
+    const nextPage = meta.page + 1;
+    const cacheKey = `${queryKey}:${nextPage}`;
+
+    if (pageCache.current.has(cacheKey)) return;
+
+    const currentRequest = requestId.current;
+
+    const request = api
+      .get(`/rooms?${makeParams(nextPage)}`)
+      .then((response) => {
+        if (currentRequest !== requestId.current) return null;
+
+        const result = {
+          data: response.data?.data ?? [],
+          meta: response.data?.meta ?? meta,
+        };
+
+        pageCache.current.set(cacheKey, result);
+        return result;
+      })
+      .catch(() => {
+        pageCache.current.delete(cacheKey);
+        return null;
+      });
+
+    pageCache.current.set(cacheKey, request);
+  }, [
+    queryKey,
+    meta.page,
+    meta.pages,
+    loading,
+    makeParams,
+  ]);
+
+  const loadMore = useCallback(async () => {
+    if (
+      loading ||
+      loadingMore ||
+      isUpdating ||
+      meta.page >= meta.pages
+    ) {
+      return;
+    }
+
+    const nextPage = meta.page + 1;
+    const cacheKey = `${queryKey}:${nextPage}`;
+    const currentRequest = requestId.current;
+
+    setLoadingMore(true);
+    setError("");
+
+    try {
+      let result = pageCache.current.get(cacheKey);
+
+      if (result && typeof result.then === "function") {
+        result = await result;
+      }
+
+      // If prefetch failed, fetch the page normally.
+      if (!result) {
+        const response = await api.get(`/rooms?${makeParams(nextPage)}`);
+
+        result = {
+          data: response.data?.data ?? [],
+          meta: response.data?.meta ?? meta,
+        };
+
+        pageCache.current.set(cacheKey, result);
+      }
+
+      if (currentRequest !== requestId.current) return;
+
+      setData((previous) => {
+        const merged = new Map(
+          previous.map((room) => [Number(room.room_id), room]),
+        );
+
+        for (const room of result.data) {
+          merged.set(Number(room.room_id), room);
+        }
+
+        return [...merged.values()];
+      });
+
+      setMeta(result.meta);
+    } catch (err) {
+      if (currentRequest === requestId.current) {
+        setError(errorMessage(err));
+      }
+    } finally {
+      if (currentRequest === requestId.current) {
+        setLoadingMore(false);
+      }
+    }
+  }, [
+    loading,
+    loadingMore,
+    meta,
+    queryKey,
+    makeParams,
+  ]);
+
+  const reload = useCallback(() => {
+    pageCache.current.clear();
+    setRefreshKey((value) => value + 1);
+  }, []);
+
+  return {
+    data,
+    meta,
+    loading,
+    loadingMore,
+    isUpdating,
+    error,
+    reload,
+    loadMore,
+    hasMore: meta.page < meta.pages,
+  };
+}
+
 export default function Rooms() {
   const { role } = useAuth();
   const { showToast } = useToast();
   const canManage = role === "Admin" || role === "Manager";
-  const canSetStatus = canManage || role === "Receptionist" || role === "Housekeeping";
+  const canSetStatus =
+    canManage || role === "Receptionist" || role === "Housekeeping";
   const canReserve = ["Admin", "Manager", "Receptionist"].includes(role);
 
   const [filter, setFilter] = useState("");
@@ -65,28 +334,115 @@ export default function Rooms() {
   const [reservationRoom, setReservationRoom] = useState(null);
   const [openBookingId, setOpenBookingId] = useState(null);
 
-  const rooms = useResource("/rooms");
+  const rooms = usePagedRooms(
+    search,
+    floorFilter,
+    filter,
+    stay.check_in,
+    stay.check_out,
+  );
   const stats = useResource("/rooms/stats");
-  const bookings = useResource("/bookings?limit=100", { enabled: canReserve || role === "Restaurant" || role === "Accountant" });
-  const stayValid = Boolean(stay.check_in && stay.check_out && stay.check_out > stay.check_in);
+  const bookings = useResource("/bookings?limit=100", {
+    enabled: canReserve || role === "Restaurant" || role === "Accountant",
+  });
+  const stayValid = Boolean(
+    stay.check_in && stay.check_out && stay.check_out > stay.check_in,
+  );
   const availabilityPath = stayValid
     ? `/rooms/available?${new URLSearchParams({ check_in: stay.check_in, check_out: stay.check_out, capacity: "1" }).toString()}`
     : null;
   const availability = useResource(availabilityPath, { enabled: stayValid });
 
-  const bookingRows = bookings.data?.data ?? [];
-  const availableRoomIds = new Set((stayValid ? availability.data ?? [] : []).map((room) => Number(room.room_id)));
-  const roomRows = rooms.data ?? [];
-  const floors = [...new Set(roomRows.map((room) => String(room.floor)))].sort((a, b) => Number(a) - Number(b));
 
-  const visibleRooms = roomRows.filter((room) => {
-    const booking = bookingRows.find((item) => Number(item.room_id) === Number(room.room_id) && ["Confirmed", "CheckedIn"].includes(item.booking_status) && item.check_in < stay.check_out && item.check_out > stay.check_in);
-    const displayStatus = roomDisplayStatus(room, booking);
-    const matchesSearch = !search || [room.room_number, room.room_type, room.floor].some((value) => String(value ?? "").toLowerCase().includes(search.toLowerCase()));
-    const matchesFloor = floorFilter === "all" || String(room.floor) === floorFilter;
-    const matchesStatus = !filter || displayStatus === filter;
-    return matchesSearch && matchesFloor && matchesStatus;
-  });
+  const [lastAvailabilityData, setLastAvailabilityData] = useState(null);
+
+  useEffect(() => {
+    if (
+      !availability.loading &&
+      Array.isArray(availability.data)
+    ) {
+      setLastAvailabilityData(availability.data);
+    }
+  }, [availability.data, availability.loading]);
+
+  const availabilityRows =
+    availability.loading && lastAvailabilityData !== null
+      ? lastAvailabilityData
+      : availability.data ?? lastAvailabilityData ?? [];
+
+  const availabilityReady =
+    !availability.loading &&
+    !availability.error &&
+    lastAvailabilityData !== null;
+
+  const bookingRows = bookings.data?.data ?? [];
+  const roomRows = rooms.data ?? [];
+
+  const availableRoomIds = useMemo(
+    () => new Set(availabilityRows.map((room) => Number(room.room_id))),
+    [availabilityRows]
+  );
+
+  const floors = useMemo(
+    () =>
+      [...new Set(roomRows.map((room) => String(room.floor)))].sort(
+        (a, b) => Number(a) - Number(b),
+      ),
+    [roomRows],
+  );
+
+  // Build one lookup for the selected stay dates instead of repeatedly
+  // scanning the complete booking list for every room.
+  const bookingByRoom = useMemo(() => {
+    const map = new Map();
+
+    for (const booking of bookingRows) {
+      if (
+        !["Confirmed", "CheckedIn"].includes(booking.booking_status) ||
+        !(
+          booking.check_in < stay.check_out && booking.check_out > stay.check_in
+        )
+      ) {
+        continue;
+      }
+
+      const roomId = Number(booking.room_id);
+      const existing = map.get(roomId);
+
+      if (!existing || booking.booking_status === "CheckedIn") {
+        map.set(roomId, booking);
+      }
+    }
+
+    return map;
+  }, [bookingRows, stay.check_in, stay.check_out]);
+
+  function bookingForRoom(room) {
+    return bookingByRoom.get(Number(room.room_id)) || null;
+  }
+
+  function roomDisplayStatus(room, booking) {
+    if (room.display_status) return room.display_status;
+
+
+    if (booking?.booking_status === "CheckedIn") return "Occupied";
+    if (booking?.booking_status === "Confirmed") return "Reserved";
+
+    if (room.status === "Cleaning" || room.status === "Maintenance") {
+      return room.status;
+    }
+
+    if (availableRoomIds.has(Number(room.room_id))) {
+      return "Available";
+    }
+
+    if (room.status === "Available") return "Unavailable";
+
+    return room.status;
+  }
+
+  const visibleRooms = roomRows;
+
 
   function refresh() {
     rooms.reload();
@@ -94,133 +450,449 @@ export default function Rooms() {
     bookings.reload();
   }
 
-  function bookingForRoom(room) {
-    const matching = bookingRows.filter((booking) =>
-      Number(booking.room_id) === Number(room.room_id) &&
-      ["Confirmed", "CheckedIn"].includes(booking.booking_status) &&
-      booking.check_in < stay.check_out && booking.check_out > stay.check_in
-    );
-    return matching.find((booking) => booking.booking_status === "CheckedIn") || matching[0] || null;
-  }
-
-  function roomDisplayStatus(room, booking) {
-    if (booking?.booking_status === "CheckedIn") return "Occupied";
-    if (booking?.booking_status === "Confirmed") return "Reserved";
-    if (room.status === "Cleaning" || room.status === "Maintenance") return room.status;
-    if (availableRoomIds.has(Number(room.room_id))) return "Available";
-    if (room.status === "Available") return "Unavailable";
-    return room.status;
-  }
 
   function openRoom(room, booking, displayStatus) {
     if (displayStatus === "Occupied" || displayStatus === "Reserved") {
       if (booking?.booking_id) setOpenBookingId(booking.booking_id);
       return;
     }
+
     if (displayStatus === "Cleaning" || displayStatus === "Maintenance") {
       if (canSetStatus) setStatusFor(room);
       return;
     }
+
+    if (!availabilityReady || !stayValid) return;
     if (displayStatus === "Unavailable") return;
+
     if (canReserve) setReservationRoom(room);
   }
+
 
   return (
     <div className="space-y-6">
       <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-sm sm:p-6">
-        <div className="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full blur-3xl" style={{ background: "var(--hotel-accent)", opacity: 0.16 }} />
+        <div
+          className="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full blur-3xl"
+          style={{ background: "var(--hotel-accent)", opacity: 0.16 }}
+        />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3.5">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1" style={{ backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))", color: "var(--hotel-primary)", borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))" }}>
+            <div
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+              }}
+            >
               <BedDouble size={23} />
             </div>
             <div className="min-w-0">
-              <PageHeader title="Room Rack" subtitle="Manage room availability, reservations and in-house stays from one live workspace." />
-              <p className="-mt-4 text-[11px] font-medium tracking-wide text-(--text-muted)">FRONT OFFICE · ROOM CONTROL</p>
+              <PageHeader
+                title="Room Rack"
+                subtitle="Manage room availability, reservations and in-house stays from one live workspace."
+              />
+              <p className="-mt-4 text-[11px] font-medium tracking-wide text-(--text-muted)">
+                FRONT OFFICE · ROOM CONTROL
+              </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" onClick={refresh}><RefreshCw size={15} /> Refresh</Button>
-            {canManage && <Button onClick={() => setEditing({})}><Plus size={16} /> Add room</Button>}
+            <Button variant="secondary" onClick={refresh}>
+              <RefreshCw size={15} /> Refresh
+            </Button>
+            {canManage && (
+              <Button onClick={() => setEditing({})}>
+                <Plus size={16} /> Add room
+              </Button>
+            )}
           </div>
         </div>
       </div>
 
       {stats.data && (
-        <motion.div initial="hidden" animate="visible" variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.07 } } }} className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-          <motion.div variants={{ hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } }}><StatTile label="All rooms" value={stats.data.total} active={filter === ""} onClick={() => setFilter("")} /></motion.div>
-          {["Available", "Reserved", "Occupied", "Cleaning", "Maintenance"].map((status) => (
-            <motion.div key={status} variants={{ hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } }}>
-              <StatTile label={status} value={stats.data[status]} tone={STATUS_TONE[status]} active={filter === status} onClick={() => setFilter(filter === status ? "" : status)} />
-            </motion.div>
-          ))}
+        <motion.div
+          initial="hidden"
+          animate="visible"
+          variants={{
+            hidden: {},
+            visible: { transition: { staggerChildren: 0.07 } },
+          }}
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"
+        >
+          <motion.div
+            variants={{
+              hidden: { opacity: 0, y: 12 },
+              visible: { opacity: 1, y: 0 },
+            }}
+          >
+            <StatTile
+              label="All rooms"
+              value={stats.data.total}
+              active={filter === ""}
+              onClick={() => setFilter("")}
+            />
+          </motion.div>
+          {["Available", "Reserved", "Occupied", "Cleaning", "Maintenance"].map(
+            (status) => (
+              <motion.div
+                key={status}
+                variants={{
+                  hidden: { opacity: 0, y: 12 },
+                  visible: { opacity: 1, y: 0 },
+                }}
+              >
+                <StatTile
+                  label={status}
+                  value={stats.data[status]}
+                  tone={STATUS_TONE[status]}
+                  active={filter === status}
+                  onClick={() => setFilter(filter === status ? "" : status)}
+                />
+              </motion.div>
+            ),
+          )}
         </motion.div>
       )}
 
-      <ErrorBanner message={rooms.error || bookings.error || availability.error} onRetry={refresh} />
+      <ErrorBanner
+        message={rooms.error || bookings.error || availability.error}
+        onRetry={refresh}
+      />
 
-      <Card title={<div className="flex items-center gap-2"><CalendarDays size={17} className="text-(--text-secondary)" /> <span>Stay-date availability</span></div>}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_0.8fr] lg:items-end">
+      <Card
+        className="relative z-30 overflow-visible"
+        title={
+          <div className="flex items-center gap-2">
+            <CalendarDays size={17} className="text-(--text-secondary)" />
+            <span>Stay-date availability</span>
+          </div>
+        }
+      >
+        <div className="relative z-20 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_0.8fr] lg:items-end">
           <Field label="Check-in date">
-            <Input type="date" min={today()} value={stay.check_in} onChange={(e) => setStay((v) => ({ ...v, check_in: e.target.value }))} />
+            <Input
+              type="date"
+              min={today()}
+              value={stay.check_in}
+              onChange={(e) =>
+                setStay((v) => ({ ...v, check_in: e.target.value }))
+              }
+            />
           </Field>
           <Field label="Check-out date">
-            <Input type="date" min={stay.check_in} value={stay.check_out} onChange={(e) => setStay((v) => ({ ...v, check_out: e.target.value }))} />
+            <Input
+              type="date"
+              min={stay.check_in}
+              value={stay.check_out}
+              onChange={(e) =>
+                setStay((v) => ({ ...v, check_out: e.target.value }))
+              }
+            />
           </Field>
           <Field label="Find a room">
-            <div className="relative"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)" /><Input className="pl-9" placeholder="Room number or type..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+            <div className="relative">
+              <Search
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)"
+              />
+              <Input
+                className="pl-9"
+                placeholder="Room number or type..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
           </Field>
           <Field label="Floor">
-            <Select value={floorFilter} onChange={(e) => setFloorFilter(e.target.value)}><option value="all">All floors</option>{floors.map((floor) => <option key={floor} value={floor}>Floor {floor}</option>)}</Select>
+            <div className="relative z-50 min-w-0">
+              <Select
+                value={floorFilter}
+                onChange={(e) => setFloorFilter(e.target.value)}
+              >
+                <option value="all">All floors</option>
+                {floors.map((floor) => (
+                  <option key={floor} value={floor}>
+                    Floor {floor}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </Field>
         </div>
-        {!stayValid && <p className="mt-2 text-xs text-rose-600">Check-out must be after check-in.</p>}
-        <p className="mt-3 text-[11px] text-(--text-muted)">Availability is verified by the server for the selected dates. A room may be occupied today but available after the current guest checks out.</p>
+        {!stayValid && (
+          <p className="mt-2 text-xs text-rose-600">
+            Check-out must be after check-in.
+          </p>
+        )}
+        <p className="mt-3 text-[11px] text-(--text-muted)">
+          Availability is verified by the server for the selected dates. A room
+          may be occupied today but available after the current guest checks
+          out.
+        </p>
       </Card>
 
-      <Card title={<div className="flex flex-wrap items-center gap-2"><span>Room inventory · selected dates</span><Badge tone="slate">{visibleRooms.length} rooms</Badge></div>} actions={<div className="flex flex-wrap gap-1.5">{["", "Available", "Reserved", "Occupied", "Cleaning", "Maintenance", "Unavailable"].map((status) => <button key={status || "all"} onClick={() => setFilter(status)} className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition ${filter === status ? "bg-brand-600 text-white" : "bg-(--surface-muted) text-(--text-secondary) hover:bg-brand-50"}`}>{status || "All"}</button>)}</div>}>
-        {rooms.loading || availability.loading ? <div className="flex min-h-48 items-center justify-center"><Spinner label="Loading room rack..." /></div> : visibleRooms.length === 0 ? <div className="py-10 text-center text-sm text-(--text-secondary)">No rooms match these filters.</div> : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {visibleRooms.map((room, index) => {
-              const booking = bookingForRoom(room);
-              const displayStatus = roomDisplayStatus(room, booking);
-              const tone = { Available: "green", Reserved: "amber", Occupied: "blue", Cleaning: "violet", Maintenance: "red", Unavailable: "slate" }[displayStatus];
-              const isActionable = canReserve && displayStatus === "Available";
-              return (
-                <motion.div key={room.room_id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.018 }} whileHover={{ y: -2 }} className="group rounded-2xl border border-(--border) bg-(--surface) p-3 shadow-sm transition hover:border-brand-300 hover:shadow-md">
-                  <button type="button" onClick={() => openRoom(room, booking, displayStatus)} className="block w-full rounded-xl p-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="grid h-10 w-10 place-items-center rounded-xl bg-(--surface-muted) text-(--text-secondary)"><BedDouble size={19} /></div>
-                        <div><p className="text-base font-bold text-(--text-primary)">Room {room.room_number}</p><p className="text-[11px] text-(--text-muted)">Floor {room.floor} · {room.room_type}</p></div>
+      <Card
+        title={
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Room inventory · selected dates</span>
+            <Badge tone="slate">
+              {visibleRooms.length} shown · {rooms.meta.total} total
+            </Badge>
+          </div>
+        }
+        actions={
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              "",
+              "Available",
+              "Reserved",
+              "Occupied",
+              "Cleaning",
+              "Maintenance",
+              "Unavailable",
+            ].map((status) => (
+              <button
+                key={status || "all"}
+                onClick={() => setFilter(status)}
+                className={`rounded-lg px-2.5 py-1.5 text-[13px] font-semibold transition ${filter === status ? "bg-brand-600 text-white" : "bg-(--surface-muted) text-(--text-secondary) hover:bg-brand-50"}`}
+              >
+                {status || "All"}
+              </button>
+            ))}
+          </div>
+        }
+      >
+        {availability.loading && lastAvailabilityData !== null && (
+          <div
+            className="mb-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+            style={{
+              background: "var(--surface-muted)",
+              borderColor: "var(--border)",
+              color: "var(--text-secondary)",
+            }}
+          >
+            <RefreshCw size={13} className="animate-spin" />
+            Updating room availability...
+          </div>
+        )}
+        {rooms.isUpdating && roomRows.length > 0 && (
+          <div
+            className="mb-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+            style={{
+              background: "var(--surface-muted)",
+              borderColor: "var(--border)",
+              color: "var(--text-secondary)",
+            }}
+          >
+            <RefreshCw size={13} className="animate-spin" />
+            Updating room inventory...
+          </div>
+        )}
+        {rooms.loading && roomRows.length === 0 && (
+          <div className="py-10 text-center text-sm text-(--text-muted)">
+            Loading rooms...
+          </div>
+        )}
+
+        {!rooms.loading && roomRows.length === 0 && !rooms.error && (
+          <div className="py-10 text-center text-sm text-(--text-muted)">
+            No rooms found.
+          </div>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {visibleRooms.map((room) => {
+            const booking = bookingForRoom(room);
+            const displayStatus = roomDisplayStatus(room, booking);
+            const tone = {
+              Available: "green",
+              Reserved: "amber",
+              Occupied: "blue",
+              Cleaning: "violet",
+              Maintenance: "red",
+              Unavailable: "slate",
+            }[displayStatus];
+            const isActionable =
+              canReserve &&
+              availabilityReady &&
+              stayValid &&
+              displayStatus === "Available";
+            return (
+              <motion.div
+                key={room.room_id}
+                initial={false}
+                whileHover={{ y: -2 }}
+                transition={{
+                  duration: 0.16,
+                  ease: "easeOut",
+                }}
+                className="
+    group rounded-2xl border border-(--border)
+    bg-(--surface) p-3 shadow-sm
+    transition-[border-color,box-shadow,transform] duration-200
+    hover:border-(--hotel-accent) hover:shadow-md
+  "
+              >
+                <button
+                  type="button"
+                  onClick={() => openRoom(room, booking, displayStatus)}
+                  className="block w-full rounded-xl p-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="grid h-10 w-10 place-items-center rounded-xl bg-(--surface-muted) text-(--text-secondary)">
+                        <BedDouble size={19} />
                       </div>
-                      <Badge tone={tone}>{displayStatus}</Badge>
+                      <div>
+                        <p className="text-base font-bold text-(--text-primary)">
+                          Room {room.room_number}
+                        </p>
+                        <p className="text-[11px] text-(--text-muted)">
+                          Floor {room.floor} · {room.room_type}
+                        </p>
+                      </div>
                     </div>
-                    <div className="mt-4 flex items-end justify-between gap-3">
-                      <div><p className="text-lg font-bold tabular-nums text-(--text-primary)">{money(room.price_per_night)}</p><p className="text-[10px] text-(--text-muted)">per night · Sleeps {room.capacity}</p></div>
-                      <span className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold ${isActionable ? "bg-brand-50 text-brand-700" : "bg-(--surface-muted) text-(--text-secondary)"}`}>{isActionable ? "＋ New reservation" : displayStatus === "Occupied" ? "Open in-house stay" : displayStatus === "Reserved" ? "Open reservation" : displayStatus === "Unavailable" ? "Not available for dates" : "Room details"}</span>
+                    <Badge tone={tone}>{displayStatus}</Badge>
+                  </div>
+                  <div className="mt-4 flex items-end justify-between gap-3">
+                    <div>
+                      <p className="text-lg font-bold tabular-nums text-(--text-primary)">
+                        {money(room.price_per_night)}
+                      </p>
+                      <p className="text-[10px] text-(--text-muted)">
+                        per night · Sleeps {room.capacity}
+                      </p>
                     </div>
-                    {booking && <div className="mt-3 flex items-center gap-2 border-t border-(--border) pt-3"><div className="grid h-7 w-7 place-items-center rounded-full bg-(--surface-muted) text-(--text-secondary)"><UserRound size={13} /></div><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-(--text-primary)">{booking.guest_name || "Guest assigned"}</p><p className="text-[10px] text-(--text-muted)">{date(booking.check_in)} – {date(booking.check_out)}</p></div></div>}
-                  </button>
-                  {canSetStatus && !["Occupied", "Reserved"].includes(room.status) && <div className="mt-2 flex justify-end border-t border-(--border) pt-2"><button type="button" onClick={() => setStatusFor(room)} className="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-(--text-secondary) transition hover:bg-(--surface-muted) hover:text-(--text-primary)">Update room status</button></div>}
-                </motion.div>
-              );
-            })}
+                    <span
+                      className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold ${isActionable ? "bg-brand-50 text-brand-700" : "bg-(--surface-muted) text-(--text-secondary)"}`}
+                    >
+                      {isActionable
+                        ? "＋ New reservation"
+                        : displayStatus === "Occupied"
+                          ? "Open in-house stay"
+                          : displayStatus === "Reserved"
+                            ? "Open reservation"
+                            : displayStatus === "Unavailable"
+                              ? "Not available for dates"
+                              : "Room details"}
+                    </span>
+                  </div>
+                  {booking && (
+                    <div className="mt-3 flex items-center gap-2 border-t border-(--border) pt-3">
+                      <div className="grid h-7 w-7 place-items-center rounded-full bg-(--surface-muted) text-(--text-secondary)">
+                        <UserRound size={13} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-(--text-primary)">
+                          {booking.guest_name || "Guest assigned"}
+                        </p>
+                        <p className="text-[10px] text-(--text-muted)">
+                          {date(booking.check_in)} – {date(booking.check_out)}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </button>
+                {canSetStatus &&
+                  !["Occupied", "Reserved"].includes(room.status) && (
+                    <div className="mt-2 flex justify-end border-t border-(--border) pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setStatusFor(room)}
+                        className="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-(--text-secondary) transition hover:bg-(--surface-muted) hover:text-(--text-primary)"
+                      >
+                        Update room status
+                      </button>
+                    </div>
+                  )}
+              </motion.div>
+            );
+          })}
+        </div>
+        {rooms.hasMore && (
+          <div className="mt-5 flex flex-col items-center gap-2 border-t border-(--border) pt-4">
+            <p className="text-xs text-(--text-muted)">
+              Showing {roomRows.length} of {rooms.meta.total} rooms
+            </p>
+
+            <Button
+              variant="secondary"
+              onClick={rooms.loadMore}
+              disabled={rooms.loadingMore || rooms.isUpdating}
+            >
+              {rooms.loadingMore ? (
+                <>
+                  <RefreshCw size={14} className="animate-spin" />
+                  Loading rooms...
+                </>
+              ) : (
+                "Load 30 more rooms"
+              )}
+            </Button>
           </div>
         )}
       </Card>
 
-      {editing && <RoomForm room={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
-      {statusFor && <StatusForm room={statusFor} onClose={() => setStatusFor(null)} onSaved={() => { setStatusFor(null); refresh(); }} />}
-      {reservationRoom && <BookingForm initialRoomId={reservationRoom.room_id} onClose={() => setReservationRoom(null)} onSaved={(id, action) => {
-        setReservationRoom(null);
-        refresh();
-        setOpenBookingId(id);
-        if (action === "checked_in") showToast({ title: "Guest checked in", message: "Reservation confirmed and check-in completed.", type: "success" });
-        else if (action === "checkin_failed") showToast({ title: "Reservation created", message: "Check-in could not be completed. Open the reservation to review and retry.", type: "error" });
-        else showToast({ title: "Reservation confirmed", message: "The room has been assigned to the guest.", type: "success" });
-      }} />}
-      {openBookingId && <BookingDetail bookingId={openBookingId} onClose={() => setOpenBookingId(null)} onChanged={refresh} />}
+      {editing && (
+        <RoomForm
+          room={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            refresh();
+          }}
+        />
+      )}
+      {statusFor && (
+        <StatusForm
+          room={statusFor}
+          onClose={() => setStatusFor(null)}
+          onSaved={() => {
+            setStatusFor(null);
+            refresh();
+          }}
+        />
+      )}
+      {reservationRoom && (
+        <BookingForm
+          initialRoomId={reservationRoom.room_id}
+          onClose={() => setReservationRoom(null)}
+          onSaved={(id, action) => {
+            setReservationRoom(null);
+            refresh();
+            setOpenBookingId(id);
+            if (action === "checked_in")
+              showToast({
+                title: "Guest checked in",
+                message: "Reservation confirmed and check-in completed.",
+                type: "success",
+              });
+            else if (action === "checkin_failed")
+              showToast({
+                title: "Reservation created",
+                message:
+                  "Check-in could not be completed. Open the reservation to review and retry.",
+                type: "error",
+              });
+            else
+              showToast({
+                title: "Reservation confirmed",
+                message: "The room has been assigned to the guest.",
+                type: "success",
+              });
+          }}
+        />
+      )}
+      {openBookingId && (
+        <BookingDetail
+          bookingId={openBookingId}
+          onClose={() => setOpenBookingId(null)}
+          onChanged={refresh}
+        />
+      )}
     </div>
   );
 }
@@ -379,7 +1051,6 @@ function RoomForm({ room, onClose, onSaved }) {
         </>
       }
     >
-
       <form onSubmit={submit} className="space-y-5">
         <ErrorBanner message={error} />
 
@@ -444,10 +1115,7 @@ function RoomForm({ room, onClose, onSaved }) {
             </Field>
 
             <Field label="Type" required>
-              <Select
-                value={form.room_type}
-                onChange={set("room_type")}
-              >
+              <Select value={form.room_type} onChange={set("room_type")}>
                 {ROOM_TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
@@ -477,7 +1145,8 @@ function RoomForm({ room, onClose, onSaved }) {
             <div
               className="grid h-8 w-8 place-items-center rounded-lg"
               style={{
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
                 color: "var(--hotel-primary)",
               }}
             >
@@ -518,7 +1187,6 @@ function RoomForm({ room, onClose, onSaved }) {
 
         <button type="submit" className="hidden" aria-hidden />
       </form>
-
     </Modal>
   );
 }
@@ -552,7 +1220,6 @@ function StatusForm({ room, onClose, onSaved }) {
         </>
       }
     >
-
       <div className="space-y-5">
         <ErrorBanner message={error} />
 
@@ -617,7 +1284,8 @@ function StatusForm({ room, onClose, onSaved }) {
               <div
                 className="mt-5 grid h-8 w-8 shrink-0 place-items-center rounded-full"
                 style={{
-                  backgroundColor: "color-mix(in srgb, var(--hotel-accent) 15%, var(--surface))",
+                  backgroundColor:
+                    "color-mix(in srgb, var(--hotel-accent) 15%, var(--surface))",
                   color: "var(--hotel-primary)",
                 }}
               >
@@ -653,10 +1321,7 @@ function StatusForm({ room, onClose, onSaved }) {
           label="Change to"
           hint="Only the moves a person is allowed to make are listed. Occupied and Reserved follow from check-in and booking."
         >
-          <Select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
+          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
             {options.map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -685,8 +1350,8 @@ function StatusForm({ room, onClose, onSaved }) {
                 Availability check
               </p>
               <p className="mt-1 text-xs leading-relaxed text-amber-800">
-                The server will refuse this if a guest is still checked in, a fault
-                is open, or a clean is outstanding.
+                The server will refuse this if a guest is still checked in, a
+                fault is open, or a clean is outstanding.
               </p>
             </div>
           </div>

@@ -6,14 +6,7 @@
  * component functionality are preserved.
  */
 
-import {
-  Children,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Children, useEffect, useId, useMemo, useRef, useState } from "react";
 import { STATUS_TONE } from "../lib/format.js";
 import { createPortal } from "react-dom";
 
@@ -22,11 +15,11 @@ import { createPortal } from "react-dom";
 ---------------------------------------- */
 
 const TONES = {
-  green: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  amber: "border-amber-200 bg-amber-50 text-amber-800",
-  blue: "border-sky-200 bg-sky-50 text-sky-800",
-  violet: "border-violet-200 bg-violet-50 text-violet-800",
-  red: "border-rose-200 bg-rose-50 text-rose-800",
+  green: "hms-badge-green",
+  amber: "hms-badge-amber",
+  blue: "hms-badge-blue",
+  violet: "hms-badge-violet",
+  red: "hms-badge-red",
   slate: "border-(--border) bg-(--surface-muted) text-(--text-secondary)",
 };
 
@@ -37,13 +30,13 @@ export function Badge({ status, children, tone }) {
   return (
     <span
       className={`
-        inline-flex items-center gap-1.5 whitespace-nowrap
-        rounded-full border px-2.5 py-1
-        text-[11px] font-semibold leading-none tracking-wide
-        ${badgeTone}
-      `}
+      inline-flex items-center gap-1.5 whitespace-nowrap
+      rounded-full border px-2.5 py-1
+      text-[11px] font-semibold leading-none tracking-wide
+      ${badgeTone}
+    `}
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-75" />
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-75" />
       {children ?? status}
     </span>
   );
@@ -125,17 +118,11 @@ export function Card({ title, actions, children, className = "" }) {
             </h2>
           )}
 
-          {actions && (
-            <div className="flex items-center gap-2">
-              {actions}
-            </div>
-          )}
+          {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>
       )}
 
-      <div className="relative p-4 sm:p-5">
-        {children}
-      </div>
+      <div className="relative p-4 sm:p-5">{children}</div>
     </section>
   );
 }
@@ -152,38 +139,43 @@ export function Button({
 }) {
   const variants = {
     primary: `
-  border border-transparent
-  bg-(--brand-button-bg)
-  text-(--brand-button-text)
-  shadow-sm
-  hover:bg-(--brand-button-hover)
-  hover:shadow-md
-  active:scale-[0.98]
-  disabled:opacity-50
-`,
+    border border-transparent
+    bg-(--brand-button-bg)
+    text-(--brand-button-text)
+    shadow-sm
+    hover:bg-(--brand-button-hover)
+    hover:shadow-md
+    active:scale-[0.98]
+    disabled:opacity-50
+  `,
 
     secondary: `
-      border border-(--border) bg-(--surface) text-(--text-primary)
-      shadow-sm
-      hover:border-brand-300 hover:bg-(--surface-muted)
-      active:scale-[0.98]
-      disabled:opacity-60
-    `,
+    hms-button-secondary
+    border border-(--border)
+    bg-(--surface)
+    text-(--text-primary)
+    shadow-sm
+    active:scale-[0.98]
+    disabled:opacity-60
+  `,
 
     danger: `
-      border border-rose-200 bg-rose-50 text-rose-700
-      hover:border-rose-300 hover:bg-rose-100
-      active:scale-[0.98]
-      disabled:opacity-60
-    `,
+    hms-button-danger
+    border
+    active:scale-[0.98]
+    disabled:opacity-60
+  `,
 
     ghost: `
-      border border-transparent bg-transparent text-(--text-secondary)
-      hover:border-(--border) hover:bg-(--surface-muted)
-      hover:text-(--text-primary)
-      active:scale-[0.98]
-      disabled:opacity-50
-    `,
+    border border-transparent
+    bg-transparent
+    text-(--text-secondary)
+    hover:border-(--border)
+    hover:bg-(--surface-muted)
+    hover:text-(--text-primary)
+    active:scale-[0.98]
+    disabled:opacity-50
+  `,
   };
 
   const sizes = {
@@ -203,7 +195,9 @@ export function Button({
         whitespace-nowrap font-semibold
         transition-all duration-200
         focus-visible:outline-none focus-visible:ring-2
-        focus-visible:ring-brand-500 focus-visible:ring-offset-2
+        focus-visible:ring-(--hotel-primary)
+        focus-visible:ring-offset-2
+        focus-visible:ring-offset-(--surface)
         disabled:cursor-not-allowed
         ${buttonVariant}
         ${buttonSize}
@@ -274,12 +268,7 @@ const INPUT = `
 `;
 
 export function Input({ className = "", ...props }) {
-  return (
-    <input
-      {...props}
-      className={`${INPUT} ${className}`}
-    />
-  );
+  return <input {...props} className={`${INPUT} ${className}`} />;
 }
 
 /**
@@ -309,12 +298,10 @@ export function Select({
   const isControlled = value !== undefined;
 
   const [internalValue, setInternalValue] = useState(
-    defaultValue !== undefined ? String(defaultValue) : ""
+    defaultValue !== undefined ? String(defaultValue) : "",
   );
 
-  const selectedValue = String(
-    isControlled ? value ?? "" : internalValue
-  );
+  const selectedValue = String(isControlled ? (value ?? "") : internalValue);
 
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -343,28 +330,28 @@ export function Select({
           .map((option) => ({
             value: getOptionValue(option),
             label: option.props.children,
-            disabled: Boolean(
-              option.props.disabled || child.props.disabled
-            ),
+            disabled: Boolean(option.props.disabled || child.props.disabled),
           }));
       }
 
       if (child.type !== "option") return [];
 
-      return [{
-        value: getOptionValue(child),
-        label: child.props.children,
-        disabled: Boolean(child.props.disabled),
-      }];
+      return [
+        {
+          value: getOptionValue(child),
+          label: child.props.children,
+          disabled: Boolean(child.props.disabled),
+        },
+      ];
     });
   }, [children]);
 
   const selectedOption = options.find(
-    (option) => option.value === selectedValue
+    (option) => option.value === selectedValue,
   );
 
   const enabledIndexes = options
-    .map((option, index) => option.disabled ? -1 : index)
+    .map((option, index) => (option.disabled ? -1 : index))
     .filter((index) => index !== -1);
 
   useEffect(() => {
@@ -387,11 +374,11 @@ export function Select({
     if (disabled) return;
 
     const selectedIndex = options.findIndex(
-      (option) => option.value === selectedValue && !option.disabled
+      (option) => option.value === selectedValue && !option.disabled,
     );
 
     setHighlightedIndex(
-      selectedIndex >= 0 ? selectedIndex : enabledIndexes[0] ?? 0
+      selectedIndex >= 0 ? selectedIndex : (enabledIndexes[0] ?? 0),
     );
 
     setOpen(true);
@@ -428,9 +415,8 @@ export function Select({
     const nextPosition =
       currentPosition === -1
         ? 0
-        : (
-          currentPosition + direction + enabledIndexes.length
-        ) % enabledIndexes.length;
+        : (currentPosition + direction + enabledIndexes.length) %
+        enabledIndexes.length;
 
     setHighlightedIndex(enabledIndexes[nextPosition]);
   }
@@ -448,10 +434,7 @@ export function Select({
       return;
     }
 
-    if (
-      (event.key === "Enter" || event.key === " ") &&
-      !open
-    ) {
+    if ((event.key === "Enter" || event.key === " ") && !open) {
       event.preventDefault();
       openDropdown();
       return;
@@ -469,17 +452,8 @@ export function Select({
   }
 
   return (
-    <div
-      ref={rootRef}
-      className="relative w-full min-w-0"
-    >
-      {name && (
-        <input
-          type="hidden"
-          name={name}
-          value={selectedValue}
-        />
-      )}
+    <div ref={rootRef} className="relative w-full min-w-0">
+      {name && <input type="hidden" name={name} value={selectedValue} />}
 
       <button
         ref={triggerRef}
@@ -492,7 +466,7 @@ export function Select({
         aria-required={required}
         aria-disabled={disabled}
         disabled={disabled}
-        onClick={() => open ? closeDropdown() : openDropdown()}
+        onClick={() => (open ? closeDropdown() : openDropdown())}
         onKeyDown={handleTriggerKeyDown}
         className={`
           flex min-h-11 w-full min-w-0 items-center justify-between
@@ -501,29 +475,26 @@ export function Select({
           text-(--text-primary)
           shadow-[0_2px_6px_rgba(16,61,64,0.025)]
           transition-all duration-200 ease-out
-          hover:border-brand-300
-          focus:border-brand-500 focus:outline-none
-          focus:ring-4 focus:ring-brand-500/10
+          hms-select-trigger
+          focus:outline-none
+          focus:ring-4 focus:ring-(--focus-ring)
           disabled:cursor-not-allowed
           disabled:bg-(--surface-muted)
           disabled:text-(--text-secondary) disabled:opacity-80
-          ${open ? "border-brand-400 ring-4 ring-brand-500/10" : ""}
+          ${open ? "border-(--hotel-primary) ring-4 ring-(--focus-ring)" : ""}
           ${className}
         `}
         {...props}
       >
         <span
-          className={`min-w-0 flex-1 truncate ${selectedOption
-            ? "text-(--text-primary)"
-            : "text-(--text-secondary)"
+          className={`min-w-0 flex-1 truncate ${selectedOption ? "text-(--text-primary)" : "text-(--text-secondary)"
             }`}
         >
           {selectedOption ? selectedOption.label : placeholder}
         </span>
 
         <svg
-          className={`h-4 w-4 shrink-0 text-(--text-secondary) transition-transform duration-200 ${open ? "rotate-180 text-brand-600" : ""
-            }`}
+          className={`h-4 w-4 shrink-0 text-(--text-secondary) transition-transform duration-200 ${open ? "rotate-180 text-(--hotel-primary)" : ""}`}
           viewBox="0 0 20 20"
           fill="none"
           aria-hidden="true"
@@ -576,25 +547,26 @@ export function Select({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => selectOption(option)}
                 className={`
-                  flex min-h-10 w-full items-center justify-between
-                  gap-3 rounded-lg px-3 py-2.5 text-left text-sm
-                  transition-colors duration-150
-                  ${selected
-                    ? "bg-brand-50 font-semibold text-brand-800"
+                           hms-select-option
+                           flex min-h-10 w-full items-center justify-between
+                           gap-3 rounded-lg px-3 py-2.5 text-left text-sm
+                           transition-colors duration-150
+               ${selected
+                    ? "font-semibold text-(--hotel-primary)"
                     : highlighted
                       ? "bg-(--surface-muted) text-(--text-primary)"
-                      : "text-(--text-secondary) hover:bg-(--surface-muted)"
+                      : "text-(--text-secondary)"
                   }
-                  disabled:cursor-not-allowed disabled:opacity-40
-                `}
+                disabled:cursor-not-allowed disabled:opacity-40
+              `}
               >
-                <span className="min-w-0 flex-1 break-words">
+                <span className="min-w-0 flex-1 wrap-break-word">
                   {option.label}
                 </span>
 
                 {selected && (
                   <svg
-                    className="h-4 w-4 shrink-0 text-brand-600"
+                    className="h-4 w-4 shrink-0 text-(--hotel-primary)"
                     viewBox="0 0 20 20"
                     fill="none"
                     aria-hidden="true"
@@ -676,16 +648,11 @@ export function Table({
             {rows.map((row) => (
               <tr
                 key={keyOf(row)}
-                onClick={
-                  onRowClick ? () => onRowClick(row) : undefined
-                }
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
                 className={`
-                  transition-colors duration-150
-                  ${onRowClick
-                    ? "cursor-pointer hover:bg-brand-50/50"
-                    : "hover:bg-(--surface-muted)"
-                  }
-                `}
+                            hms-table-row
+                            ${onRowClick ? "cursor-pointer" : ""}
+                        `}
               >
                 {columns.map((col) => (
                   <td
@@ -715,7 +682,7 @@ export function Table({
 export function EmptyState({ message, children }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-(--border) bg-(--surface-muted)/60 px-6 py-12 text-center">
-      <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl border border-(--border) bg-(--surface) text-brand-600 shadow-sm">
+      <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl border border-(--border) bg-(--surface) text-(--hotel-primary) shadow-sm">
         <svg
           viewBox="0 0 24 24"
           width="21"
@@ -732,15 +699,9 @@ export function EmptyState({ message, children }) {
         </svg>
       </div>
 
-      <p className="text-sm font-medium text-(--text-secondary)">
-        {message}
-      </p>
+      <p className="text-sm font-medium text-(--text-secondary)">{message}</p>
 
-      {children && (
-        <div className="mt-4 flex justify-center">
-          {children}
-        </div>
-      )}
+      {children && <div className="mt-4 flex justify-center">{children}</div>}
     </div>
   );
 }
@@ -749,18 +710,11 @@ export function EmptyState({ message, children }) {
    9. Modal
 ---------------------------------------- */
 
-export function Modal({
-  open,
-  title,
-  onClose,
-  children,
-  footer,
-  wide,
-}) {
+export function Modal({ open, title, onClose, children, footer, wide }) {
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-100 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-3 backdrop-blur-[4px] sm:items-center sm:p-5">
+    <div className="hms-modal-backdrop fixed inset-0 z-100 flex items-start justify-center overflow-y-auto p-3 backdrop-blur-[5px] sm:items-center sm:p-5">
       <button
         type="button"
         aria-label="Close modal"
@@ -772,17 +726,15 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`
-          relative z-10 my-auto w-full overflow-hidden
-          rounded-2xl border border-(--border)
-          bg-(--surface)
-          shadow-[0_24px_80px_rgba(15,35,36,0.25)]
-          animate-in fade-in zoom-in-95 duration-200
-          ${wide
-            ? "w-[96vw] max-w-360"
-            : "w-[calc(100vw-2rem)] max-w-lg"
-          }
-        `}
+       className={`
+                   hms-modal-panel
+                   relative z-10 my-auto
+                   overflow-hidden rounded-2xl
+                   border border-(--border)
+                   bg-(--surface)
+                   animate-in fade-in zoom-in-95 duration-200
+              ${wide ? "w-[96vw] max-w-360" : "w-[calc(100vw-2rem)] max-w-lg"}
+            `}
       >
         <header className="flex items-center justify-between gap-3 border-b border-(--border) bg-(--surface-muted)/55 px-5 py-4">
           <h2 className="text-base font-bold tracking-tight text-(--text-primary)">
@@ -800,9 +752,7 @@ export function Modal({
           </Button>
         </header>
 
-        <div className="max-h-[70vh] overflow-y-auto px-5 py-5">
-          {children}
-        </div>
+        <div className="max-h-[70vh] overflow-y-auto px-5 py-5">{children}</div>
 
         {footer && (
           <footer className="flex flex-wrap justify-end gap-2 border-t border-(--border) bg-(--surface-muted)/55 px-5 py-4">
@@ -811,7 +761,7 @@ export function Modal({
         )}
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }
 
@@ -822,9 +772,7 @@ export function Modal({
 export function Detail({ label, children, strong }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-(--border) py-2 last:border-0">
-      <span className="text-sm text-(--text-secondary)">
-        {label}
-      </span>
+      <span className="text-sm text-(--text-secondary)">{label}</span>
 
       <span
         className={`

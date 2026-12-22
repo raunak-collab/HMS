@@ -9,8 +9,9 @@
  * two implementations of the billing rules and they will diverge - usually on
  * the one invoice a guest disputes.
  */
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useResource } from "../hooks/useResource.js";
+import { api } from "../lib/api.js";
 import { date, dateTime, money } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
@@ -26,16 +27,241 @@ import {
   Table,
 } from "../components/ui.jsx";
 
+
+const BILLING_PAGE_SIZE = 50;
+
+function usePagedBillingList(endpoint, search, enabled = true) {
+  const [data, setData] = useState([]);
+  const [meta, setMeta] = useState({
+    page: 1,
+    limit: BILLING_PAGE_SIZE,
+    total: 0,
+    pages: 0,
+  });
+
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const requestId = useRef(0);
+  const hasLoaded = useRef(false);
+
+  const normalizedSearch = search.trim();
+
+  const queryKey = `${endpoint}::${normalizedSearch}::${refreshKey}`;
+
+  const makeUrl = useCallback(
+    (page) => {
+      const params = new URLSearchParams();
+
+      params.set("page", String(page));
+      params.set("limit", String(BILLING_PAGE_SIZE));
+
+      if (normalizedSearch) {
+        params.set("search", normalizedSearch);
+      }
+
+      const separator = endpoint.includes("?") ? "&" : "?";
+
+      return `${endpoint}${separator}${params.toString()}`;
+    },
+    [endpoint, normalizedSearch],
+  );
+
+  // First page: keep existing rows visible during search/filter changes.
+  useEffect(() => {
+    if (!enabled) return;
+
+    const currentRequest = ++requestId.current;
+    let cancelled = false;
+
+    setError("");
+    setLoading(!hasLoaded.current);
+    setLoadingMore(false);
+    setIsUpdating(true);
+
+    const timer = setTimeout(
+      async () => {
+        try {
+          const response = await api.get(makeUrl(1));
+
+          if (cancelled || currentRequest !== requestId.current) return;
+
+          const payload = response.data;
+
+          const rows = Array.isArray(payload)
+            ? payload
+            : payload?.data ?? [];
+
+          const responseMeta = Array.isArray(payload)
+            ? {
+                page: 1,
+                limit: BILLING_PAGE_SIZE,
+                total: rows.length,
+                pages: rows.length ? 1 : 0,
+              }
+            : payload?.meta ?? {
+                page: 1,
+                limit: BILLING_PAGE_SIZE,
+                total: rows.length,
+                pages: rows.length ? 1 : 0,
+              };
+
+          setData(rows);
+          setMeta(responseMeta);
+          hasLoaded.current = true;
+        } catch (err) {
+          if (!cancelled && currentRequest === requestId.current) {
+            setError(
+              err?.response?.data?.message ||
+                err?.response?.data?.error ||
+                err?.message ||
+                "Unable to load billing records.",
+            );
+          }
+        } finally {
+          if (!cancelled && currentRequest === requestId.current) {
+            setLoading(false);
+            setIsUpdating(false);
+          }
+        }
+      },
+      normalizedSearch ? 350 : 0,
+    );
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [queryKey, enabled, makeUrl, normalizedSearch]);
+
+  const loadMore = useCallback(async () => {
+    if (
+      loading ||
+      loadingMore ||
+      isUpdating ||
+      meta.page >= meta.pages
+    ) {
+      return;
+    }
+
+    const currentRequest = requestId.current;
+    const nextPage = meta.page + 1;
+
+    setLoadingMore(true);
+    setError("");
+
+    try {
+      const response = await api.get(makeUrl(nextPage));
+
+      if (currentRequest !== requestId.current) return;
+
+      const payload = response.data;
+
+      const nextRows = Array.isArray(payload)
+        ? payload
+        : payload?.data ?? [];
+
+      const nextMeta = Array.isArray(payload)
+        ? {
+            page: nextPage,
+            limit: BILLING_PAGE_SIZE,
+            total: meta.total,
+            pages: meta.pages,
+          }
+        : payload?.meta ?? {
+            ...meta,
+            page: nextPage,
+          };
+
+      const idKey = endpoint.startsWith("/invoices")
+        ? "invoice_id"
+        : "payment_id";
+
+      setData((previous) => {
+        const existingIds = new Set(
+          previous.map((item) => item[idKey]),
+        );
+
+        const uniqueRows = nextRows.filter(
+          (item) => !existingIds.has(item[idKey]),
+        );
+
+        return [...previous, ...uniqueRows];
+      });
+
+      setMeta(nextMeta);
+    } catch (err) {
+      if (currentRequest === requestId.current) {
+        setError(
+          err?.response?.data?.message ||
+            err?.response?.data?.error ||
+            err?.message ||
+            "Unable to load more records.",
+        );
+      }
+    } finally {
+      if (currentRequest === requestId.current) {
+        setLoadingMore(false);
+      }
+    }
+  }, [
+    endpoint,
+    loading,
+    loadingMore,
+    isUpdating,
+    meta,
+    makeUrl,
+  ]);
+
+  const reload = useCallback(() => {
+    setRefreshKey((value) => value + 1);
+  }, []);
+
+  return {
+    data,
+    meta,
+    loading,
+    loadingMore,
+    isUpdating,
+    error,
+    reload,
+    loadMore,
+    hasMore: meta.page < meta.pages,
+  };
+}
+
 export default function Billing() {
   const [tab, setTab] = useState("invoices");
-  const invoices = useResource("/invoices");
+
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [paymentSearch, setPaymentSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("");
-  const payments = useResource(
-    `/payments${paymentFilter ? `?payment_status=${paymentFilter}` : ""}`,
+
+  // Invoices and payments maintain independent pagination.
+  // Payments are loaded only when their tab is first opened.
+  const invoices = usePagedBillingList(
+    "/invoices",
+    invoiceSearch,
+    true,
+  );
+
+  const paymentEndpoint = paymentFilter
+    ? `/payments?payment_status=${encodeURIComponent(paymentFilter)}`
+    : "/payments";
+
+  const payments = usePagedBillingList(
+    paymentEndpoint,
+    paymentSearch,
+    tab === "payments",
   );
 
   const [viewing, setViewing] = useState(null);
   const [openBooking, setOpenBooking] = useState(null);
+
+  const active = tab === "invoices" ? invoices : payments;
 
   const invoiceColumns = [
     {
@@ -43,13 +269,24 @@ export default function Billing() {
       header: "Invoice",
       nowrap: true,
       render: (i) => (
-        <span className="font-semibold text-slate-900">
+        <span
+          className="font-semibold"
+          style={{ color: "var(--hotel-primary)" }}
+        >
           INV-{String(i.display_invoice_number).padStart(3, "0")}
         </span>
       ),
     },
-    { key: "guest_name", header: "Guest", nowrap: true },
-    { key: "room_number", header: "Room", nowrap: true },
+    {
+      key: "guest_name",
+      header: "Guest",
+      nowrap: true,
+    },
+    {
+      key: "room_number",
+      header: "Room",
+      nowrap: true,
+    },
     {
       key: "generated_at",
       header: "Raised",
@@ -61,7 +298,7 @@ export default function Billing() {
       header: "Total",
       align: "right",
       render: (i) => (
-        <span className="font-medium text-slate-700">
+        <span className="font-semibold text-(--text-primary)">
           {money(i.grand_total)}
         </span>
       ),
@@ -70,7 +307,11 @@ export default function Billing() {
       key: "paid",
       header: "Paid",
       align: "right",
-      render: (i) => money(i.paid),
+      render: (i) => (
+        <span className="text-(--text-secondary)">
+          {money(i.paid)}
+        </span>
+      ),
     },
     {
       key: "balance",
@@ -80,8 +321,8 @@ export default function Billing() {
         <span
           className={
             Number(i.balance) > 0
-              ? "font-semibold text-red-700"
-              : "font-medium text-emerald-700"
+              ? "font-semibold text-red-600"
+              : "font-semibold text-emerald-600"
           }
         >
           {money(i.balance)}
@@ -97,17 +338,30 @@ export default function Billing() {
       nowrap: true,
       render: (p) => dateTime(p.paid_at),
     },
-    { key: "guest_name", header: "Guest", nowrap: true },
-    { key: "room_number", header: "Room", nowrap: true },
+    {
+      key: "guest_name",
+      header: "Guest",
+      nowrap: true,
+    },
+    {
+      key: "room_number",
+      header: "Room",
+      nowrap: true,
+    },
     {
       key: "amount",
       header: "Amount",
       align: "right",
       render: (p) => (
-        <span className="font-medium text-slate-700">{money(p.amount)}</span>
+        <span className="font-semibold text-(--text-primary)">
+          {money(p.amount)}
+        </span>
       ),
     },
-    { key: "payment_method", header: "Method" },
+    {
+      key: "payment_method",
+      header: "Method",
+    },
     {
       key: "payment_status",
       header: "Status",
@@ -116,7 +370,7 @@ export default function Billing() {
         <span>
           <Badge status={p.payment_status} />
           {p.status_reason && (
-            <span className="mt-1 block max-w-40 text-xs text-slate-500">
+            <span className="mt-1 block max-w-40 text-xs text-(--text-muted)">
               {p.status_reason}
             </span>
           )}
@@ -130,29 +384,40 @@ export default function Billing() {
     },
   ];
 
-  const active = tab === "invoices" ? invoices : payments;
+  const inputClass =
+    "h-11 w-full rounded-xl border border-(--border) bg-(--surface) pl-10 pr-3 text-sm text-(--text-primary) outline-none transition placeholder:text-(--text-muted) focus:border-(--hotel-primary) focus:ring-2 focus:ring-(--hotel-primary)/15";
 
   return (
     <div className="space-y-6">
-      {/* Billing page header */}
-      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) px-5 py-5 shadow-[0_2px_12px_rgba(15,23,42,0.035)] sm:px-6 sm:py-6">
-        {/* Decorative background */}
+
+      {/* Premium billing header */}
+      <div
+        className="relative isolate overflow-hidden rounded-2xl border px-5 py-6 shadow-sm sm:px-7"
+        style={{
+          background:
+            "linear-gradient(115deg, color-mix(in srgb, var(--hotel-primary) 11%, var(--surface)), var(--surface) 65%, color-mix(in srgb, var(--hotel-accent) 12%, var(--surface)))",
+          borderColor:
+            "color-mix(in srgb, var(--hotel-primary) 22%, var(--border))",
+        }}
+      >
         <div
-          className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full blur-3xl"
+          className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full blur-3xl"
           style={{
             background: "var(--hotel-accent)",
-            opacity: 0.16,
+            opacity: 0.15,
           }}
         />
 
         <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="flex min-w-0 items-center gap-4">
             <div
-              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1"
+              className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border shadow-sm"
               style={{
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-primary) 12%, var(--surface))",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-primary) 25%, var(--border))",
                 color: "var(--hotel-primary)",
-                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
               }}
             >
               <svg
@@ -160,7 +425,7 @@ export default function Billing() {
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.7"
-                className="h-6 w-6"
+                className="h-7 w-7"
               >
                 <rect x="3" y="4" width="18" height="16" rx="2.5" />
                 <path
@@ -172,32 +437,34 @@ export default function Billing() {
             </div>
 
             <div className="min-w-0">
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600">
+              <p
+                className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em]"
+                style={{ color: "var(--hotel-primary)" }}
+              >
                 Finance management
               </p>
 
               <PageHeader
                 title="Billing"
-                subtitle="Track invoices, payments received and outstanding balances."
+                subtitle="Manage invoices, track payments and monitor outstanding balances."
               />
             </div>
           </div>
 
-          <div className="hidden shrink-0 sm:block">
-            <div className="rounded-xl border border-(--border) bg-(--surface-muted) px-4 py-3">
-              <p className="text-xs font-medium text-(--text-secondary)">
-                Billing overview
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="rounded-xl border border-(--border) bg-(--surface)/80 px-4 py-3 shadow-sm">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">
+                Current section
               </p>
-              <p className="mt-1 text-sm font-semibold text-(--text-primary)">
-                Invoices & Payments
+              <p className="mt-1 text-sm font-bold text-(--text-primary)">
+                {tab === "invoices" ? "Invoice directory" : "Payment records"}
               </p>
             </div>
           </div>
         </div>
       </div>
 
-
-      {/* Billing section tabs */}
+      {/* Tabs */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="inline-flex w-full gap-1.5 rounded-xl border border-(--border) bg-(--surface-muted) p-1.5 sm:w-auto">
           {[
@@ -208,25 +475,25 @@ export default function Billing() {
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`
-          relative flex flex-1 items-center justify-center gap-2
-          rounded-lg px-5 py-2.5 text-sm font-semibold
-          transition-all duration-300
-          focus-visible:outline-none focus-visible:ring-2
-          focus-visible:ring-brand-400 focus-visible:ring-offset-2
-          sm:flex-none
-          ${tab === key
-                  ? "bg-(--surface) text-accent-700 shadow-sm ring-1 ring-accent-200"
+              className={`relative flex flex-1 items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--hotel-primary) sm:flex-none ${tab === key
+                  ? "bg-(--surface) text-(--text-primary) shadow-sm ring-1 ring-(--border)"
                   : "text-(--text-secondary) hover:bg-(--surface) hover:text-(--text-primary)"
-                }
-                  ? "bg-(--surface) text-brand-700 shadow-sm ring-1 ring-(--border)"
-                  : "text-(--text-secondary) hover:bg-(--surface) hover:text-(--text-primary)"
-                }
-        `}
+                }`}
+              style={
+                tab === key
+                  ? {
+                    boxShadow:
+                      "inset 0 -2px 0 var(--hotel-primary), 0 1px 3px rgba(0,0,0,0.04)",
+                  }
+                  : undefined
+              }
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${tab === key ? "bg-brand-500" : "bg-transparent"
-                  }`}
+                className="h-2 w-2 rounded-full"
+                style={{
+                  backgroundColor:
+                    tab === key ? "var(--hotel-primary)" : "var(--border)",
+                }}
               />
               {label}
             </button>
@@ -235,20 +502,23 @@ export default function Billing() {
 
         <p className="text-xs text-(--text-muted)">
           {tab === "invoices"
-            ? "View and manage generated invoices"
-            : "Review recorded payment transactions"}
+            ? "View generated invoices and outstanding balances"
+            : "Review payment transactions and their status"}
         </p>
       </div>
 
+      {/* Main directory */}
       <Card
         title={
           <div className="flex min-w-0 items-center gap-3">
             <div
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl ring-1"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border"
               style={{
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
                 color: "var(--hotel-primary)",
-                borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
               }}
             >
               {tab === "invoices" ? (
@@ -298,55 +568,202 @@ export default function Billing() {
               </h2>
               <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
                 {tab === "invoices"
-                  ? "Generated invoices and outstanding balances"
-                  : "Payment history and transaction status"}
+                  ? "Search and open generated invoices"
+                  : "Search and review recorded transactions"}
               </p>
             </div>
           </div>
         }
         actions={
           tab === "payments" ? (
-            <div className="w-40">
+            <div className="w-full sm:w-40">
               <Select
                 value={paymentFilter}
                 onChange={(e) => setPaymentFilter(e.target.value)}
               >
                 <option value="">Every status</option>
-                <option>Completed</option>
-                <option>Pending</option>
-                <option>Failed</option>
-                <option>Refunded</option>
+                <option value="Completed">Completed</option>
+                <option value="Pending">Pending</option>
+                <option value="Failed">Failed</option>
+                <option value="Refunded">Refunded</option>
               </Select>
             </div>
           ) : null
         }
         className="hover:translate-y-0"
       >
-        <ErrorBanner message={active.error} onRetry={active.reload} />
+        {/* Search bar */}
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-(--text-muted)"
+            >
+              <circle cx="10.8" cy="10.8" r="6.8" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="m16 16 4.5 4.5"
+              />
+            </svg>
 
-        {active.loading ? (
-          <div className="flex min-h-48 items-center justify-center">
-            <Spinner label="Loading..." />
+            <input
+              type="search"
+              value={tab === "invoices" ? invoiceSearch : paymentSearch}
+              onChange={(e) =>
+                tab === "invoices"
+                  ? setInvoiceSearch(e.target.value)
+                  : setPaymentSearch(e.target.value)
+              }
+              placeholder={
+                tab === "invoices"
+                  ? "Search invoice number, guest, room or booking..."
+                  : "Search guest, room, booking, transaction or method..."
+              }
+              className={inputClass}
+            />
+          </div>
+
+          {(tab === "invoices" ? invoiceSearch : paymentSearch) && (
+            <Button
+              variant="secondary"
+              onClick={() =>
+                tab === "invoices"
+                  ? setInvoiceSearch("")
+                  : setPaymentSearch("")
+              }
+            >
+              Clear search
+            </Button>
+          )}
+
+          <Button
+            variant="secondary"
+            onClick={active.reload}
+            disabled={active.isUpdating}
+          >
+            <span className="inline-flex items-center gap-2">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                className={`h-4 w-4 ${active.isUpdating ? "animate-spin" : ""}`}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M20 7v5h-5M4 17v-5h5"
+                />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M5.5 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.5-3"
+                />
+              </svg>
+              Refresh
+            </span>
+          </Button>
+        </div>
+
+        {/* Results summary */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-(--text-secondary)">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: "var(--hotel-primary)" }}
+            />
+            <span>
+              Showing{" "}
+              <strong className="text-(--text-primary)">
+                {active.data.length}
+              </strong>{" "}
+              of{" "}
+              <strong className="text-(--text-primary)">
+                {active.meta.total}
+              </strong>{" "}
+              {tab === "invoices" ? "invoices" : "payments"}
+            </span>
+          </div>
+
+          {active.isUpdating && active.data.length > 0 && (
+            <span className="text-xs text-(--text-muted)">
+              Updating results...
+            </span>
+          )}
+        </div>
+
+        <ErrorBanner
+          message={active.error}
+          onRetry={active.reload}
+        />
+
+        {/* Table */}
+        {active.loading && active.data.length === 0 ? (
+          <div className="flex min-h-52 items-center justify-center">
+            <Spinner label="Loading billing records..." />
           </div>
         ) : tab === "invoices" ? (
           <Table
             columns={invoiceColumns}
-            rows={invoices.data ?? []}
+            rows={invoices.data}
             keyOf={(i) => i.invoice_id}
             onRowClick={(i) => setViewing(i.booking_id)}
-            empty="No invoices have been raised yet."
+            empty={
+              invoiceSearch
+                ? "No invoices match your search."
+                : "No invoices have been raised yet."
+            }
           />
         ) : (
           <Table
             columns={paymentColumns}
-            rows={payments.data ?? []}
+            rows={payments.data}
             keyOf={(p) => p.payment_id}
             onRowClick={(p) => setOpenBooking(p.booking_id)}
-            empty="No payments recorded."
+            empty={
+              paymentSearch || paymentFilter
+                ? "No payments match your search or filter."
+                : "No payments recorded."
+            }
           />
+        )}
+
+        {/* Load more */}
+        {active.hasMore && (
+          <div className="mt-5 flex flex-col items-center gap-2 border-t border-(--border) pt-5">
+            <p className="text-xs text-(--text-muted)">
+              {active.data.length} of {active.meta.total} records loaded
+            </p>
+
+            <Button
+              variant="secondary"
+              onClick={active.loadMore}
+              disabled={active.loadingMore || active.isUpdating}
+            >
+              {active.loadingMore ? (
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  Loading more...
+                </span>
+              ) : (
+                `Load ${BILLING_PAGE_SIZE} more`
+              )}
+            </Button>
+          </div>
+        )}
+
+        {!active.hasMore && active.data.length > 0 && (
+          <p className="mt-5 border-t border-(--border) pt-4 text-center text-xs text-(--text-muted)">
+            All {active.meta.total} records loaded
+          </p>
         )}
       </Card>
 
+      {/* Invoice detail */}
       {viewing && (
         <InvoiceView
           bookingId={viewing}
@@ -358,6 +775,7 @@ export default function Billing() {
         />
       )}
 
+      {/* Booking detail */}
       {openBooking && (
         <BookingDetail
           bookingId={openBooking}

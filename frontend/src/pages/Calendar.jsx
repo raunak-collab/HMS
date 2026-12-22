@@ -28,7 +28,7 @@ import ErrorBanner from "../components/ErrorBanner.jsx";
 import BookingDetail from "../components/BookingDetail.jsx";
 import RoomDayReservations from "../components/RoomDayReservations.jsx";
 import GuestProfile from "../components/GuestProfile.jsx";
-import { BookingForm } from "./Bookings.jsx";
+import { BookingForm } from "../components/BookingForm.jsx";
 import {
   Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Table,
 } from "../components/ui.jsx";
@@ -105,21 +105,26 @@ export default function Calendar() {
   );
 }
 
+
 function TabButton({ active, children, ...props }) {
   return (
     <button
       type="button"
       className={`
-        inline-flex flex-1 items-center justify-center gap-2
+        inline-flex flex-1 sm:flex-none items-center justify-center gap-2
         rounded-lg px-4 py-2.5 text-sm font-semibold
-        transition-all duration-300 ease-out
+        transition-all duration-200
         motion-reduce:transition-none
-        sm:flex-none
+        focus-visible:outline-none focus-visible:ring-2
+        focus-visible:ring-(--hotel-accent)
         ${active
-          ? "bg-brand-600 text-white shadow-sm"
+          ? "text-white shadow-md"
           : "text-(--text-secondary) hover:bg-(--surface-muted) hover:text-(--text-primary)"
         }
       `}
+      style={active ? {
+        background: "linear-gradient(135deg, var(--hotel-primary), var(--hotel-accent))",
+      } : undefined}
       {...props}
     >
       {children}
@@ -127,6 +132,60 @@ function TabButton({ active, children, ...props }) {
   );
 }
 
+function AvailabilityCell({ value, type, disabled, onClick, title }) {
+  const styles = {
+    available: {
+      background: "color-mix(in srgb, #16a34a 12%, var(--surface))",
+      color: "var(--text-primary)",
+      borderColor: "color-mix(in srgb, #16a34a 25%, var(--border))",
+    },
+    booked: {
+      background: "color-mix(in srgb, #d97706 12%, var(--surface))",
+      color: "var(--text-primary)",
+      borderColor: "color-mix(in srgb, #d97706 25%, var(--border))",
+    },
+    blocked: {
+      background: "color-mix(in srgb, var(--text-muted) 10%, var(--surface))",
+      color: "var(--text-secondary)",
+      borderColor: "var(--border)",
+    },
+  };
+
+  const style = styles[type];
+
+  if (type === "blocked") {
+    return (
+      <div
+        title={title}
+        className="w-full rounded-lg border px-2 py-2 text-xs font-bold tabular-nums"
+        style={style}
+      >
+        {value}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      title={title}
+      className="
+        w-full rounded-lg border px-2 py-2
+        text-xs font-bold tabular-nums
+        transition-all duration-200
+        hover:-translate-y-0.5 hover:shadow-sm
+        disabled:cursor-not-allowed disabled:opacity-50
+        focus-visible:outline-none focus-visible:ring-2
+        focus-visible:ring-(--hotel-accent)
+      "
+      style={style}
+    >
+      {value}
+    </button>
+  );
+}
 
 /* ============================================================
    ROOM CATEGORY AVAILABILITY MATRIX
@@ -268,8 +327,8 @@ function RoomMatrix() {
   // booking is cancelled from inside the list), falling back to what was clicked.
   const dayBooked = dayView
     ? matrix.categories
-        .find((c) => c.type === dayView.roomType)
-        ?.daily.find((d) => d.day === dayView.day)?.booked ?? dayView.booked
+      .find((c) => c.type === dayView.roomType)
+      ?.daily.find((d) => d.day === dayView.day)?.booked ?? dayView.booked
     : 0;
 
   function openBooking(roomType, checkIn) {
@@ -476,6 +535,7 @@ function RoomMatrix() {
 
   return (
     <>
+
       <Card
         title="Room availability matrix"
         actions={
@@ -496,7 +556,7 @@ function RoomMatrix() {
           </div>
         }
       >
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
@@ -521,21 +581,19 @@ function RoomMatrix() {
               <ChevronRight size={15} />
             </Button>
 
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setStart(today())}
-            >
+            <Button size="sm" variant="ghost" onClick={() => setStart(today())}>
               Today
             </Button>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs text-(--text-secondary)">Days</span>
+            <span className="text-xs font-semibold text-(--text-secondary)">
+              Period
+            </span>
             <Select
               value={String(days)}
               onChange={(e) => setDays(Number(e.target.value))}
-              className="w-24"
+              className="w-28"
             >
               <option value="7">7 days</option>
               <option value="14">14 days</option>
@@ -545,63 +603,179 @@ function RoomMatrix() {
           </div>
         </div>
 
-        <div className="mb-4 flex flex-wrap items-center gap-4 text-xs">
-          <Legend tone="bg-emerald-500" label="Available" />
-          <Legend tone="bg-amber-400" label="Booked" />
-          <Legend tone="bg-slate-400" label="Blocked" />
+        {/* Summary */}
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            {
+              label: "Total rooms",
+              value: totalRooms,
+              color: "var(--hotel-primary)",
+            },
+            {
+              label: "Available today",
+              value: matrix.totals[0]?.available ?? 0,
+              color: "#16a34a",
+            },
+            {
+              label: "Booked today",
+              value: matrix.totals[0]?.booked ?? 0,
+              color: "#d97706",
+            },
+            {
+              label: "Blocked today",
+              value: matrix.totals[0]?.blocked ?? 0,
+              color: "var(--text-muted)",
+            },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="rounded-xl border p-3 sm:p-4"
+              style={{
+                background: "var(--surface-raised)",
+                borderColor: "var(--border)",
+                boxShadow: "var(--shadow-card)",
+              }}
+            >
+              <p className="text-xs font-medium text-(--text-secondary)">
+                {item.label}
+              </p>
+              <p
+                className="mt-2 text-2xl font-bold tabular-nums"
+                style={{ color: item.color }}
+              >
+                {item.value}
+              </p>
+            </div>
+          ))}
+        </div>
 
-          <span className="text-(--text-secondary)">
-            {frontDesk ? "Click an available count to create a reservation. " : ""}
-            Click a booked count to see all its reservations.
+        {/* Legend */}
+        <div
+          className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border p-3"
+          style={{
+            background: "var(--surface-muted)",
+            borderColor: "var(--border)",
+          }}
+        >
+          {[
+            { label: "Available", color: "#16a34a" },
+            { label: "Booked", color: "#d97706" },
+            { label: "Blocked", color: "#64748b" },
+          ].map((item) => (
+            <span key={item.label} className="inline-flex items-center gap-2">
+              <span
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ background: item.color }}
+              />
+              <span className="text-xs font-semibold text-(--text-secondary)">
+                {item.label}
+              </span>
+            </span>
+          ))}
+
+          <span className="ml-auto text-xs text-(--text-muted)">
+            {frontDesk
+              ? "Select available rooms to create a reservation."
+              : "Select booked rooms to view reservations."}
           </span>
         </div>
 
-        <ErrorBanner
-          message={rooms.error || calendar.error}
-          onRetry={refresh}
-        />
+        <ErrorBanner message={rooms.error || calendar.error} onRetry={refresh} />
 
         {loading ? (
           <Spinner label="Loading room availability..." />
         ) : totalRooms === 0 ? (
           <EmptyState message="No rooms are available in the room inventory." />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-(--border)">
+          <div
+            className="overflow-x-auto rounded-2xl border"
+            style={{
+              borderColor: "var(--border)",
+              background: "var(--surface)",
+            }}
+          >
             <table className="w-full min-w-max border-collapse text-sm">
               <thead>
-                <tr className="bg-(--surface-muted)">
-                  <th className="sticky left-0 z-20 min-w-44 border-b border-r border-(--border) bg-(--surface-muted) px-4 py-3 text-left text-xs font-bold uppercase tracking-wide">
-                    Room Category
+                <tr>
+                  <th
+                    className="
+                sticky left-0 z-30 min-w-44
+                border-b border-r px-4 py-4
+                text-left text-[10px] font-bold
+                uppercase tracking-wider
+              "
+                    style={{
+                      background: "var(--surface-muted)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    Room category
                   </th>
 
-                  {dayList.map((day) => (
-                    <th
-                      key={day}
-                      className={`min-w-24 border-b border-r border-(--border) px-2 py-3 text-center ${day === today() ? "bg-brand-50" : ""
-                        }`}
-                    >
-                      <span className="block text-[10px] font-medium text-(--text-secondary)">
-                        {new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
-                          weekday: "short",
-                          timeZone: "UTC",
-                        })}
-                      </span>
-                      <span className="mt-1 block text-sm font-bold text-(--text-primary)">
-                        {new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
-                          day: "numeric",
-                          month: "short",
-                          timeZone: "UTC",
-                        })}
-                      </span>
-                    </th>
-                  ))}
+                  {dayList.map((day) => {
+                    const isToday = day === today();
+
+                    return (
+                      <th
+                        key={day}
+                        className="min-w-24 border-b border-r px-3 py-3 text-center"
+                        style={{
+                          background: isToday
+                            ? "color-mix(in srgb, var(--hotel-primary) 12%, var(--surface-muted))"
+                            : "var(--surface-muted)",
+                          borderColor: "var(--border)",
+                        }}
+                      >
+                        <span className="block text-[10px] font-medium text-(--text-secondary)">
+                          {new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
+                            weekday: "short",
+                            timeZone: "UTC",
+                          })}
+                        </span>
+
+                        <span
+                          className="mt-1 block text-sm font-bold"
+                          style={{
+                            color: isToday
+                              ? "var(--hotel-primary)"
+                              : "var(--text-primary)",
+                          }}
+                        >
+                          {new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
+                            day: "numeric",
+                            month: "short",
+                            timeZone: "UTC",
+                          })}
+                        </span>
+
+                        {isToday && (
+                          <span
+                            className="mt-1 inline-block rounded-full px-2 py-0.5 text-[9px] font-bold"
+                            style={{
+                              background: "var(--hotel-primary)",
+                              color: "#fff",
+                            }}
+                          >
+                            TODAY
+                          </span>
+                        )}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
 
               <tbody>
                 {matrix.categories.map((category) => (
                   <tr key={category.type}>
-                    <td className="sticky left-0 z-10 border-b border-r border-(--border) bg-(--surface) px-4 py-3">
+                    <td
+                      className="sticky left-0 z-20 border-b border-r px-4 py-4"
+                      style={{
+                        background: "var(--surface)",
+                        borderColor: "var(--border)",
+                      }}
+                    >
                       <p className="font-bold text-(--text-primary)">
                         {category.type}
                       </p>
@@ -613,11 +787,13 @@ function RoomMatrix() {
                     {category.daily.map((item) => (
                       <td
                         key={item.day}
-                        className="border-b border-r border-(--border) p-2 text-center"
+                        className="border-b border-r p-2 text-center"
+                        style={{ borderColor: "var(--border)" }}
                       >
-                        <div className="flex min-w-16 flex-col items-center gap-1">
-                          <button
-                            type="button"
+                        <div className="flex min-w-16 flex-col gap-1.5">
+                          <AvailabilityCell
+                            type="available"
+                            value={item.available}
                             disabled={!frontDesk || item.available === 0}
                             onClick={() => openBooking(category.type, item.day)}
                             title={
@@ -625,13 +801,11 @@ function RoomMatrix() {
                                 ? `Book ${category.type} · ${item.day}`
                                 : "No rooms available"
                             }
-                            className="w-full rounded-md bg-emerald-600 px-2 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
-                          >
-                            {item.available}
-                          </button>
+                          />
 
-                          <button
-                            type="button"
+                          <AvailabilityCell
+                            type="booked"
+                            value={item.booked}
                             disabled={item.booked === 0}
                             onClick={() =>
                               setDayView({
@@ -642,43 +816,62 @@ function RoomMatrix() {
                             }
                             title={
                               item.booked > 0
-                                ? `View ${item.booked} reservation${item.booked === 1 ? "" : "s"} · ${item.day}`
+                                ? `View ${item.booked} reservation(s) · ${item.day}`
                                 : "No reservations"
                             }
-                            className="w-full rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-200 disabled:cursor-default"
-                          >
-                            {item.booked}
-                          </button>
+                          />
 
-                          <span className="w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">
-                            {item.blocked}
-                          </span>
+                          <AvailabilityCell
+                            type="blocked"
+                            value={item.blocked}
+                            title={`${item.blocked} blocked rooms`}
+                          />
                         </div>
                       </td>
                     ))}
                   </tr>
                 ))}
+              </tbody>
 
-                <tr className="bg-(--surface-muted)">
-                  <td className="sticky left-0 z-10 border-r border-(--border) px-4 py-3 font-bold text-(--text-primary)">
-                    TOTAL AVAILABLE
+              <tfoot>
+                <tr
+                  style={{
+                    background: "var(--surface-muted)",
+                  }}
+                >
+                  <td
+                    className="sticky left-0 z-20 border-r px-4 py-4"
+                    style={{
+                      background: "var(--surface-muted)",
+                      borderColor: "var(--border)",
+                    }}
+                  >
+                    <p className="font-bold text-(--text-primary)">TOTAL</p>
+                    <p className="mt-1 text-xs text-(--text-secondary)">
+                      {totalRooms} rooms
+                    </p>
                   </td>
 
                   {matrix.totals.map((item) => (
                     <td
                       key={item.day}
-                      className="border-r border-(--border) px-2 py-3 text-center"
+                      className="border-r px-2 py-3 text-center"
+                      style={{ borderColor: "var(--border)" }}
                     >
-                      <span className="text-lg font-bold tabular-nums text-emerald-700">
+                      <span
+                        className="text-lg font-bold tabular-nums"
+                        style={{ color: "#16a34a" }}
+                      >
                         {item.available}
                       </span>
+
                       <span className="mt-1 block text-[10px] text-(--text-secondary)">
                         {item.booked} booked · {item.blocked} blocked
                       </span>
                     </td>
                   ))}
                 </tr>
-              </tbody>
+              </tfoot>
             </table>
           </div>
         )}

@@ -15,22 +15,196 @@ const COLUMNS = `room_id, room_number, floor, room_type, price_per_night, capaci
 const UPDATABLE = ['room_number', 'floor', 'room_type', 'price_per_night', 'capacity']
 
 export async function listRooms(query = {}, hotelId) {
-  const { rows } = await pool.query(
-    `SELECT ${COLUMNS} FROM rooms
-      WHERE hotel_id = $4
-        AND ($1::text IS NULL OR status    = $1)
-        AND ($2::text IS NULL OR room_type = $2)
-        AND ($3::int  IS NULL OR floor     = $3)
-      ORDER BY room_number`,
-    [
-      query.status || null,
-      query.room_type || null,
-      query.floor ? Number(query.floor) : null,
-      hotelId,
-    ]
-  )
+  const hasPagination =
+    query.page !== undefined || query.limit !== undefined;
 
-  return rows
+  const status = query.status?.trim() || null;
+  const roomType = query.room_type?.trim() || null;
+  const search = query.search?.trim() || null;
+
+  let floor = null;
+
+  if (query.floor !== undefined && query.floor !== "") {
+    floor = Number(query.floor);
+
+    if (!Number.isSafeInteger(floor)) {
+      throw badRequest("floor must be a valid integer.");
+    }
+  }
+
+  if (search && search.length > 100) {
+    throw badRequest("search must not exceed 100 characters.");
+  }
+
+  const checkIn = query.check_in?.trim() || null;
+  const checkOut = query.check_out?.trim() || null;
+
+  if (Boolean(checkIn) !== Boolean(checkOut)) {
+    throw badRequest("Both check_in and check_out are required.");
+  }
+
+  if (checkIn) {
+    const validDate = (value) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+      new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+
+    if (!validDate(checkIn) || !validDate(checkOut)) {
+      throw badRequest("check_in and check_out must be valid dates.");
+    }
+
+    if (checkOut <= checkIn) {
+      throw badRequest("check_out must be after check_in.");
+    }
+  }
+
+  const values = [
+    status,
+    roomType,
+    floor,
+    search,
+    hotelId,
+    checkIn,
+    checkOut,
+  ];
+
+  const roomQuery = `
+    WITH room_rows AS (
+      SELECT
+        r.room_id,
+        r.room_number,
+        r.floor,
+        r.room_type,
+        r.price_per_night,
+        r.capacity,
+        r.status,
+
+        CASE
+          WHEN $6::date IS NULL THEN r.status
+
+          WHEN EXISTS (
+            SELECT 1
+              FROM bookings b
+             WHERE b.room_id = r.room_id
+               AND b.hotel_id = r.hotel_id
+               AND b.booking_status = 'CheckedIn'
+               AND b.check_in < $7::date
+               AND COALESCE(b.released_on, b.check_out) > $6::date
+          ) THEN 'Occupied'
+
+          WHEN EXISTS (
+            SELECT 1
+              FROM bookings b
+             WHERE b.room_id = r.room_id
+               AND b.hotel_id = r.hotel_id
+               AND b.booking_status = 'Confirmed'
+               AND b.check_in < $7::date
+               AND COALESCE(b.released_on, b.check_out) > $6::date
+          ) THEN 'Reserved'
+
+          WHEN r.status IN ('Cleaning', 'Maintenance')
+            THEN r.status
+
+          WHEN r.status = 'Available'
+            AND NOT EXISTS (
+              SELECT 1
+                FROM maintenance m
+               WHERE m.room_id = r.room_id
+                 AND m.hotel_id = r.hotel_id
+                 AND m.status <> 'Resolved'
+            )
+            AND NOT EXISTS (
+              SELECT 1
+                FROM bookings b
+               WHERE b.room_id = r.room_id
+                 AND b.hotel_id = r.hotel_id
+                 AND b.booking_status <> 'Cancelled'
+                 AND b.check_in < $7::date
+                 AND COALESCE(b.released_on, b.check_out) > $6::date
+            )
+            THEN 'Available'
+
+          WHEN r.status = 'Available'
+            THEN 'Unavailable'
+
+          ELSE r.status
+        END AS display_status
+
+      FROM rooms r
+      WHERE r.hotel_id = $5
+    )
+
+    SELECT *
+      FROM room_rows
+     WHERE ($1::text IS NULL OR display_status = $1)
+       AND ($2::text IS NULL OR room_type = $2)
+       AND ($3::int IS NULL OR floor = $3)
+       AND (
+         $4::text IS NULL
+         OR room_number ILIKE '%' || $4 || '%'
+         OR room_type ILIKE '%' || $4 || '%'
+         OR status ILIKE '%' || $4 || '%'
+         OR display_status ILIKE '%' || $4 || '%'
+         OR floor::text ILIKE '%' || $4 || '%'
+       )
+  `;
+
+  // Preserve the existing complete-list response for non-paginated callers.
+  if (!hasPagination) {
+    const { rows } = await pool.query(
+      `${roomQuery} ORDER BY room_number`,
+      values
+    );
+
+    return rows;
+  }
+
+  const page =
+    query.page === undefined ? 1 : Number(query.page);
+
+  const limit =
+    query.limit === undefined ? 30 : Number(query.limit);
+
+  if (!Number.isSafeInteger(page) || page < 1) {
+    throw badRequest("page must be a positive integer.");
+  }
+
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw badRequest("limit must be between 1 and 100.");
+  }
+
+  const offset = (page - 1) * limit;
+
+  if (!Number.isSafeInteger(offset)) {
+    throw badRequest("Requested page is too large.");
+  }
+
+  const [roomsResult, countResult] = await Promise.all([
+    pool.query(
+      `${roomQuery}
+       ORDER BY room_number
+       LIMIT $8 OFFSET $9`,
+      [...values, limit, offset]
+    ),
+
+    pool.query(
+      `SELECT COUNT(*)::int AS total
+         FROM (${roomQuery}) AS filtered_rooms`,
+      values
+    ),
+  ]);
+
+  const total = countResult.rows[0].total;
+
+  return {
+    data: roomsResult.rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    },
+  };
 }
 
 export async function getRoom(roomId, hotelId) {

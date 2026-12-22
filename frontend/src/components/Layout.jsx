@@ -24,6 +24,13 @@ import {
   DoorOpen,
   LogOut,
   Sun,
+  ConciergeBell,
+  CalendarCheck,
+  WalletCards,
+  ClipboardCheck,
+  Building2,
+  UserCheck,
+  CalendarPlus,
   Moon,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth.js";
@@ -35,7 +42,7 @@ import PageTransition from "./PageTransition.jsx";
 const NAV_ICONS = {
   dashboard: LayoutDashboard,
   overview: Home,
-  checkIn: DoorOpen,
+  checkIn: UserCheck,
   checkOut: LogOut,
   reservations: ClipboardList,
   calendar: CalendarDays,
@@ -52,13 +59,16 @@ const NAV_ICONS = {
   employees: UserCog,
   users: Users,
   settings: Settings,
+  checkInGuest: DoorOpen,
+  reservationGuest: CalendarPlus,
 };
 
 const GROUP_ICONS = {
-  frontOffice: BriefcaseBusiness,
-  operations: ClipboardList,
-  finance: CreditCard,
-  administration: Settings,
+  frontOffice: ConciergeBell,
+  reservations: CalendarCheck,
+  finance: WalletCards,
+  operations: ClipboardCheck,
+  administration: Building2,
 };
 
 function isPathActive(pathname, to) {
@@ -128,7 +138,7 @@ function SidebarLink({ item, collapsed, onNavigate }) {
             `}
           >
             <Icon
-              size={17}
+              size={18}
               strokeWidth={isActive ? 2.3 : 1.9}
             />
           </motion.span>

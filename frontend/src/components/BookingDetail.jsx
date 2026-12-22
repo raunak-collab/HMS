@@ -66,8 +66,8 @@ function GroupRoomCard({
 
   return (
     <div
-      className={`rounded-xl border p-4 ${isCurrent
-        ? "border-(--hotel-primary) bg-(--surface-muted)"
+      className={`hms-detail-hover rounded-xl border p-4 ${isCurrent
+        ? "hms-detail-selected"
         : "border-(--border) bg-(--surface)"
         }`}
     >
@@ -84,7 +84,7 @@ function GroupRoomCard({
         <div className="flex flex-col items-end gap-2">
           <Badge status={item.booking_status} />
           {isCurrent && (
-            <span className="text-[10px] font-bold uppercase tracking-wide text-(--hotel-primary)">
+            <span className="text-[10px] font-bold uppercase tracking-wide hms-detail-brand-text">
               Current booking
             </span>
           )}
@@ -444,12 +444,18 @@ export default function BookingDetail({ bookingId, onClose, onChanged, onNavigat
         {/* Stay overview and account summary are the two primary work areas. */}
         <div className="grid gap-4 xl:grid-cols-[1.05fr_0.95fr]">
           <Card title="Stay details">
-            <div className="relative mb-5 overflow-hidden rounded-2xl border border-brand-100 bg-linear-to-br from-brand-50 via-(--surface) to-(--surface-muted) p-4 sm:p-5">
-              <div className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-brand-100/50 blur-2xl" />
+            <div className="hms-detail-brand relative mb-5 overflow-hidden p-4 sm:p-5">
+              <div
+                className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full blur-3xl"
+                style={{
+                  background:
+                    "color-mix(in srgb, var(--hotel-accent) 24%, transparent)",
+                }}
+              />
 
               <div className="relative flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand-700">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] hms-detail-brand-text">
                     Booking overview
                   </p>
 
@@ -463,14 +469,14 @@ export default function BookingDetail({ bookingId, onClose, onChanged, onNavigat
                 </div>
 
                 <div className="relative flex flex-col items-end gap-2">
-                  <span className="rounded-lg border border-(--border) bg-(--surface)/80 px-3 py-1.5 text-xs font-bold tabular-nums text-(--text-secondary)">
+                  <span className="rounded-lg border hms-detail-brand-border bg-(--surface-raised) px-3 py-1.5 text-xs font-bold tabular-nums text-(--text-secondary)">
                     BKG-{String(b.display_booking_number).padStart(3, "0")}
                   </span>
                   <Badge status={status} />
                 </div>
               </div>
 
-              <div className="relative mt-5 grid grid-cols-2 gap-3 border-t border-brand-100/80 pt-4">
+              <div className="relative mt-5 grid grid-cols-2 gap-3 border-t hms-detail-brand-border pt-4">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-(--text-secondary)">
                     Check in
@@ -580,11 +586,12 @@ export default function BookingDetail({ bookingId, onClose, onChanged, onNavigat
               </Detail>
             </div>
             {b.special_request && (
-              <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <div className="hms-detail-soft mt-3 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-(--text-muted)">
                   Special request
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-(--text-primary)">
                   {b.special_request}
                 </p>
               </div>
@@ -662,7 +669,7 @@ export default function BookingDetail({ bookingId, onClose, onChanged, onNavigat
                   )}
                   <Detail label="Invoice total" strong>{money(b.invoice.grand_total)}</Detail>
                   {b.invoice_stale && (
-                    <p className="my-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
+                    <p className="hms-detail-warning my-3 px-3 py-3 text-xs leading-5">
                       A food order was placed after this invoice was raised, so the
                       subtotal, GST and total above do not include it — Room and
                       Food and extras are current, but the invoice total is not.
@@ -672,48 +679,59 @@ export default function BookingDetail({ bookingId, onClose, onChanged, onNavigat
                   )}
                 </>
               ) : (
-                <p className="my-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-xs leading-5 text-slate-600">
+                <p className="hms-detail-soft my-3 px-3 py-3 text-xs leading-5 text-(--text-secondary)">
                   No invoice raised yet, so the total below is a running estimate
                   and does not include tax.
                 </p>
               )}
 
               <div className="my-3 border-t border-dashed border-slate-200" />
-              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white shadow-lg shadow-slate-950/10 sm:p-5">
+              <div className="hms-detail-payment p-4 sm:p-5">
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-(--text-secondary)">
                     Payment overview
                   </p>
-                  <span className="rounded-full border border-white/10 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-slate-300">
+
+                  <span className="rounded-full border border-(--border) bg-(--surface-raised) px-2.5 py-1 text-[10px] font-semibold text-(--text-secondary)">
                     Live account
                   </span>
                 </div>
 
                 <div className="mt-5 space-y-3">
                   <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="text-slate-400">Payable</span>
-                    <span className="font-semibold tabular-nums text-white">{money(b.payable)}</span>
+                    <span className="text-(--text-secondary)">Payable</span>
+                    <span className="font-semibold tabular-nums text-(--text-primary)">
+                      {money(b.payable)}
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="text-slate-400">Paid</span>
-                    <span className="font-semibold tabular-nums text-emerald-300">{money(b.paid)}</span>
+                    <span className="text-(--text-secondary)">Paid</span>
+                    <span className="font-semibold tabular-nums hms-detail-success">
+                      {money(b.paid)}
+                    </span>
                   </div>
 
                   {Number(b.refunded) > 0 && (
                     <div className="flex items-center justify-between gap-3 text-sm">
-                      <span className="text-slate-400">Refunded</span>
-                      <span className="font-semibold tabular-nums text-amber-300">{money(b.refunded)}</span>
+                      <span className="text-(--text-secondary)">Refunded</span>
+                      <span className="font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                        {money(b.refunded)}
+                      </span>
                     </div>
                   )}
                 </div>
 
-                <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-4">
+                <div className="mt-4 flex items-center justify-between gap-3 border-t border-(--border) pt-4">
                   <div>
-                    <p className="text-xs font-semibold text-slate-300">Balance due</p>
-                    <p className="mt-0.5 text-[10px] text-slate-500">Remaining amount</p>
+                    <p className="text-xs font-semibold text-(--text-primary)">Balance due</p>
+                    <p className="mt-0.5 text-[10px] text-(--text-muted)">Remaining amount</p>
                   </div>
-                  <span className={`text-xl font-extrabold tabular-nums tracking-tight ${owes ? "text-rose-300" : "text-emerald-300"}`}>
+
+                  <span className={`text-xl font-extrabold tabular-nums tracking-tight ${owes
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                    }`}>
                     {money(b.balance)}
                   </span>
                 </div>
@@ -1002,7 +1020,7 @@ function AdditionalChargesCard({
         )}
 
         {booking.invoice && (
-          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <p className="hms-detail-warning mt-3 px-3 py-2 text-xs">
             An invoice has already been generated. Additional charges can no longer be changed.
           </p>
         )}
@@ -1372,7 +1390,7 @@ function RefundForm({ payment, onClose, onSaved }) {
           <Input value={reason} onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. Guest cancelled after payment" required />
         </Field>
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
+        <p className="hms-detail-warning px-3 py-3 text-xs leading-5">
           This refunds the full amount. Partial refunds are not supported -
           record a new payment for any difference instead.
         </p>
@@ -1436,11 +1454,13 @@ function PaymentForm({ booking, onClose, onSaved }) {
       <form onSubmit={submit} className="space-y-4">
         <ErrorBanner message={error} />
 
-        <div className="rounded-xl border border-slate-200 bg-slate-950 p-4 text-white">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-300">
+        <div className="hms-detail-brand p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-(--text-secondary)">
             Outstanding balance
           </p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{money(booking.balance)}</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-(--text-primary)">
+            {money(booking.balance)}
+          </p>
         </div>
 
         <Field label="Amount" required
@@ -1551,8 +1571,10 @@ function InvoiceForm({ booking, onClose, onSaved }) {
             {Number(p.discount) > 0 && (
               <Detail label="Discount">− {money(p.discount)}</Detail>
             )}
-            <div className="mt-3 rounded-xl bg-slate-950 px-4 py-3 text-white">
-              <Detail label="Grand total" >{money(p.grand_total)}</Detail>
+            <div className="hms-detail-brand mt-3 px-4 py-3">
+              <Detail label="Grand total">
+                {money(p.grand_total)}
+              </Detail>
             </div>
             <p className="mt-3 text-xs leading-5 text-slate-500">
               Calculated by the server in exact decimal. Once raised, the

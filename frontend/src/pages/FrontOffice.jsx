@@ -126,7 +126,7 @@ function SectionHeading({ eyebrow, title, description, icon: Icon }) {
 
       <div className="min-w-0">
         {eyebrow && (
-          <p className="text-[9px] font-extrabold uppercase tracking-[0.17em] text-(--hotel-primary)">
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.17em] text-(--hotel-primary)">
             {eyebrow}
           </p>
         )}
@@ -235,11 +235,11 @@ export default function FrontOffice() {
               </span>
             </div>
 
-            <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+            <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-white! sm:text-4xl">
               Front Desk
             </h1>
 
-            <p className="mt-3 max-w-xl text-sm leading-7 text-white/75 sm:text-[15px]">
+            <p className="mt-3 max-w-xl text-sm leading-7 text-white/75! sm:text-[15px]">
               Manage reservations, room availability and the complete guest
               journey from one unified workspace.
             </p>
@@ -260,7 +260,7 @@ export default function FrontOffice() {
           {/* Occupancy panel */}
           <div className="w-full rounded-2xl border border-white/20 bg-white/10 p-5 shadow-lg backdrop-blur-xl lg:max-w-[250px]">
             <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-semibold text-white/75">
+              <p className="text-xs font-semibold text-white/75!">
                 Current occupancy
               </p>
               <BedDouble size={18} className="text-white/80" />
@@ -286,7 +286,7 @@ export default function FrontOffice() {
               />
             </div>
 
-            <p className="mt-3 text-[11px] font-medium text-white/70">
+            <p className="mt-3 text-[11px] font-medium text-white/70!">
               {occupied} of {totalRooms} rooms occupied
             </p>
           </div>

@@ -131,39 +131,99 @@ export async function createPayment(data, actor = null, hotelId) {
 }
 
 export async function listPayments(query = {}, hotelId) {
-  const { rows } = await pool.query(
-    `SELECT p.payment_id, p.booking_id, p.amount, p.payment_method,
-            p.payment_status, p.transaction_id, p.paid_at,
-            p.status_changed_at, p.status_reason,
-            g.full_name AS guest_name, r.room_number,
-            u.full_name AS recorded_by_name
-       FROM payments p
-       JOIN bookings b
-         ON b.booking_id = p.booking_id
-        AND b.hotel_id = p.hotel_id
-       JOIN guests g
-         ON g.guest_id = b.guest_id
-        AND g.hotel_id = b.hotel_id
-       JOIN rooms r
-         ON r.room_id = b.room_id
-        AND r.hotel_id = b.hotel_id
-       LEFT JOIN users u
-         ON u.user_id = p.recorded_by
-        AND u.hotel_id = p.hotel_id
-      WHERE p.hotel_id = $1
-        AND ($2::int IS NULL OR p.booking_id = $2)
-        AND ($3::text IS NULL OR p.payment_status = $3)
-        AND ($4::text IS NULL OR p.payment_method = $4)
-      ORDER BY p.paid_at DESC, p.payment_id DESC`,
-    [
-      hotelId,
-      query.booking_id ? Number(query.booking_id) : null,
-      query.payment_status || null,
-      query.payment_method || null,
-    ]
+  const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
+  const limit = Math.min(
+    100,
+    Math.max(1, Number.parseInt(query.limit, 10) || 50),
   );
+  const offset = (page - 1) * limit;
 
-  return rows;
+  const search = String(query.search || "").trim();
+  const searchTerm = `%${search}%`;
+
+  const filters = `
+    WHERE p.hotel_id = $1
+      AND ($2::int IS NULL OR p.booking_id = $2)
+      AND ($3::text IS NULL OR p.payment_status = $3)
+      AND ($4::text IS NULL OR p.payment_method = $4)
+      AND (
+        $5 = ''
+        OR g.full_name ILIKE $6
+        OR r.room_number::text ILIKE $6
+        OR p.booking_id::text ILIKE $6
+        OR p.payment_id::text ILIKE $6
+        OR COALESCE(p.transaction_id, '') ILIKE $6
+        OR p.payment_method ILIKE $6
+        OR p.payment_status ILIKE $6
+      )
+  `;
+
+  const joins = `
+    FROM payments p
+    JOIN bookings b
+      ON b.booking_id = p.booking_id
+     AND b.hotel_id = p.hotel_id
+    JOIN guests g
+      ON g.guest_id = b.guest_id
+     AND g.hotel_id = b.hotel_id
+    JOIN rooms r
+      ON r.room_id = b.room_id
+     AND r.hotel_id = b.hotel_id
+    LEFT JOIN users u
+      ON u.user_id = p.recorded_by
+     AND u.hotel_id = p.hotel_id
+  `;
+
+  const values = [
+    hotelId,
+    query.booking_id ? Number(query.booking_id) : null,
+    query.payment_status || null,
+    query.payment_method || null,
+    search,
+    searchTerm,
+  ];
+
+  const [{ rows }, { rows: countRows }] = await Promise.all([
+    pool.query(
+      `SELECT
+         p.payment_id,
+         p.booking_id,
+         p.amount,
+         p.payment_method,
+         p.payment_status,
+         p.transaction_id,
+         p.paid_at,
+         p.status_changed_at,
+         p.status_reason,
+         g.full_name AS guest_name,
+         r.room_number,
+         u.full_name AS recorded_by_name
+       ${joins}
+       ${filters}
+       ORDER BY p.paid_at DESC, p.payment_id DESC
+       LIMIT $7 OFFSET $8`,
+      [...values, limit, offset],
+    ),
+
+    pool.query(
+      `SELECT COUNT(*)::int AS total
+       ${joins}
+       ${filters}`,
+      values,
+    ),
+  ]);
+
+  const total = countRows[0]?.total ?? 0;
+
+  return {
+    data: rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    },
+  };
 }
 
 export async function getPayment(paymentId, hotelId) {
