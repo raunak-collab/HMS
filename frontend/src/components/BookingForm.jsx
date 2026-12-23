@@ -36,7 +36,6 @@ function getRoomBatchSize() {
 }
 
 export function BookingForm({
-    onClose,
     checkIn = false,
     onSaved,
     type = "Reservation",

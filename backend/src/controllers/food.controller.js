@@ -3,10 +3,11 @@ import { idParam } from "../validators/common.js";
 import {
   validateCreateOrder,
   validateOrderStatus,
+  validateOrderListQuery,
 } from "../validators/food.validator.js";
 
 export async function list(req, res) {
-  res.json(await food.listOrders(req.query, req.user.hotel_id));
+  res.json(await food.listOrders(validateOrderListQuery(req.query), req.user.hotel_id));
 }
 
 export async function getOne(req, res) {

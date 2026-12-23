@@ -1,4 +1,3 @@
-
 /**
  * §33  Inventory.
  *
@@ -11,9 +10,15 @@
  *  - Stock moves by a DELTA with a REQUIRED reason, and every change is
  *    recorded. "Why did we lose forty towels" now has an answer.
  */
-import { useState } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from "react";
 import { useResource, useMutation } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
+import { api } from "../lib/api.js";
 import { dateTime } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
@@ -29,7 +34,302 @@ import {
   Table,
   Textarea,
 } from "../components/ui.jsx";
-import { AlertTriangle, Boxes, Package, Plus, ShieldCheck } from "lucide-react";
+import {
+  AlertTriangle,
+  Boxes,
+  Package,
+  Plus,
+  ShieldCheck,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  X,
+} from "lucide-react";
+
+const INVENTORY_PAGE_SIZE = 30;
+const INVENTORY_DEBOUNCE_MS = 350;
+const INVENTORY_CACHE_TTL = 40 * 1000;
+const INVENTORY_MAX_CACHE = 30;
+
+function normalizeInventoryResponse(response, page) {
+  if (Array.isArray(response)) {
+    return {
+      data: response,
+      meta: {
+        page,
+        limit: INVENTORY_PAGE_SIZE,
+        total: response.length,
+        pages: 1,
+      },
+    };
+  }
+
+  const data = Array.isArray(response?.data)
+    ? response.data
+    : [];
+
+  const meta = response?.meta ?? {};
+
+  return {
+    data,
+    meta: {
+      page: Number(meta.page) || page,
+      limit: Number(meta.limit) || INVENTORY_PAGE_SIZE,
+      total: Number(meta.total) || 0,
+      pages: Number(meta.pages) || 0,
+    },
+  };
+}
+
+function useInventoryItems({ onlyLow }) {
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+
+  const [result, setResult] = useState({
+    data: [],
+    meta: {
+      page: 1,
+      limit: INVENTORY_PAGE_SIZE,
+      total: 0,
+      pages: 0,
+    },
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const cacheRef = useRef(new Map());
+  const inFlightRef = useRef(new Map());
+  const controllersRef = useRef(new Map());
+  const requestIdRef = useRef(0);
+
+  const filterKey = JSON.stringify({
+    low_stock: onlyLow,
+    search: debouncedSearch.trim(),
+  });
+
+  // Debounce search and return to the first page only after typing settles.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput);
+      setPage(1);
+    }, INVENTORY_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const getCachedPage = useCallback((key) => {
+    const cache = cacheRef.current;
+    const entry = cache.get(key);
+
+    if (!entry) return null;
+
+    if (Date.now() - entry.time > INVENTORY_CACHE_TTL) {
+      cache.delete(key);
+      return null;
+    }
+
+    // Refresh LRU position.
+    cache.delete(key);
+    cache.set(key, entry);
+
+    return entry.value;
+  }, []);
+
+  const saveCachedPage = useCallback((key, value) => {
+    const cache = cacheRef.current;
+
+    cache.delete(key);
+    cache.set(key, {
+      value,
+      time: Date.now(),
+    });
+
+    while (cache.size > INVENTORY_MAX_CACHE) {
+      const oldestKey = cache.keys().next().value;
+      cache.delete(oldestKey);
+    }
+  }, []);
+
+  const abortAll = useCallback(() => {
+    for (const controller of controllersRef.current.values()) {
+      controller.abort();
+    }
+
+    controllersRef.current.clear();
+    inFlightRef.current.clear();
+  }, []);
+
+  const requestPage = useCallback(
+    async (targetPage, targetFilterKey, targetOnlyLow, targetSearch) => {
+      const cacheKey = `${targetFilterKey}:page:${targetPage}`;
+
+      const cached = getCachedPage(cacheKey);
+
+      if (cached) {
+        return cached;
+      }
+
+      const existingRequest = inFlightRef.current.get(cacheKey);
+
+      if (existingRequest) {
+        return existingRequest;
+      }
+
+      const controller = new AbortController();
+
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: String(INVENTORY_PAGE_SIZE),
+      });
+
+      if (targetOnlyLow) {
+        params.set("low_stock", "true");
+      }
+
+      if (targetSearch.trim()) {
+        params.set("search", targetSearch.trim());
+      }
+
+      const request = api
+        .get(`/inventory?${params.toString()}`, {
+          signal: controller.signal,
+        })
+        .then((response) => {
+          const normalized = normalizeInventoryResponse(
+            response.data,
+            targetPage
+          );
+
+          saveCachedPage(cacheKey, normalized);
+          return normalized;
+        })
+        .finally(() => {
+          // Do not let an older request remove a newer request's entry.
+          if (inFlightRef.current.get(cacheKey) === request) {
+            inFlightRef.current.delete(cacheKey);
+          }
+
+          if (controllersRef.current.get(cacheKey) === controller) {
+            controllersRef.current.delete(cacheKey);
+          }
+        });
+
+      inFlightRef.current.set(cacheKey, request);
+      controllersRef.current.set(cacheKey, controller);
+
+      // Attach the signal to the request's rejection path.
+      return request.catch((err) => {
+        if (controller.signal.aborted) {
+          throw err;
+        }
+
+        throw err;
+      });
+    },
+    [getCachedPage, saveCachedPage]
+  );
+
+  // Cancel requests belonging to the previous filter combination.
+  useEffect(() => {
+    abortAll();
+
+    return () => {
+      abortAll();
+    };
+  }, [filterKey, abortAll]);
+
+  // Load the selected page and prefetch only the immediate next page.
+  useEffect(() => {
+    let active = true;
+    const requestId = ++requestIdRef.current;
+
+    setLoading(true);
+    setError("");
+
+    const currentSearch = debouncedSearch.trim();
+
+    requestPage(
+      page,
+      filterKey,
+      onlyLow,
+      currentSearch
+    )
+      .then((response) => {
+        if (!active || requestId !== requestIdRef.current) return;
+
+        setResult(response);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!active || requestId !== requestIdRef.current) return;
+
+        if (
+          err?.code === "ERR_CANCELED" ||
+          err?.name === "CanceledError"
+        ) {
+          return;
+        }
+
+        setError(
+          err?.response?.data?.message ||
+          err?.message ||
+          "Unable to load inventory."
+        );
+
+        setLoading(false);
+      });
+
+    // Prefetch only the next page, never the entire result set.
+    requestPage(
+      page + 1,
+      filterKey,
+      onlyLow,
+      currentSearch
+    ).catch(() => {
+      // Prefetch errors should not interrupt the current page.
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    page,
+    filterKey,
+    onlyLow,
+    debouncedSearch,
+    refreshKey,
+    requestPage,
+  ]);
+
+  const reload = useCallback(() => {
+    abortAll();
+    cacheRef.current.clear();
+    setRefreshKey((value) => value + 1);
+  }, [abortAll]);
+
+  const clearFilters = useCallback(() => {
+    setSearchInput("");
+    setDebouncedSearch("");
+    setPage(1);
+  }, []);
+
+  return {
+    data: result.data,
+    meta: result.meta,
+    page,
+    loading,
+    error,
+    searchInput,
+    setSearchInput,
+    setPage,
+    clearFilters,
+    reload,
+  };
+}
 
 export default function Inventory() {
   const { role } = useAuth();
@@ -37,14 +337,26 @@ export default function Inventory() {
   const canEdit = ["Admin", "Manager", "Housekeeping"].includes(role);
 
   const [onlyLow, setOnlyLow] = useState(false);
-  const items = useResource(`/inventory${onlyLow ? "?low_stock=true" : ""}`);
+
+  const items = useInventoryItems({
+    onlyLow,
+  });
 
   const [adjusting, setAdjusting] = useState(null);
   const [editing, setEditing] = useState(null);
   const [history, setHistory] = useState(null);
   const [notice, setNotice] = useState("");
 
-  const lowCount = (items.data ?? []).filter((i) => i.needs_reorder).length;
+  // This count represents the currently loaded page.
+  // The needs_reorder decision itself remains server-owned.
+  const lowCount = items.data.filter((item) => item.needs_reorder).length;
+  // Server-owned needs_reorder flag controls priority.
+  // Stable sort keeps the original order within each group.
+  const displayItems = [...items.data].sort(
+    (a, b) =>
+      Number(Boolean(b.needs_reorder)) -
+      Number(Boolean(a.needs_reorder))
+  );
 
   const columns = [
     {
@@ -92,10 +404,19 @@ export default function Inventory() {
     },
     {
       key: "needs_reorder",
-      header: "",
+      header: "Stock alert",
       nowrap: true,
       render: (i) =>
-        i.needs_reorder ? <Badge tone="red">Reorder</Badge> : null,
+        i.needs_reorder ? (
+          <Badge tone="red">
+            <span className="inline-flex items-center gap-1">
+              <AlertTriangle size={12} />
+              Reorder
+            </span>
+          </Badge>
+        ) : (
+          <span className="text-sm text-(--text-muted)">Healthy</span>
+        ),
     },
     {
       key: "status",
@@ -144,7 +465,7 @@ export default function Inventory() {
   return (
     <div className="space-y-6">
 
-      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
+      <div className="hms-premium-surface relative isolate overflow-hidden rounded-2xl p-5 shadow-(--shadow-card) sm:p-6">
         <div
           className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full blur-3xl"
           style={{
@@ -196,6 +517,43 @@ export default function Inventory() {
       </div>
 
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          {
+            label: "Inventory records",
+            value: items.meta.total,
+            note: "Matching the current filters",
+            icon: <Package size={18} />,
+          },
+          {
+            label: "Low stock on this page",
+            value: lowCount,
+            note: "Based on server reorder flags",
+            icon: <AlertTriangle size={18} />,
+          },
+          {
+            label: "Within stock level",
+            value: Math.max(0, items.data.length - lowCount),
+            note: "Loaded items above reorder level",
+            icon: <ShieldCheck size={18} />,
+          },
+        ].map((metric) => (
+          <div
+            key={metric.label}
+            className="hms-card hms-interactive flex items-center justify-between gap-3 rounded-2xl p-4"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-(--text-secondary)">{metric.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-(--text-primary)">{metric.value}</p>
+              <p className="mt-1 text-[11px] text-(--text-muted)">{metric.note}</p>
+            </div>
+            <div className="hms-form-brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+              {metric.icon}
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Display the result of a successful stock adjustment. */}
       {notice && (
         <div
@@ -218,31 +576,90 @@ export default function Inventory() {
         </div>
       )}
 
+
       {/* Low stock warning is based entirely on the server's needs_reorder flag. */}
       {lowCount > 0 && !onlyLow && (
-        <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-700">
-              <AlertTriangle size={20} strokeWidth={1.8} />
+        <div className="
+    relative isolate overflow-hidden
+    flex flex-col gap-4
+    rounded-2xl border border-red-300
+    bg-linear-to-r from-red-50 via-rose-50 to-orange-50
+    p-4 shadow-sm
+    sm:flex-row sm:items-center sm:justify-between sm:p-5
+    dark:border-red-500/40
+    dark:from-red-950/70 dark:via-rose-950/50 dark:to-orange-950/30
+  ">
+          {/* Warning glow */}
+          <div
+            aria-hidden="true"
+            className="
+        pointer-events-none absolute -right-10 -top-12
+        h-40 w-40 rounded-full
+        bg-red-400/20 blur-3xl
+        dark:bg-red-500/15
+      "
+          />
+
+          <div className="relative flex min-w-0 items-start gap-3.5">
+            <span className="
+        flex h-12 w-12 shrink-0 items-center justify-center
+        rounded-xl border border-red-300!
+        bg-red-100! text-red-700!
+        shadow-sm
+        dark:border-red-500/40!
+        dark:bg-red-500/20! dark:text-red-300!
+      ">
+              <AlertTriangle size={23} strokeWidth={2.2} />
             </span>
-            <div>
-              <p className="text-sm font-semibold text-red-900">
-                Low stock alert
-              </p>
-              <p className="mt-1 text-sm text-red-800">
-                {lowCount} item{lowCount === 1 ? " is" : "s are"} at or below
-                the reorder level.
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="
+            text-sm font-extrabold tracking-tight
+            text-red-950! dark:text-red-200!
+          ">
+                  Low stock alert
+                </p>
+
+                <span className="
+            inline-flex items-center gap-1.5
+            rounded-full border border-red-300
+            bg-red-100 px-2.5 py-1
+            text-[10px] font-extrabold uppercase tracking-wider
+            text-red-800!
+            dark:border-red-500/40!
+            dark:bg-red-500/20 dark:text-red-200!
+          ">
+                  <span className="h-1.5 w-1.5 rounded-full bg-red-600! dark:bg-red-400!" />
+                  Action required
+                </span>
+              </div>
+
+              <p className="
+          mt-1.5 text-sm font-medium leading-relaxed
+          text-red-900! dark:text-red-200/90!
+        ">
+                <span className="font-extrabold tabular-nums">
+                  {lowCount}
+                </span>{" "}
+                low-stock item{lowCount === 1 ? "" : "s"} on this page.
+                Please review stock levels and arrange replenishment.
               </p>
             </div>
           </div>
 
-          <Button
-            size="sm"
-            variant="danger"
-            onClick={() => setOnlyLow(true)}
-          >
-            Show low stock
-          </Button>
+          <div className="relative shrink-0">
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => setOnlyLow(true)}
+            >
+              <span className="flex items-center gap-2">
+                View low stock
+                <icon name="arrow-right" size="14" />
+              </span>
+            </Button>
+          </div>
         </div>
       )}
 
@@ -253,7 +670,10 @@ export default function Inventory() {
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => setOnlyLow(false)}
+              onClick={() => {
+                setOnlyLow(false);
+                items.setPage(1);
+              }}
             >
               Show all items
             </Button>
@@ -261,27 +681,149 @@ export default function Inventory() {
         }
       >
         <div className="space-y-4">
-          <ErrorBanner
-            message={items.error}
-            onRetry={items.reload}
-          />
+          {/* Search and filters */}
+          <div className="rounded-2xl border border-(--border) bg-(--surface-muted)/60 p-3 sm:p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 
-          {items.loading ? (
-            <div className="flex min-h-48 items-center justify-center">
-              <Spinner label="Loading inventory..." />
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  size={17}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)"
+                />
+
+                <Input
+                  value={items.searchInput}
+                  onChange={(e) => items.setSearchInput(e.target.value)}
+                  placeholder="Search item, supplier or unit..."
+                  className="w-full pl-10"
+                />
+
+                {items.searchInput && (
+                  <button
+                    type="button"
+                    onClick={items.clearFilters}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-(--text-muted) transition hover:bg-(--surface-muted) hover:text-(--text-primary)"
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={items.clearFilters}
+                  disabled={!items.searchInput && !onlyLow}
+                >
+                  Clear filters
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={items.reload}
+                  disabled={items.loading}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <RefreshCw
+                      size={14}
+                      className={items.loading ? "animate-spin" : ""}
+                    />
+                    Refresh
+                  </span>
+                </Button>
+              </div>
             </div>
-          ) : (
-            <Table
-              columns={columns}
-              rows={items.data ?? []}
-              keyOf={(i) => i.item_id}
-              empty={
-                onlyLow
-                  ? "Everything is above its reorder level."
-                  : "No inventory items yet."
-              }
+
+            {/* Result information */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 py-4">
+                <span className="text-sm font-semibold text-(--text-primary)">
+                  {items.meta.total} items
+                </span>
+
+                {lowCount > 0 && (
+                  <Badge tone="red">
+                    {lowCount} need reorder
+                  </Badge>
+                )}
+              </div>
+
+              <span className="text-xs font-medium text-(--text-muted)">
+                Showing {items.data.length} of {items.meta.total}
+              </span>
+            </div>
+
+            <ErrorBanner
+              message={items.error}
+              onRetry={items.reload}
             />
-          )}
+
+            {items.loading ? (
+              <div className="flex min-h-48 items-center justify-center">
+                <Spinner label="Loading inventory..." />
+              </div>
+            ) : (
+              <>
+                <Table
+                  columns={columns}
+                  rows={displayItems}
+                  keyOf={(i) => i.item_id}
+                  empty={
+                    items.searchInput.trim()
+                      ? "No inventory items match your search."
+                      : onlyLow
+                        ? "Everything is above its reorder level."
+                        : "No inventory items yet."
+                  }
+                />
+
+                {/* Previous / Next pagination */}
+                <div className="flex flex-col gap-3 border-t border-(--border) pt-4 sm:flex-row sm:items-center sm:justify-between">
+
+                  <p className="text-sm text-(--text-secondary)">
+                    Page {items.page} of {Math.max(1, items.meta.pages)}
+                  </p>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={items.loading || items.page <= 1}
+                      onClick={() => {
+                        items.setPage((current) => Math.max(1, current - 1));
+                      }}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <ChevronLeft size={15} />
+                        Previous
+                      </span>
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={
+                        items.loading ||
+                        items.meta.pages === 0 ||
+                        items.page >= items.meta.pages
+                      }
+                      onClick={() => {
+                        items.setPage((current) => current + 1);
+                      }}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        Next
+                        <ChevronRight size={15} />
+                      </span>
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </Card>
 

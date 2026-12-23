@@ -12,6 +12,7 @@
 import { pool } from "../config/db.js";
 import { notFoundError, conflict, badRequest } from "../middleware/error.js";
 import { resolveOrderableItem } from "./menu.service.js";
+import { pagination } from "../utils/sql.js";
 
 export async function createOrder(data, hotelId) {
   const client = await pool.connect();
@@ -37,7 +38,7 @@ export async function createOrder(data, hotelId) {
     if (booking[0].booking_status !== "CheckedIn") {
       throw conflict(
         `Food can only be ordered against a CheckedIn booking; ` +
-          `this one is ${booking[0].booking_status}.`,
+        `this one is ${booking[0].booking_status}.`,
       );
     }
 
@@ -119,67 +120,115 @@ export async function createOrder(data, hotelId) {
 }
 
 
+/**
+ * Paginated restaurant order history. The default date is the database's
+ * CURRENT_DATE; timezone-aware hotel boundaries are intentionally deferred.
+ * display_order_number is assigned before filters, keeping ORD numbers stable.
+ */
 export async function listOrders(query = {}, hotelId) {
-  const { rows } = await pool.query(
-    `
-    WITH numbered_orders AS (
-      SELECT
-        fo.order_id,
-        fo.hotel_id,
-        ROW_NUMBER() OVER (
-          PARTITION BY fo.hotel_id
-          ORDER BY fo.order_id ASC
-        )::int AS display_order_number
-      FROM food_orders fo
-      WHERE fo.hotel_id = $3
+  const { page, limit, offset } = pagination(query);
+  const search = query.search?.trim() || null;
+  const pattern = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : null;
+  const orderNumber = search
+    ? /^(?:ord-?)?0*(\d{1,15})$/i.exec(search)
+    : null;
+  const orderNumberValue = orderNumber ? Number(orderNumber[1]) : null;
+
+
+  const filters = `
+  WHERE fo.hotel_id = $1
+    AND ($2::text IS NULL OR fo.status = $2)
+    AND ($3::int IS NULL OR fo.booking_id = $3)
+
+    AND (
+      -- Explicit date: only that selected date
+      (
+        $4::date IS NOT NULL
+        AND fo.order_time >= $4::date::timestamp
+        AND fo.order_time < ($4::date + INTERVAL '1 day')::timestamp
+      )
+
+      OR
+
+      -- Search without date: search all historical orders
+      (
+        $4::date IS NULL
+        AND $5::text IS NOT NULL
+      )
+
+      OR
+
+      -- No search and no date: today's orders only
+      (
+        $4::date IS NULL
+        AND $5::text IS NULL
+        AND fo.order_time >= CURRENT_DATE::timestamp
+        AND fo.order_time < (CURRENT_DATE + INTERVAL '1 day')::timestamp
+      )
     )
-    SELECT
-      fo.order_id,
-      no.display_order_number,
-      fo.booking_id,
-      fo.room_id,
-      fo.order_time,
-      fo.total_amount,
-      fo.status,
-      r.room_number,
-      g.full_name AS guest_name,
-      COUNT(fi.item_id)::int AS item_count
+
+    AND (
+      $5::text IS NULL
+      OR g.full_name ILIKE $5 ESCAPE '\\'
+      OR r.room_number ILIKE $5 ESCAPE '\\'
+      OR ('ORD-' || LPAD(no.display_order_number::text, 3, '0')) ILIKE $5 ESCAPE '\\'
+      OR ($6::bigint IS NOT NULL AND no.display_order_number = $6::bigint)
+    )`;
+
+  const from = `
     FROM food_orders fo
-    JOIN numbered_orders no
-      ON no.order_id = fo.order_id
-     AND no.hotel_id = fo.hotel_id
-    JOIN rooms r
-      ON r.room_id = fo.room_id
-     AND r.hotel_id = fo.hotel_id
-    JOIN bookings b
-      ON b.booking_id = fo.booking_id
-     AND b.hotel_id = fo.hotel_id
-    JOIN guests g
-      ON g.guest_id = b.guest_id
-     AND g.hotel_id = b.hotel_id
-    LEFT JOIN food_order_items fi
-      ON fi.order_id = fo.order_id
-     AND fi.hotel_id = fo.hotel_id
-    WHERE fo.hotel_id = $3
-      AND ($1::text IS NULL OR fo.status = $1)
-      AND ($2::int IS NULL OR fo.booking_id = $2)
-    GROUP BY
-      fo.order_id,
-      no.display_order_number,
-      r.room_number,
-      g.full_name
-    ORDER BY fo.order_time DESC
-    `,
-    [
-      query.status || null,
-      query.booking_id ? Number(query.booking_id) : null,
-      hotelId,
-    ],
+    JOIN (
+      SELECT order_id, hotel_id,
+        ROW_NUMBER() OVER (PARTITION BY hotel_id ORDER BY order_id ASC)::int AS display_order_number
+      FROM food_orders
+      WHERE hotel_id = $1
+    ) no ON no.order_id = fo.order_id AND no.hotel_id = fo.hotel_id
+    JOIN rooms r ON r.room_id = fo.room_id AND r.hotel_id = fo.hotel_id
+    JOIN bookings b ON b.booking_id = fo.booking_id AND b.hotel_id = fo.hotel_id
+    JOIN guests g ON g.guest_id = b.guest_id AND g.hotel_id = b.hotel_id`;
+
+  const values = [
+    hotelId,
+    query.status ?? null,
+    query.booking_id ?? null,
+    query.date ?? null,
+    pattern,
+    orderNumberValue,
+  ];
+
+  const { rows: countRows } = await pool.query(
+    `SELECT COUNT(*)::int AS total ${from} ${filters}`,
+    values,
+  );
+  const total = countRows[0]?.total ?? 0;
+
+  const { rows } = await pool.query(
+    `SELECT
+       fo.order_id,
+       no.display_order_number,
+       fo.booking_id,
+       fo.room_id,
+       fo.order_time,
+       fo.total_amount,
+       fo.status,
+       r.room_number,
+       g.full_name AS guest_name,
+       COUNT(fi.item_id)::int AS item_count
+     ${from}
+     LEFT JOIN food_order_items fi
+       ON fi.order_id = fo.order_id AND fi.hotel_id = fo.hotel_id
+     ${filters}
+     GROUP BY fo.order_id, no.display_order_number, r.room_number, g.full_name
+     ORDER BY fo.order_time DESC, fo.order_id DESC
+     LIMIT $7 OFFSET $8`,
+    [...values, limit, offset],
   );
 
-  return rows;
+  return {
+    data: rows,
+    meta: { page, limit, total, pages: Math.ceil(total / limit) },
+  };
 }
-
 
 
 export async function getOrder(orderId, hotelId) {

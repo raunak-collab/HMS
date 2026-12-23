@@ -1,5 +1,4 @@
-
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import {
     Plus,
     Search,
@@ -15,6 +14,7 @@ import {
     Sparkles,
     X,
     Save,
+    ChevronDown,
 } from "lucide-react";
 
 import { useResource, useMutation } from "../hooks/useResource.js";
@@ -49,6 +49,8 @@ const CANCELLATION_TYPES = [
     ["Strict", "Strict"],
     ["NonRefundable", "Non-refundable"],
 ];
+
+const PAGE_SIZE = 20;
 
 const EMPTY_FORM = {
     name: "",
@@ -92,6 +94,7 @@ function getMonthRange() {
         const year = date.getFullYear();
         const month = String(date.getMonth() + 1).padStart(2, "0");
         const day = String(date.getDate()).padStart(2, "0");
+
         return `${year}-${month}-${day}`;
     };
 
@@ -112,44 +115,151 @@ function cancellationLabel(value) {
 }
 
 export default function RatePlans() {
-    const plans = useResource("/rate-plans", { initial: [] });
-    const { run, busy, error } = useMutation();
-
     const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
+
     const [roomFilter, setRoomFilter] = useState("All");
     const [statusFilter, setStatusFilter] = useState("All");
+
+    const [page, setPage] = useState(1);
+    const [loadedPlans, setLoadedPlans] = useState([]);
 
     const [editing, setEditing] = useState(null);
     const [seasonalPlan, setSeasonalPlan] = useState(null);
     const [notice, setNotice] = useState("");
 
-    const filteredPlans = useMemo(() => {
-        const rows = Array.isArray(plans.data) ? plans.data : [];
+    const lastAppliedKey = useRef("");
 
-        return rows.filter((plan) => {
-            const matchesSearch =
-                !search ||
-                `${plan.name} ${plan.code} ${plan.room_type}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase());
+    // Search debounce
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(search.trim());
+        }, 350);
 
-            const matchesRoom =
-                roomFilter === "All" || plan.room_type === roomFilter;
+        return () => clearTimeout(timer);
+    }, [search]);
 
-            const matchesStatus =
-                statusFilter === "All" ||
-                (statusFilter === "Active" && plan.is_active) ||
-                (statusFilter === "Inactive" && !plan.is_active);
+    // Reset pagination when search changes
+    useEffect(() => {
+        setPage(1);
+        lastAppliedKey.current = "";
+    }, [debouncedSearch]);
 
-            return matchesSearch && matchesRoom && matchesStatus;
+    const query = useMemo(() => {
+        const params = new URLSearchParams();
+
+        params.set("page", String(page));
+        params.set("limit", String(PAGE_SIZE));
+
+        if (debouncedSearch) {
+            params.set("search", debouncedSearch);
+        }
+
+        if (roomFilter !== "All") {
+            params.set("room_type", roomFilter);
+        }
+
+        if (statusFilter !== "All") {
+            params.set(
+                "is_active",
+                statusFilter === "Active" ? "true" : "false"
+            );
+        }
+
+        return params.toString();
+    }, [page, debouncedSearch, roomFilter, statusFilter]);
+
+    const requestPath = `/rate-plans?${query}`;
+
+    const plans = useResource(requestPath, {
+        initial: null,
+    });
+
+    const { run, busy, error } = useMutation();
+
+    const response =
+        plans.data && !Array.isArray(plans.data)
+            ? plans.data
+            : null;
+
+    const pageRows = Array.isArray(response?.data)
+        ? response.data
+        : [];
+
+    const meta = response?.meta || {
+        page,
+        limit: PAGE_SIZE,
+        total: 0,
+        pages: 0,
+    };
+
+    const summary = response?.summary || {
+        total: 0,
+        active: 0,
+        inactive: 0,
+    };
+
+    // Apply each successfully loaded page only once.
+    useEffect(() => {
+        if (plans.loading || plans.error || !response) return;
+
+        if (lastAppliedKey.current === requestPath) return;
+
+        lastAppliedKey.current = requestPath;
+
+        setLoadedPlans((current) => {
+            if (page === 1) {
+                return pageRows;
+            }
+
+            const existingIds = new Set(
+                current.map((item) => item.rate_plan_id)
+            );
+
+            const newRows = pageRows.filter(
+                (item) => !existingIds.has(item.rate_plan_id)
+            );
+
+            return [...current, ...newRows];
         });
-    }, [plans.data, search, roomFilter, statusFilter]);
+    }, [
+        plans.data,
+        plans.loading,
+        plans.error,
+        response,
+        requestPath,
+        page,
+    ]);
 
-    const activeCount = (plans.data || []).filter(
-        (plan) => plan.is_active
-    ).length;
+    const initialLoading = plans.loading && loadedPlans.length === 0;
+    const isUpdating = plans.loading && loadedPlans.length > 0;
 
-    const inactiveCount = (plans.data || []).length - activeCount;
+    const hasMore = page < Number(meta.pages || 0);
+
+    function changeRoomFilter(value) {
+        setRoomFilter(value);
+        setPage(1);
+        setLoadedPlans([]);
+        lastAppliedKey.current = "";
+    }
+
+    function changeStatusFilter(value) {
+        setStatusFilter(value);
+        setPage(1);
+        setLoadedPlans([]);
+        lastAppliedKey.current = "";
+    }
+
+    function refreshPlans() {
+        lastAppliedKey.current = "";
+        plans.reload();
+    }
+
+    function loadMore() {
+        if (!hasMore || plans.loading) return;
+
+        setPage((current) => current + 1);
+    }
 
     async function toggleStatus(plan) {
         const result = await run((client) =>
@@ -162,6 +272,11 @@ export default function RatePlans() {
             setNotice(
                 `${plan.name} ${plan.is_active ? "deactivated" : "activated"}.`
             );
+
+            setPage(1);
+            setLoadedPlans([]);
+            lastAppliedKey.current = "";
+
             plans.reload();
         }
     }
@@ -169,14 +284,19 @@ export default function RatePlans() {
     function handleSaved(message) {
         setEditing(null);
         setNotice(message);
+
+        setPage(1);
+        setLoadedPlans([]);
+        lastAppliedKey.current = "";
+
         plans.reload();
     }
 
     return (
-        <div className="mx-auto max-w-7xl space-y-6">
+        <div className="rate-plans-page mx-auto max-w-7xl space-y-6">
 
             {/* Page heading */}
-            <section className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-6 shadow-(--shadow-card) sm:p-8">
+            <section className="rate-plans-hero relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-6 shadow-(--shadow-card) sm:p-8">
                 <div
                     className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full blur-3xl"
                     style={{
@@ -199,7 +319,7 @@ export default function RatePlans() {
                         </div>
 
                         <div>
-                            <p className="text-xs font-semibold uppercase tracking-[0.15em] text-(--hotel-primary)">
+                            <p className="text-xs font-semibold uppercase tracking-[0.15em] text-(--hotel-primary)!">
                                 Revenue configuration
                             </p>
 
@@ -208,8 +328,8 @@ export default function RatePlans() {
                             </h1>
 
                             <p className="mt-2 max-w-xl text-sm leading-6 text-(--text-secondary)">
-                                Manage room pricing, meal inclusions, cancellation rules
-                                and seasonal rates from one place.
+                                Manage room pricing, meal inclusions, cancellation
+                                rules and seasonal rates from one place.
                             </p>
                         </div>
                     </div>
@@ -231,6 +351,7 @@ export default function RatePlans() {
                     className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
                 >
                     <span>{notice}</span>
+
                     <button
                         type="button"
                         onClick={() => setNotice("")}
@@ -247,14 +368,14 @@ export default function RatePlans() {
             <div className="grid gap-4 sm:grid-cols-3">
                 <SummaryCard
                     label="Total rate plans"
-                    value={(plans.data || []).length}
+                    value={summary.total}
                     icon={IndianRupee}
-                    description="Configured pricing options"
+                    description="Matching configured plans"
                 />
 
                 <SummaryCard
                     label="Active plans"
-                    value={activeCount}
+                    value={summary.active}
                     icon={ShieldCheck}
                     description="Available for selection"
                     tone="green"
@@ -262,35 +383,35 @@ export default function RatePlans() {
 
                 <SummaryCard
                     label="Inactive plans"
-                    value={inactiveCount}
+                    value={summary.inactive}
                     icon={Power}
                     description="Currently disabled"
                     tone="slate"
                 />
             </div>
 
-            {/* Rate plan listing */}
+            {/* Listing */}
             <Card
                 title="Your rate plans"
                 actions={
                     <Button
                         variant="secondary"
                         size="sm"
-                        onClick={plans.reload}
+                        onClick={refreshPlans}
                         disabled={plans.loading}
                     >
                         <RefreshCw
                             size={14}
                             className={plans.loading ? "animate-spin" : ""}
                         />
-                        Refresh
+                        {isUpdating ? "Refreshing..." : "Refresh"}
                     </Button>
                 }
             >
                 <div className="space-y-5">
 
                     {/* Filters */}
-                    <div className="grid gap-3 md:grid-cols-[minmax(220px,1fr)_180px_160px]">
+                    <div className="rate-plans-filters grid gap-3 md:grid-cols-[minmax(220px,1fr)_180px_160px]">
                         <div className="relative">
                             <Search
                                 size={16}
@@ -307,9 +428,12 @@ export default function RatePlans() {
 
                         <Select
                             value={roomFilter}
-                            onChange={(event) => setRoomFilter(event.target.value)}
+                            onChange={(event) =>
+                                changeRoomFilter(event.target.value)
+                            }
                         >
                             <option value="All">All room types</option>
+
                             {ROOM_TYPES.map((type) => (
                                 <option key={type} value={type}>
                                     {type}
@@ -319,7 +443,9 @@ export default function RatePlans() {
 
                         <Select
                             value={statusFilter}
-                            onChange={(event) => setStatusFilter(event.target.value)}
+                            onChange={(event) =>
+                                changeStatusFilter(event.target.value)
+                            }
                         >
                             <option value="All">All statuses</option>
                             <option value="Active">Active</option>
@@ -327,42 +453,107 @@ export default function RatePlans() {
                         </Select>
                     </div>
 
-                    {plans.loading ? (
-                        <div className="flex min-h-52 items-center justify-center">
+                    {initialLoading ? (
+                        <div className="flex min-h-64 items-center justify-center">
                             <Spinner label="Loading rate plans..." />
                         </div>
-                    ) : plans.error ? (
-                        <ErrorBanner
-                            message={plans.error}
-                            onRetry={plans.reload}
-                        />
-                    ) : filteredPlans.length === 0 ? (
-                        <EmptyState
-                            message={
-                                plans.data?.length
-                                    ? "No rate plans match your search or filters."
-                                    : "No rate plans have been created yet."
-                            }
-                        >
-                            {!plans.data?.length && (
-                                <Button onClick={() => setEditing({})} size="sm">
-                                    <Plus size={14} />
-                                    Create first rate plan
-                                </Button>
-                            )}
-                        </EmptyState>
                     ) : (
-                        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                            {filteredPlans.map((plan) => (
-                                <RatePlanCard
-                                    key={plan.rate_plan_id}
-                                    plan={plan}
-                                    onEdit={() => setEditing(plan)}
-                                    onToggle={() => toggleStatus(plan)}
-                                    onSeasonal={() => setSeasonalPlan(plan)}
+                        <>
+                            {isUpdating && (
+                                <div className="flex items-center gap-2 text-xs text-(--text-secondary)">
+                                    <RefreshCw
+                                        size={13}
+                                        className="animate-spin text-(--hotel-primary)"
+                                    />
+                                    Updating rate plans...
+                                </div>
+                            )}
+
+                            {plans.error && (
+                                <ErrorBanner
+                                    message={plans.error}
+                                    onRetry={refreshPlans}
                                 />
-                            ))}
-                        </div>
+                            )}
+
+                            {loadedPlans.length === 0 && !plans.loading ? (
+                                <EmptyState
+                                    message={
+                                        meta.total > 0
+                                            ? "No rate plans are available on this page."
+                                            : "No rate plans match your search or filters."
+                                    }
+                                >
+                                    {meta.total === 0 && (
+                                        <Button
+                                            onClick={() => setEditing({})}
+                                            size="sm"
+                                        >
+                                            <Plus size={14} />
+                                            Create first rate plan
+                                        </Button>
+                                    )}
+                                </EmptyState>
+                            ) : (
+                                <>
+                                    <div className="rate-plans-grid grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                                        {loadedPlans.map((plan) => (
+                                            <RatePlanCard
+                                                key={plan.rate_plan_id}
+                                                plan={plan}
+                                                onEdit={() => setEditing(plan)}
+                                                onToggle={() => toggleStatus(plan)}
+                                                onSeasonal={() => setSeasonalPlan(plan)}
+                                            />
+                                        ))}
+                                    </div>
+
+                                    {/* Pagination */}
+                                    <div className="flex flex-col items-center justify-between gap-3 border-t border-(--border) pt-5 sm:flex-row">
+                                        <p className="text-xs text-(--text-muted)">
+                                            Showing{" "}
+                                            <strong className="text-(--text-primary)">
+                                                {loadedPlans.length}
+                                            </strong>{" "}
+                                            of{" "}
+                                            <strong className="text-(--text-primary)">
+                                                {meta.total}
+                                            </strong>{" "}
+                                            rate plans
+                                        </p>
+
+                                        {hasMore && (
+                                            <Button
+                                                variant="secondary"
+                                                onClick={loadMore}
+                                                disabled={plans.loading}
+                                            >
+                                                {plans.loading ? (
+                                                    <>
+                                                        <RefreshCw
+                                                            size={15}
+                                                            className="animate-spin"
+                                                        />
+                                                        Loading...
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <ChevronDown size={15} />
+                                                        Load more plans
+                                                    </>
+                                                )}
+                                            </Button>
+                                        )}
+
+                                        {!hasMore && meta.total > 0 && (
+                                            <span className="text-xs text-(--text-muted)">
+                                                All rate plans loaded
+                                            </span>
+                                        )}
+                                    </div>
+                                </>
+                            )}
+                        </>
                     )}
                 </div>
             </Card>
@@ -400,7 +591,8 @@ function SummaryCard({
 }) {
     const colors = {
         brand: {
-            background: "color-mix(in srgb, var(--hotel-accent) 13%, var(--surface))",
+            background:
+                "color-mix(in srgb, var(--hotel-accent) 13%, var(--surface))",
             color: "var(--hotel-primary)",
         },
         green: {
@@ -414,12 +606,13 @@ function SummaryCard({
     };
 
     return (
-        <div className="rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card)">
+        <div className="rate-plans-summary-card rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card)">
             <div className="flex items-start justify-between">
                 <div>
                     <p className="text-sm font-medium text-(--text-secondary)">
                         {label}
                     </p>
+
                     <p className="mt-2 text-3xl font-bold tabular-nums text-(--text-primary)">
                         {value}
                     </p>
@@ -442,7 +635,7 @@ function SummaryCard({
 
 function RatePlanCard({ plan, onEdit, onToggle, onSeasonal }) {
     return (
-        <article className="group relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) transition-all duration-200 hover:-translate-y-0.5 hover:shadow-(--shadow-card)">
+        <article className="rate-plan-card group relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) transition-all duration-200 hover:-translate-y-0.5 hover:shadow-(--shadow-card)">
             <div
                 className="h-1 w-full"
                 style={{
@@ -453,7 +646,6 @@ function RatePlanCard({ plan, onEdit, onToggle, onSeasonal }) {
             />
 
             <div className="space-y-4 p-5">
-
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -488,7 +680,7 @@ function RatePlanCard({ plan, onEdit, onToggle, onSeasonal }) {
                     </div>
                 </div>
 
-                <div className="rounded-xl border border-(--border) bg-(--surface-muted)/60 p-4">
+                <div className="rate-plan-price rounded-xl border border-(--border) bg-(--surface-muted)/60 p-4">
                     <p className="text-xs font-medium text-(--text-secondary)">
                         Base price per night
                     </p>
@@ -579,9 +771,10 @@ function RatePlanCard({ plan, onEdit, onToggle, onSeasonal }) {
 
 function InfoItem({ icon: Icon, label, value }) {
     return (
-        <div className="min-w-0">
+        <div className="rate-plan-info min-w-0">
             <div className="flex items-center gap-1.5 text-(--text-muted)">
                 <Icon size={12} />
+
                 <span className="text-[10px] font-semibold uppercase tracking-wide">
                     {label}
                 </span>
@@ -676,7 +869,11 @@ function RatePlanForm({ plan, onClose, onSaved }) {
                         disabled={busy}
                     >
                         <Save size={15} />
-                        {busy ? "Saving..." : isEdit ? "Save changes" : "Create rate plan"}
+                        {busy
+                            ? "Saving..."
+                            : isEdit
+                                ? "Save changes"
+                                : "Create rate plan"}
                     </Button>
                 </>
             }
@@ -822,9 +1019,12 @@ function RatePlanForm({ plan, onClose, onSaved }) {
                 </Field>
 
                 <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3 text-xs leading-5 text-(--text-secondary)">
-                    <Sparkles size={14} className="mb-1 inline text-(--hotel-primary)" />
-                    The base rate is the default nightly price. Seasonal rates can
-                    override it for selected dates.
+                    <Sparkles
+                        size={14}
+                        className="mb-1 inline text-(--hotel-primary)"
+                    />
+                    {" "}The base rate is the default nightly price. Seasonal rates
+                    can override it for selected dates.
                 </div>
 
                 <button type="submit" className="hidden" />
@@ -842,6 +1042,7 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
     const [newDate, setNewDate] = useState(initialRange.from);
     const [newRate, setNewRate] = useState(String(plan.base_rate ?? ""));
     const [notice, setNotice] = useState("");
+    const [loadedPath, setLoadedPath] = useState("");
 
     const path =
         `/rate-plans/${plan.rate_plan_id}/daily-rates` +
@@ -850,7 +1051,13 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
     const dailyRates = useResource(path, { initial: [] });
     const { run, busy, error } = useMutation();
 
+    const isRangeLoading =
+        dailyRates.loading || loadedPath !== path;
+
+    // Load each date range once.
     useEffect(() => {
+        if (dailyRates.loading || dailyRates.error) return;
+
         if (Array.isArray(dailyRates.data)) {
             setRows(
                 dailyRates.data.map((item) => ({
@@ -858,13 +1065,22 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                     rate: String(item.rate),
                 }))
             );
+
+            setLoadedPath(path);
         }
-    }, [dailyRates.data]);
+    }, [
+        dailyRates.data,
+        dailyRates.loading,
+        dailyRates.error,
+        path,
+    ]);
 
     function updateRow(index, field, value) {
         setRows((current) =>
             current.map((row, i) =>
-                i === index ? { ...row, [field]: value } : row
+                i === index
+                    ? { ...row, [field]: value }
+                    : row
             )
         );
     }
@@ -888,12 +1104,13 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
             return [
                 ...current,
                 { stay_date: newDate, rate: newRate },
-            ].sort((a, b) => a.stay_date.localeCompare(b.stay_date));
+            ].sort((a, b) =>
+                a.stay_date.localeCompare(b.stay_date)
+            );
         });
 
         setNotice("");
     }
-
 
     async function removeDate(date) {
         const result = await run((client) =>
@@ -906,10 +1123,10 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
             setRows((current) =>
                 current.filter((row) => row.stay_date !== date)
             );
+
             setNotice("");
         }
     }
-
 
     async function save() {
         const invalid = rows.some(
@@ -968,7 +1185,10 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                         <Input
                             type="date"
                             value={from}
-                            onChange={(event) => setFrom(event.target.value)}
+                            onChange={(event) => {
+                                setFrom(event.target.value);
+                                setLoadedPath("");
+                            }}
                         />
                     </Field>
 
@@ -977,7 +1197,10 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                             type="date"
                             value={to}
                             min={from}
-                            onChange={(event) => setTo(event.target.value)}
+                            onChange={(event) => {
+                                setTo(event.target.value);
+                                setLoadedPath("");
+                            }}
                         />
                     </Field>
                 </div>
@@ -990,7 +1213,9 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                                 value={newDate}
                                 min={from}
                                 max={to}
-                                onChange={(event) => setNewDate(event.target.value)}
+                                onChange={(event) =>
+                                    setNewDate(event.target.value)
+                                }
                             />
                         </Field>
                     </div>
@@ -1002,7 +1227,9 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                                 min="0.01"
                                 step="0.01"
                                 value={newRate}
-                                onChange={(event) => setNewRate(event.target.value)}
+                                onChange={(event) =>
+                                    setNewRate(event.target.value)
+                                }
                             />
                         </Field>
                     </div>
@@ -1010,7 +1237,13 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                     <Button
                         variant="secondary"
                         onClick={addDate}
-                        disabled={!newDate || !newRate || Number(newRate) <= 0}
+                        disabled={
+                            !newDate ||
+                            !newRate ||
+                            Number(newRate) <= 0 ||
+                            newDate < from ||
+                            newDate > to
+                        }
                     >
                         <Plus size={15} />
                         Add date
@@ -1027,6 +1260,7 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                             <p className="text-sm font-bold text-(--text-primary)">
                                 Date-wise overrides
                             </p>
+
                             <p className="text-xs text-(--text-muted)">
                                 Base price: {money(plan.base_rate)} per night
                             </p>
@@ -1035,15 +1269,21 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                         <Button
                             size="sm"
                             variant="secondary"
-                            onClick={dailyRates.reload}
+                            onClick={() => {
+                                setLoadedPath("");
+                                dailyRates.reload();
+                            }}
                             disabled={dailyRates.loading}
                         >
-                            <RefreshCw size={13} />
+                            <RefreshCw
+                                size={13}
+                                className={dailyRates.loading ? "animate-spin" : ""}
+                            />
                             Reload
                         </Button>
                     </div>
 
-                    {dailyRates.loading ? (
+                    {isRangeLoading ? (
                         <div className="flex min-h-32 items-center justify-center">
                             <Spinner label="Loading seasonal rates..." />
                         </div>
@@ -1055,9 +1295,11 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                                         size={25}
                                         className="mx-auto mb-2 text-(--text-muted)"
                                     />
+
                                     <p className="text-sm font-semibold text-(--text-primary)">
                                         No seasonal overrides
                                     </p>
+
                                     <p className="mt-1 text-xs text-(--text-muted)">
                                         The base rate will apply to all dates in this range.
                                     </p>
@@ -1089,7 +1331,11 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                                                         step="0.01"
                                                         value={row.rate}
                                                         onChange={(event) =>
-                                                            updateRow(index, "rate", event.target.value)
+                                                            updateRow(
+                                                                index,
+                                                                "rate",
+                                                                event.target.value
+                                                            )
                                                         }
                                                         className="max-w-44"
                                                     />
@@ -1098,7 +1344,9 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                                                 <td className="px-4 py-2.5 text-right">
                                                     <button
                                                         type="button"
-                                                        onClick={() => removeDate(row.stay_date)}
+                                                        onClick={() =>
+                                                            removeDate(row.stay_date)
+                                                        }
                                                         className="rounded-lg p-2 text-red-500 transition hover:bg-red-50"
                                                         aria-label={`Remove ${row.stay_date}`}
                                                     >
@@ -1115,8 +1363,8 @@ function SeasonalRateModal({ plan, onClose, onSaved }) {
                 </div>
 
                 <p className="text-xs leading-5 text-(--text-muted)">
-                    Only dates listed here receive an override. Dates without an
-                    override continue using the rate plan's base price.
+                    Only dates listed here receive an override. Dates without
+                    an override continue using the rate plan's base price.
                 </p>
             </div>
         </Modal>

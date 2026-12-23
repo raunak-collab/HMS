@@ -72,38 +72,127 @@ async function lockRoom(client, roomId, hotelId) {
 }
 
 export async function listTasks(query = {}, hotelId) {
-  const { rows } = await pool.query(
-    `SELECT h.housekeeping_id, h.room_id, h.employee_id, h.status,
-            h.start_time, h.end_time, h.remarks,
-            r.room_number, r.floor, r.status AS room_status,
-            e.full_name AS employee_name
-       FROM housekeeping h
-       JOIN rooms r
-         ON r.room_id = h.room_id
-        AND r.hotel_id = h.hotel_id
-       LEFT JOIN employees e
-         ON e.employee_id = h.employee_id
-        AND e.hotel_id = h.hotel_id
-      WHERE h.hotel_id = $4
-        AND ($1::text IS NULL OR h.status = $1)
-        AND ($2::int IS NULL OR h.room_id = $2)
-        AND ($3::int IS NULL OR h.employee_id = $3)
-      ORDER BY
-        CASE h.status
-          WHEN 'Pending' THEN 0
-          WHEN 'InProgress' THEN 1
-          ELSE 2
-        END,
-        r.room_number`,
-    [
-      query.status || null,
-      query.room_id ? Number(query.room_id) : null,
-      query.employee_id ? Number(query.employee_id) : null,
-      hotelId,
-    ]
+  const status = query.status ?? null;
+  const roomId = query.room_id ?? null;
+  const employeeId = query.employee_id ?? null;
+
+  const search = query.search
+    ? `%${query.search}%`
+    : null;
+
+  const filters = [
+    status,
+    roomId,
+    employeeId,
+    search,
+    hotelId,
+  ];
+
+  const where = `
+    WHERE h.hotel_id = $5
+      AND ($1::text IS NULL OR h.status = $1)
+      AND ($2::int IS NULL OR h.room_id = $2)
+      AND ($3::int IS NULL OR h.employee_id = $3)
+      AND (
+        $4::text IS NULL
+        OR r.room_number::text ILIKE $4
+        OR COALESCE(e.full_name, '') ILIKE $4
+        OR COALESCE(h.remarks, '') ILIKE $4
+      )
+  `;
+
+  const joins = `
+    FROM housekeeping h
+    JOIN rooms r
+      ON r.room_id = h.room_id
+     AND r.hotel_id = h.hotel_id
+    LEFT JOIN employees e
+      ON e.employee_id = h.employee_id
+     AND e.hotel_id = h.hotel_id
+  `;
+
+  const orderBy = `
+    ORDER BY
+      CASE h.status
+        WHEN 'Pending' THEN 0
+        WHEN 'InProgress' THEN 1
+        ELSE 2
+      END,
+      r.room_number,
+      h.housekeeping_id DESC
+  `;
+
+  // Backward compatibility:
+  // Old consumers without page/limit continue receiving an array.
+  if (query.page === undefined && query.limit === undefined) {
+    const { rows } = await pool.query(
+      `SELECT
+          h.housekeeping_id,
+          h.room_id,
+          h.employee_id,
+          h.status,
+          h.start_time,
+          h.end_time,
+          h.remarks,
+          r.room_number,
+          r.floor,
+          r.status AS room_status,
+          e.full_name AS employee_name
+       ${joins}
+       ${where}
+       ${orderBy}`,
+      filters
+    );
+
+    return rows;
+  }
+
+  const page = query.page ?? 1;
+  const limit = query.limit ?? 30;
+  const offset = (page - 1) * limit;
+
+  // Count only matching tasks.
+  const countResult = await pool.query(
+    `SELECT COUNT(*)::int AS total
+       ${joins}
+       ${where}`,
+    filters
   );
 
-  return rows;
+  const total = countResult.rows[0].total;
+  const pages = Math.ceil(total / limit);
+
+  // Fetch only the requested page.
+  const { rows } = await pool.query(
+    `SELECT
+        h.housekeeping_id,
+        h.room_id,
+        h.employee_id,
+        h.status,
+        h.start_time,
+        h.end_time,
+        h.remarks,
+        r.room_number,
+        r.floor,
+        r.status AS room_status,
+        e.full_name AS employee_name
+     ${joins}
+     ${where}
+     ${orderBy}
+     LIMIT $6
+     OFFSET $7`,
+    [...filters, limit, offset]
+  );
+
+  return {
+    data: rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages,
+    },
+  };
 }
 
 export async function getTask(id, hotelId) {
@@ -405,4 +494,60 @@ export async function deleteTask(id, hotelId) {
   } finally {
     client.release();
   }
+}
+
+/**
+ * Bulk status update.
+ *
+ * Each task uses updateTask() independently:
+ * - Existing transition and assignee validation is preserved.
+ * - Existing room locking and lifecycle logic is preserved.
+ * - One task failure does not rollback successful tasks.
+ * - Sequential processing avoids competing room locks.
+ */
+export async function bulkUpdateTasks(data, hotelId) {
+  const results = [];
+
+  for (const id of data.housekeeping_ids) {
+    try {
+      const task = await updateTask(
+        id,
+        { status: data.status },
+        hotelId
+      );
+
+      results.push({
+        housekeeping_id: id,
+        success: true,
+        task,
+      });
+    } catch (err) {
+      const statusCode = Number(err?.statusCode ?? err?.status);
+
+      const reason =
+        statusCode >= 400 &&
+        statusCode < 500 &&
+        typeof err.message === "string"
+          ? err.message
+          : "Could not update this task. Please try again.";
+
+      results.push({
+        housekeeping_id: id,
+        success: false,
+        reason,
+      });
+    }
+  }
+
+  const updated = results.filter((item) => item.success).length;
+  const failed = results.length - updated;
+
+  return {
+    summary: {
+      total: results.length,
+      updated,
+      failed,
+    },
+    results,
+  };
 }

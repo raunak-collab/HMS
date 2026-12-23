@@ -1,4 +1,3 @@
-
 /**
  * §14 / §26  Guests.
  *
@@ -11,6 +10,21 @@
  * rather than a dead end that leaves the receptionist guessing.
  */
 import { useEffect, useState } from "react";
+import {
+  UsersRound,
+  UserRoundPlus,
+  Search,
+  RefreshCw,
+  Phone,
+  Mail,
+  IdCard,
+  CalendarDays,
+  ArrowUpRight,
+  ShieldCheck,
+  X,
+  AlertTriangle,
+  UserRound,
+} from "lucide-react";
 import { useResource, useMutation } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
 import { api } from "../lib/api.js";
@@ -19,7 +33,15 @@ import Spinner from "../components/Spinner.jsx";
 import GuestProfile from "../components/GuestProfile.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import {
-  Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Textarea,
+  Badge,
+  Button,
+  Card,
+  Field,
+  Input,
+  Modal,
+  Select,
+  Table,
+  Textarea,
 } from "../components/ui.jsx";
 
 const ID_TYPES = ["Aadhaar", "PAN", "Passport", "DrivingLicence", "VoterID"];
@@ -38,7 +60,9 @@ export default function Guests() {
 
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const guests = useResource(`/guests?limit=50${query ? `&search=${encodeURIComponent(query)}` : ""}`);
+  const guests = useResource(
+    `/guests?limit=50${query ? `&search=${encodeURIComponent(query)}` : ""}`,
+  );
 
   const [creating, setCreating] = useState(false);
   const [viewing, setViewing] = useState(null);
@@ -51,95 +75,256 @@ export default function Guests() {
 
   const columns = [
     {
-      key: "full_name", header: "Guest", nowrap: true,
-      render: (g) => <span className="font-semibold text-slate-900">{g.full_name}</span>
+      key: "full_name",
+      header: "Guest",
+      nowrap: true,
+      render: (g) => (
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="hms-form-brand-icon h-10 w-10 shrink-0 rounded-xl text-sm font-bold">
+            {(g.full_name || "G").trim().charAt(0).toUpperCase()}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-(--text-primary)">
+              {g.full_name}
+            </span>
+            <span className="mt-0.5 block text-[11px] text-(--text-muted)">
+              Guest profile
+            </span>
+          </span>
+        </div>
+      ),
     },
-    { key: "phone", header: "Phone", nowrap: true },
-    { key: "email", header: "Email", render: (g) => g.email || "—" },
     {
-      key: "id_number", header: "ID",
-      render: (g) => (g.id_number ? `${g.id_type ?? "ID"} ${g.id_number}` : "—")
+      key: "phone",
+      header: "Phone",
+      nowrap: true,
+      render: (g) => (
+        <span className="inline-flex items-center gap-2 text-sm text-(--text-secondary)">
+          <Phone size={13} className="shrink-0 text-(--text-muted)" />
+          {g.phone || "—"}
+        </span>
+      ),
     },
-    { key: "created_at", header: "Added", nowrap: true, render: (g) => dateTime(g.created_at) },
+    {
+      key: "email",
+      header: "Email",
+      render: (g) => (
+        <span className="inline-flex min-w-0 items-center gap-2 text-sm text-(--text-secondary)">
+          <Mail size={13} className="shrink-0 text-(--text-muted)" />
+          <span className="truncate">{g.email || "—"}</span>
+        </span>
+      ),
+    },
+    {
+      key: "id_number",
+      header: "Identification",
+      render: (g) => (
+        <span className="inline-flex items-center gap-2 text-xs font-medium text-(--text-secondary)">
+          <IdCard size={13} className="shrink-0 text-(--text-muted)" />
+          {g.id_number ? `${g.id_type ?? "ID"} · ${g.id_number}` : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "created_at",
+      header: "Added",
+      nowrap: true,
+      render: (g) => (
+        <span className="inline-flex items-center gap-2 text-xs text-(--text-muted)">
+          <CalendarDays size={13} />
+          {dateTime(g.created_at)}
+        </span>
+      ),
+    },
   ];
+
+  const guestRows = guests.data?.data ?? [];
+  const totalGuests = Number(guests.data?.meta?.total ?? guestRows.length);
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Guests"
-        subtitle="Manage guest profiles and keep every visitor's booking history connected."
-      >
-        {canWrite && (
-          <Button onClick={() => setCreating(true)}>
-            <span className="inline-flex items-center gap-2">
-              <span className="text-lg leading-none">+</span>
-              Add guest
+      <section className="hms-premium-surface relative isolate overflow-hidden rounded-2xl p-5 sm:p-7">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full blur-3xl"
+          style={{ background: "var(--hotel-accent)", opacity: 0.14 }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-28 left-1/3 h-48 w-48 rounded-full blur-3xl"
+          style={{ background: "var(--hotel-primary)", opacity: 0.08 }}
+        />
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-start gap-4">
+            <span className="hms-form-brand-icon h-12 w-12 shrink-0 rounded-2xl">
+              <UsersRound size={23} />
             </span>
-          </Button>
-        )}
-      </PageHeader>
-
-      <Card>
-
-        <div className="mb-5 flex flex-col gap-4 border-b border-(--border) pb-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-brand-100 bg-brand-50 text-brand-600">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="10" cy="7" r="4" />
-                <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-            </div>
-
-            <div className="min-w-0 pt-0.5">
-              <h3 className="text-sm font-bold tracking-tight text-(--text-primary)">
-                Guest directory
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
-                Search and manage your hotel's guest records.
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-(--hotel-primary)!">
+                Guest relationship management
+              </p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
+                Guest Directory
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-(--text-secondary)">
+                One profile for every guest. Find returning visitors, review
+                their details and keep their booking history connected.
               </p>
             </div>
           </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={guests.reload}
+              disabled={guests.loading}
+              className="hms-transition"
+            >
+              <RefreshCw
+                size={15}
+                className={guests.loading ? "animate-spin" : ""}
+              />
+              Refresh
+            </Button>
+            {canWrite && (
+              <Button
+                onClick={() => setCreating(true)}
+                className="hms-transition text-white"
+              >
+                <UserRoundPlus size={16} />
+                Add guest
+              </Button>
+            )}
+          </div>
+        </div>
+        <div className="relative mt-6 grid gap-3 sm:grid-cols-3">
+          <div className="hms-glass rounded-xl p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-(--text-secondary)">
+                Matching guest records
+              </span>
+              <UsersRound size={16} className="text-(--hotel-primary)" />
+            </div>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-(--text-primary)">
+              {guests.loading && !guests.data
+                ? "—"
+                : totalGuests.toLocaleString("en-IN")}
+            </p>
+            <p className="mt-1 text-[11px] text-(--text-muted)">
+              In the current directory view
+            </p>
+          </div>
+          <div className="hms-glass rounded-xl p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-(--text-secondary)">
+                Currently displayed
+              </span>
+              <UserRound size={16} className="text-(--hotel-primary)" />
+            </div>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-(--text-primary)">
+              {guestRows.length}
+            </p>
+            <p className="mt-1 text-[11px] text-(--text-muted)">
+              Up to 50 records per search
+            </p>
+          </div>
+          <div className="hms-glass rounded-xl p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-(--text-secondary)">
+                Directory status
+              </span>
+              <ShieldCheck size={16} className="text-(--hotel-primary)" />
+            </div>
+            <p className="mt-2 text-base font-bold text-(--text-primary)">
+              {query ? "Search active" : "All guests"}
+            </p>
+            <p className="mt-1 text-[11px] text-(--text-muted)">
+              {query ? `Results for “${query}”` : "Search by name or phone"}
+            </p>
+          </div>
+        </div>
+      </section>
 
-          <div className="w-full sm:max-w-xs">
+      <ErrorBanner message={guests.error} onRetry={guests.reload} />
+
+      <Card
+        title="Guest directory"
+        actions={
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-(--border) bg-(--surface) px-2.5 py-1 text-[11px] font-semibold text-(--text-secondary)">
+            <span className="h-1.5 w-1.5 rounded-full bg-(--hotel-primary)" />
+            {totalGuests.toLocaleString("en-IN")} records
+          </span>
+        }
+        className="hms-transition"
+      >
+        <div className="mb-5 flex flex-col gap-4 border-b border-(--border) pb-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="hms-form-brand-icon h-10 w-10 shrink-0 rounded-xl">
+              <Search size={18} />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold tracking-tight text-(--text-primary)">
+                Find a guest
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+                Search by guest name or phone number. Results update as you
+                type.
+              </p>
+            </div>
+          </div>
+          <div className="relative w-full sm:max-w-sm">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)"
+            />
             <Input
-              placeholder="Search by name or phone..."
+              placeholder="Search name or phone..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              className="pl-9 pr-10"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear guest search"
+                className="hms-interactive absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-(--text-muted) hover:bg-(--surface-muted) hover:text-(--text-primary)"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
         </div>
 
-        <ErrorBanner message={guests.error} onRetry={guests.reload} />
-
         {guests.loading ? (
-          <Spinner label="Loading guests..." />
+          <div className="flex min-h-52 items-center justify-center">
+            <Spinner label="Loading guest directory..." />
+          </div>
         ) : (
           <>
             <Table
               columns={columns}
-              rows={guests.data?.data ?? []}
+              rows={guestRows}
               keyOf={(g) => g.guest_id}
               onRowClick={(g) => setViewing(g)}
               empty={query ? `Nobody matches "${query}".` : "No guests yet."}
             />
-
-            {guests.data?.meta && (
-              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                <p className="text-xs text-slate-500">
-                  Showing <span className="font-semibold text-slate-700">{guests.data.data.length}</span> of{" "}
-                  <span className="font-semibold text-slate-700">{guests.data.meta.total}</span> guests
-                </p>
-              </div>
-            )}
+            <div className="mt-4 flex flex-col gap-2 border-t border-(--border) pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-(--text-muted)">
+                Showing{" "}
+                <span className="font-semibold text-(--text-primary)">
+                  {guestRows.length}
+                </span>{" "}
+                of{" "}
+                <span className="font-semibold text-(--text-primary)">
+                  {totalGuests}
+                </span>{" "}
+                guests
+              </p>
+              <p className="inline-flex items-center gap-1.5 text-[11px] text-(--text-muted)">
+                <ArrowUpRight size={13} />
+                Select a guest row to open their profile and booking history
+              </p>
+            </div>
           </>
         )}
       </Card>
@@ -147,11 +332,19 @@ export default function Guests() {
       {creating && (
         <GuestForm
           onClose={() => setCreating(false)}
-          onSaved={() => { setCreating(false); guests.reload(); }}
-          onUseExisting={(g) => { setCreating(false); setViewing(g); }}
+          onSaved={() => {
+            setCreating(false);
+            guests.reload();
+          }}
+          onUseExisting={(g) => {
+            setCreating(false);
+            setViewing(g);
+          }}
         />
       )}
-      {viewing && <GuestProfile guest={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (
+        <GuestProfile guest={viewing} onClose={() => setViewing(null)} />
+      )}
     </div>
   );
 }
@@ -159,7 +352,12 @@ export default function Guests() {
 function GuestForm({ onClose, onSaved, onUseExisting }) {
   const { run, busy, error, setError } = useMutation();
   const [form, setForm] = useState({
-    full_name: "", phone: "", email: "", address: "", id_type: "", id_number: "",
+    full_name: "",
+    phone: "",
+    email: "",
+    address: "",
+    id_type: "",
+    id_number: "",
   });
   /** Candidates the server thinks this might already be. */
   const [matches, setMatches] = useState([]);
@@ -200,12 +398,20 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
       if (name.length >= 4) params.set("full_name", name);
       if (idNumber.length >= 4) params.set("id_number", idNumber);
 
-      api.get(`/guests/duplicates?${params}`)
-        .then((res) => { if (!cancelled) setMatches(res.data ?? []); })
-        .catch(() => { if (!cancelled) setMatches([]); });
+      api
+        .get(`/guests/duplicates?${params}`)
+        .then((res) => {
+          if (!cancelled) setMatches(res.data ?? []);
+        })
+        .catch(() => {
+          if (!cancelled) setMatches([]);
+        });
     }, 350);
 
-    return () => { cancelled = true; clearTimeout(timer); };
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [form.phone, form.full_name, form.id_number]);
 
   async function submit(event, force = false) {
@@ -213,7 +419,7 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
     setBlocked(null);
 
     const body = Object.fromEntries(
-      Object.entries(form).filter(([, v]) => v !== "")
+      Object.entries(form).filter(([, v]) => v !== ""),
     );
     if (force) body.force = true;
 
@@ -237,20 +443,19 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
       wide
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
           <Button onClick={submit} disabled={busy}>
             {busy ? "Saving..." : "Add guest"}
           </Button>
         </>
       }
     >
-      <form
-        onSubmit={submit}
-        className="guest-form-enter space-y-6"
-      >
-        <div className="relative overflow-hidden rounded-2xl border border-brand-200/70 bg-gradient-to-br from-brand-50 via-(--surface) to-(--surface) p-4 sm:p-5">
+      <form onSubmit={submit} className="guest-form-enter space-y-6">
+        <div className="hms-form-soft relative overflow-hidden p-4 sm:p-5">
           <div className="flex items-start gap-3.5">
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 shadow-sm">
+            <div className="hms-form-brand-icon h-11 w-11 shrink-0 rounded-xl">
               <svg
                 viewBox="0 0 24 24"
                 className="h-5 w-5"
@@ -282,10 +487,19 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
 
         <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           <Field label="Full name" required>
-            <Input value={form.full_name} onChange={set("full_name")} required maxLength={100} />
+            <Input
+              value={form.full_name}
+              onChange={set("full_name")}
+              required
+              maxLength={100}
+            />
           </Field>
 
-          <Field label="Phone" required hint="Ten digits. Used to spot repeat guests.">
+          <Field
+            label="Phone"
+            required
+            hint="Ten digits. Used to spot repeat guests."
+          >
             <Input value={form.phone} onChange={set("phone")} required />
           </Field>
 
@@ -309,8 +523,16 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
             </Select>
           </Field>
 
-          <Field label="ID number" required hint={ID_HINTS[form.id_type] || "Choose an ID type first."}>
-            <Input value={form.id_number} onChange={set("id_number")} required />
+          <Field
+            label="ID number"
+            required
+            hint={ID_HINTS[form.id_type] || "Choose an ID type first."}
+          >
+            <Input
+              value={form.id_number}
+              onChange={set("id_number")}
+              required
+            />
           </Field>
 
           <Field label="Address">
@@ -320,14 +542,16 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
 
         {/* Found while typing - before anything is saved. */}
         {matches.length > 0 && !blocked && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+          <div className="hms-form-option rounded-xl border-amber-300/70 bg-amber-50/50 p-4 dark:bg-amber-950/20">
             <div className="flex items-start gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-                <span className="text-lg">!</span>
+                <AlertTriangle size={17} />
               </span>
               <div>
                 <p className="text-sm font-semibold text-amber-900">
-                  {matches.length === 1 ? "Someone similar is already on file" : "People already on file who might be this guest"}
+                  {matches.length === 1
+                    ? "Someone similar is already on file"
+                    : "People already on file who might be this guest"}
                 </p>
                 <p className="mt-1 text-xs text-amber-800">
                   Check these records before creating a new guest profile.
@@ -337,7 +561,11 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
 
             <ul className="mt-3 space-y-2">
               {matches.slice(0, 4).map((m) => (
-                <MatchRow key={m.guest_id} match={m} onUse={() => onUseExisting(m)} />
+                <MatchRow
+                  key={m.guest_id}
+                  match={m}
+                  onUse={() => onUseExisting(m)}
+                />
               ))}
             </ul>
           </div>
@@ -345,14 +573,18 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
 
         {/* Returned by the server when it refused the create. */}
         {blocked && (
-          <div className="rounded-xl border border-red-200 bg-red-50/70 p-4">
+          <div className="hms-form-option rounded-xl border-red-300/70 bg-red-50/50 p-4 dark:bg-red-950/20">
             <div className="flex items-start gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-700">
-                <span className="text-lg">!</span>
+                <AlertTriangle size={17} />
               </span>
               <div>
-                <p className="text-sm font-semibold text-red-900" data-testid="duplicate-headline">
-                  Possible duplicate guest — matched by {blockedBy(blocked.candidates)}
+                <p
+                  className="text-sm font-semibold text-red-900"
+                  data-testid="duplicate-headline"
+                >
+                  Possible duplicate guest — matched by{" "}
+                  {blockedBy(blocked.candidates)}
                 </p>
                 <p className="mt-1 text-xs text-red-800">
                   The server found guest records that may belong to this person.
@@ -362,7 +594,11 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
 
             <ul className="mt-3 space-y-2">
               {blocked.candidates.map((m) => (
-                <MatchRow key={m.guest_id} match={m} onUse={() => onUseExisting(m)} />
+                <MatchRow
+                  key={m.guest_id}
+                  match={m}
+                  onUse={() => onUseExisting(m)}
+                />
               ))}
             </ul>
 
@@ -395,12 +631,19 @@ function GuestForm({ onClose, onSaved, onUseExisting }) {
  * label never hides the second one. PHONE and ID are the two that block a
  * create, so they are spelled out in capitals.
  */
-const SIGNAL_LABELS = { id: "ID", phone: "PHONE", email: "email", name: "name" };
+const SIGNAL_LABELS = {
+  id: "ID",
+  phone: "PHONE",
+  email: "email",
+  name: "name",
+};
 
 function matchSignals(match) {
   if (match.matched_on?.length) return match.matched_on;
   // Older API response without matched_on: fall back to the single best reason.
-  return [match.match_type === "exact" ? "id" : match.match_type].filter(Boolean);
+  return [match.match_type === "exact" ? "id" : match.match_type].filter(
+    Boolean,
+  );
 }
 
 function matchLabel(match) {
@@ -421,23 +664,33 @@ function blockedBy(candidates = []) {
 
 function MatchRow({ match, onUse }) {
   return (
-    <li className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+    <li className="hms-form-option flex flex-col gap-3 rounded-xl p-3 sm:flex-row sm:items-center sm:justify-between">
       <span className="min-w-0 text-sm text-slate-800">
         <span className="font-semibold">{match.full_name}</span>
         <span className="text-slate-500"> · {match.phone}</span>
         {match.booking_count > 0 && (
-          <span className="text-slate-500"> · {match.booking_count} stay{match.booking_count === 1 ? "" : "s"}</span>
+          <span className="text-slate-500">
+            {" "}
+            · {match.booking_count} stay{match.booking_count === 1 ? "" : "s"}
+          </span>
         )}
       </span>
 
       <span className="flex flex-wrap items-center gap-2">
         {matchSignals(match).length > 0 && (
-          <span className="text-xs font-semibold text-slate-600" data-testid="match-label">
+          <span
+            className="text-xs font-semibold text-slate-600"
+            data-testid="match-label"
+          >
             Matched by {matchLabel(match)}
           </span>
         )}
-        <Badge tone={match.confidence === "certain" ? "red" : "amber"}>{match.confidence}</Badge>
-        <Button size="sm" variant="secondary" onClick={onUse}>Use this one</Button>
+        <Badge tone={match.confidence === "certain" ? "red" : "amber"}>
+          {match.confidence}
+        </Badge>
+        <Button size="sm" variant="secondary" onClick={onUse}>
+          Use this one
+        </Button>
       </span>
     </li>
   );

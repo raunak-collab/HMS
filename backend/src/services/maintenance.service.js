@@ -10,7 +10,11 @@
  * operations are always scoped to that same hotel.
  */
 import { pool } from "../config/db.js";
-import { notFoundError, badRequest } from "../middleware/error.js";
+import {
+  notFoundError,
+  badRequest,
+  AppError,
+} from "../middleware/error.js";
 import { buildUpdate } from "../utils/sql.js";
 import { blockedFromAvailable } from "../lib/room-state.js";
 
@@ -20,32 +24,110 @@ const TRANSITIONS = {
   Resolved: [],
 };
 
+/**
+ * List maintenance tickets for the current hotel.
+ *
+ * Supports:
+ * - Status filtering
+ * - Room filtering
+ * - Search by room number, problem and remarks
+ * - Optional server-side pagination
+ *
+ * Legacy requests without page/limit continue returning an array.
+ */
 export async function listMaintenance(query = {}, hotelId) {
-  const { rows } = await pool.query(
-    `SELECT m.maintenance_id, m.room_id, m.problem, m.reported_date,
-            m.resolved_date, m.status, m.remarks,
-            r.room_number, r.floor, r.status AS room_status
+  const status = query.status || null;
+  const roomId = query.room_id ?? null;
+  const search = query.search?.trim()
+    ? `%${query.search.trim()}%`
+    : null;
+
+  const where = `
+    WHERE m.hotel_id = $4
+      AND ($1::text IS NULL OR m.status = $1)
+      AND ($2::int IS NULL OR m.room_id = $2)
+      AND (
+        $3::text IS NULL
+        OR r.room_number::text ILIKE $3
+        OR m.problem ILIKE $3
+        OR COALESCE(m.remarks, '') ILIKE $3
+      )
+  `;
+
+  const values = [
+    status,
+    roomId,
+    search,
+    hotelId,
+  ];
+
+  const select = `
+    SELECT
+      m.maintenance_id,
+      m.room_id,
+      m.problem,
+      m.reported_date,
+      m.resolved_date,
+      m.status,
+      m.remarks,
+      r.room_number,
+      r.floor,
+      r.status AS room_status
+    FROM maintenance m
+    JOIN rooms r
+      ON r.room_id = m.room_id
+     AND r.hotel_id = m.hotel_id
+    ${where}
+    ORDER BY
+      CASE m.status
+        WHEN 'Open' THEN 0
+        WHEN 'InProgress' THEN 1
+        ELSE 2
+      END,
+      m.reported_date DESC,
+      m.maintenance_id DESC
+  `;
+
+  // Backward compatibility for existing API consumers.
+  if (query.page === undefined && query.limit === undefined) {
+    const { rows } = await pool.query(select, values);
+    return rows;
+  }
+
+  const page = query.page ?? 1;
+  const limit = query.limit ?? 30;
+  const offset = (page - 1) * limit;
+
+  // Count only records matching the current filters.
+  const { rows: countRows } = await pool.query(
+    `SELECT COUNT(*)::int AS total
        FROM maintenance m
        JOIN rooms r
          ON r.room_id = m.room_id
         AND r.hotel_id = m.hotel_id
-      WHERE m.hotel_id = $3
-        AND ($1::text IS NULL OR m.status = $1)
-        AND ($2::int IS NULL OR m.room_id = $2)
-      ORDER BY
-        -- open tickets first, then newest. CASE gives a sort key that is not
-        -- in the table: Open/InProgress/Resolved sort alphabetically, which
-        -- would be meaningless here.
-        CASE m.status WHEN 'Open' THEN 0 WHEN 'InProgress' THEN 1 ELSE 2 END,
-        m.reported_date DESC`,
-    [
-      query.status || null,
-      query.room_id ? Number(query.room_id) : null,
-      hotelId,
-    ]
+       ${where}`,
+    values
   );
 
-  return rows;
+  const total = countRows[0].total;
+
+  // Fetch only the requested page.
+  const { rows } = await pool.query(
+    `${select}
+     LIMIT $5
+     OFFSET $6`,
+    [...values, limit, offset]
+  );
+
+  return {
+    data: rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    },
+  };
 }
 
 export async function getTicket(id, hotelId) {
@@ -294,4 +376,64 @@ export async function deleteTicket(id, hotelId) {
   if (rowCount === 0) {
     throw notFoundError(`No maintenance ticket with id ${id}.`);
   }
+}
+
+
+/**
+ * Bulk update maintenance tickets.
+ *
+ * Each ticket uses updateTicket(), which owns its transaction and applies
+ * the same status, room and housekeeping rules as an individual update.
+ *
+ * Tickets are processed sequentially. This avoids competing room locks
+ * when multiple selected tickets belong to the same room.
+ *
+ * Partial success is intentional: one failed ticket does not roll back
+ * tickets that have already been updated successfully.
+ */
+
+export async function bulkUpdateTickets(data, hotelId) {
+  const results = [];
+
+  for (const id of data.maintenance_ids) {
+    try {
+      const ticket = await updateTicket(
+        id,
+        { status: data.status },
+        hotelId
+      );
+
+      results.push({
+        maintenance_id: id,
+        status: "updated",
+        ticket,
+      });
+    } catch (err) {
+      const statusCode = Number(err?.statusCode);
+
+      results.push({
+        maintenance_id: id,
+        status: "failed",
+        reason:
+          err instanceof AppError &&
+            statusCode >= 400 &&
+            statusCode < 500
+            ? err.message
+            : "Could not update this ticket. Please try again.",
+      });
+    }
+  }
+
+  const updated = results.filter(
+    (item) => item.status === "updated"
+  ).length;
+
+  return {
+    summary: {
+      total: results.length,
+      updated,
+      failed: results.length - updated,
+    },
+    results,
+  };
 }

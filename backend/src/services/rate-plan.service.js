@@ -23,23 +23,109 @@ const PLAN_COLUMNS = `
   updated_at
 `;
 
+
 export async function listRatePlans(filters = {}, hotelId) {
+  const {
+    page = 1,
+    limit = 20,
+    search = "",
+    room_type = null,
+    is_active = null,
+  } = filters;
+
+  const offset = (page - 1) * limit;
+  const searchTerm = search ? `%${search}%` : null;
+
+  const [dataResult, countResult, summaryResult] = await Promise.all([
+    pool.query(
+      `SELECT ${PLAN_COLUMNS}
+         FROM rate_plans
+        WHERE hotel_id = $1
+          AND ($2::text IS NULL OR room_type = $2)
+          AND ($3::boolean IS NULL OR is_active = $3)
+          AND (
+            $4::text IS NULL
+            OR name ILIKE $4
+            OR code ILIKE $4
+            OR room_type ILIKE $4
+          )
+        ORDER BY room_type, name, rate_plan_id
+        LIMIT $5 OFFSET $6`,
+      [hotelId, room_type, is_active, searchTerm, limit, offset]
+    ),
+
+    pool.query(
+      `SELECT COUNT(*)::int AS total
+         FROM rate_plans
+        WHERE hotel_id = $1
+          AND ($2::text IS NULL OR room_type = $2)
+          AND ($3::boolean IS NULL OR is_active = $3)
+          AND (
+            $4::text IS NULL
+            OR name ILIKE $4
+            OR code ILIKE $4
+            OR room_type ILIKE $4
+          )`,
+      [hotelId, room_type, is_active, searchTerm]
+    ),
+
+    pool.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE is_active = TRUE)::int AS active,
+         COUNT(*) FILTER (WHERE is_active = FALSE)::int AS inactive
+       FROM rate_plans
+       WHERE hotel_id = $1
+         AND ($2::text IS NULL OR room_type = $2)
+         AND (
+           $3::text IS NULL
+           OR name ILIKE $3
+           OR code ILIKE $3
+           OR room_type ILIKE $3
+         )`,
+      [hotelId, room_type, searchTerm]
+    ),
+  ]);
+
+  const total = countResult.rows[0].total;
+  const summary = summaryResult.rows[0];
+
+  return {
+    data: dataResult.rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    },
+    summary: {
+      total: summary.total,
+      active: summary.active,
+      inactive: summary.inactive,
+    },
+  };
+}
+
+
+async function getFilteredTotal(hotelId, roomType, isActive, searchTerm) {
   const { rows } = await pool.query(
-    `SELECT ${PLAN_COLUMNS}
+    `SELECT COUNT(*)::int AS total
        FROM rate_plans
       WHERE hotel_id = $1
         AND ($2::text IS NULL OR room_type = $2)
         AND ($3::boolean IS NULL OR is_active = $3)
-      ORDER BY room_type, name`,
-    [
-      hotelId,
-      filters.room_type ?? null,
-      filters.is_active ?? null,
-    ]
+        AND (
+          $4::text IS NULL
+          OR name ILIKE $4
+          OR code ILIKE $4
+          OR room_type ILIKE $4
+        )`,
+    [hotelId, roomType, isActive, searchTerm]
   );
 
-  return rows;
+  return Number(rows[0].total);
 }
+
 
 export async function getRatePlan(ratePlanId, hotelId) {
   const { rows } = await pool.query(

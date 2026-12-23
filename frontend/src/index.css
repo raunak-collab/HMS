@@ -49,7 +49,7 @@
   --color-hms-teal: var(--hotel-primary-950);
   --color-hms-gold: var(--hotel-accent-500);
 
- --font-sans: "Inter", "Segoe UI", system-ui, -apple-system,
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system,
     BlinkMacSystemFont, sans-serif;
 }
 
@@ -746,21 +746,17 @@ button {
 
 /* Premium branded layout dividers */
 :root {
-  --hms-divider-gradient: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--hotel-primary) 75%, transparent),
-    color-mix(in srgb, var(--hotel-accent) 85%, transparent),
-    color-mix(in srgb, var(--hotel-primary) 55%, transparent)
-  );
+  --hms-divider-gradient: linear-gradient(90deg,
+      color-mix(in srgb, var(--hotel-primary) 75%, transparent),
+      color-mix(in srgb, var(--hotel-accent) 85%, transparent),
+      color-mix(in srgb, var(--hotel-primary) 55%, transparent));
 }
 
 .hms-premium-divider {
   position: relative;
-  border-color: color-mix(
-    in srgb,
-    var(--hotel-primary) 30%,
-    var(--border)
-  );
+  border-color: color-mix(in srgb,
+      var(--hotel-primary) 30%,
+      var(--border));
 }
 
 .hms-premium-divider::after {
@@ -791,20 +787,16 @@ button {
 .hms-form-soft {
   border: 1px solid var(--border);
   border-radius: 1rem;
-  background: color-mix(
-    in srgb,
-    var(--hotel-primary) 6%,
-    var(--surface-raised)
-  );
+  background: color-mix(in srgb,
+      var(--hotel-primary) 6%,
+      var(--surface-raised));
 }
 
 .hms-form-selected {
   border-color: var(--hotel-primary) !important;
-  background: color-mix(
-    in srgb,
-    var(--hotel-primary) 11%,
-    var(--surface-raised)
-  ) !important;
+  background: color-mix(in srgb,
+      var(--hotel-primary) 11%,
+      var(--surface-raised)) !important;
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--hotel-primary) 18%, transparent),
     var(--shadow-card);
@@ -832,11 +824,9 @@ button {
 
 .hms-form-brand-soft {
   border: 1px solid var(--border-accent);
-  background: color-mix(
-    in srgb,
-    var(--hotel-primary) 9%,
-    var(--surface-raised)
-  );
+  background: color-mix(in srgb,
+      var(--hotel-primary) 9%,
+      var(--surface-raised));
   color: var(--hotel-primary);
 }
 
@@ -845,11 +835,9 @@ button {
   place-items: center;
   border: 1px solid var(--border-accent);
   border-radius: 0.85rem;
-  background: color-mix(
-    in srgb,
-    var(--hotel-primary) 11%,
-    var(--surface-raised)
-  );
+  background: color-mix(in srgb,
+      var(--hotel-primary) 11%,
+      var(--surface-raised));
   color: var(--hotel-primary);
 }
 
@@ -862,13 +850,11 @@ button {
 .hms-form-divider {
   height: 1px;
   border: 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--border-accent),
-    var(--border),
-    transparent
-  );
+  background: linear-gradient(90deg,
+      transparent,
+      var(--border-accent),
+      var(--border),
+      transparent);
 }
 
 .hms-form-summary {
@@ -921,16 +907,12 @@ button {
 }
 
 .hms-detail-brand {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--hotel-primary) 12%, var(--surface-raised)),
-    color-mix(in srgb, var(--hotel-accent) 8%, var(--surface))
-  );
-  border: 1px solid color-mix(
-    in srgb,
-    var(--hotel-primary) 22%,
-    var(--border)
-  );
+  background: linear-gradient(135deg,
+      color-mix(in srgb, var(--hotel-primary) 12%, var(--surface-raised)),
+      color-mix(in srgb, var(--hotel-accent) 8%, var(--surface)));
+  border: 1px solid color-mix(in srgb,
+      var(--hotel-primary) 22%,
+      var(--border));
   border-radius: 1.25rem;
 }
 
@@ -939,11 +921,9 @@ button {
 }
 
 .hms-detail-brand-border {
-  border-color: color-mix(
-    in srgb,
-    var(--hotel-primary) 25%,
-    var(--border)
-  );
+  border-color: color-mix(in srgb,
+      var(--hotel-primary) 25%,
+      var(--border));
 }
 
 .hms-detail-hover {
@@ -955,29 +935,21 @@ button {
 }
 
 .hms-detail-hover:hover {
-  border-color: color-mix(
-    in srgb,
-    var(--hotel-primary) 42%,
-    var(--border)
-  );
-  background: color-mix(
-    in srgb,
-    var(--hotel-primary) 5%,
-    var(--surface-raised)
-  );
+  border-color: color-mix(in srgb,
+      var(--hotel-primary) 42%,
+      var(--border));
+  background: color-mix(in srgb,
+      var(--hotel-primary) 5%,
+      var(--surface-raised));
 }
 
 .hms-detail-payment {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--hotel-primary) 25%, var(--surface-raised)),
-    color-mix(in srgb, var(--hotel-accent) 18%, var(--surface-raised))
-  );
-  border: 1px solid color-mix(
-    in srgb,
-    var(--hotel-primary) 35%,
-    var(--border)
-  );
+  background: linear-gradient(135deg,
+      color-mix(in srgb, var(--hotel-primary) 25%, var(--surface-raised)),
+      color-mix(in srgb, var(--hotel-accent) 18%, var(--surface-raised)));
+  border: 1px solid color-mix(in srgb,
+      var(--hotel-primary) 35%,
+      var(--border));
   border-radius: 1.25rem;
   color: var(--text-primary);
 }
@@ -1020,16 +992,12 @@ button {
 
 .hms-detail-selected {
   border-color: var(--hotel-primary);
-  background: color-mix(
-    in srgb,
-    var(--hotel-primary) 9%,
-    var(--surface-raised)
-  );
-  box-shadow: 0 0 0 1px color-mix(
-    in srgb,
-    var(--hotel-primary) 15%,
-    transparent
-  );
+  background: color-mix(in srgb,
+      var(--hotel-primary) 9%,
+      var(--surface-raised));
+  box-shadow: 0 0 0 1px color-mix(in srgb,
+      var(--hotel-primary) 15%,
+      transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1170,16 +1138,12 @@ button {
 }
 
 .hms-bookings-brand {
-  background: color-mix(
-    in srgb,
-    var(--hotel-primary) 10%,
-    var(--surface-raised)
-  );
-  border: 1px solid color-mix(
-    in srgb,
-    var(--hotel-primary) 24%,
-    var(--border)
-  );
+  background: color-mix(in srgb,
+      var(--hotel-primary) 10%,
+      var(--surface-raised));
+  border: 1px solid color-mix(in srgb,
+      var(--hotel-primary) 24%,
+      var(--border));
   color: var(--hotel-primary);
 }
 
@@ -1192,11 +1156,9 @@ button {
 }
 
 .hms-bookings-hover:hover {
-  border-color: color-mix(
-    in srgb,
-    var(--hotel-primary) 35%,
-    var(--border)
-  );
+  border-color: color-mix(in srgb,
+      var(--hotel-primary) 35%,
+      var(--border));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1221,30 +1183,22 @@ button {
 }
 
 .hms-checkin-brand {
-  background: color-mix(
-    in srgb,
-    var(--hotel-primary) 10%,
-    var(--surface-raised)
-  );
-  border: 1px solid color-mix(
-    in srgb,
-    var(--hotel-primary) 24%,
-    var(--border)
-  );
+  background: color-mix(in srgb,
+      var(--hotel-primary) 10%,
+      var(--surface-raised));
+  border: 1px solid color-mix(in srgb,
+      var(--hotel-primary) 24%,
+      var(--border));
   color: var(--hotel-primary);
 }
 
 .hms-checkin-accent {
-  background: color-mix(
-    in srgb,
-    var(--hotel-accent) 12%,
-    var(--surface-raised)
-  );
-  border: 1px solid color-mix(
-    in srgb,
-    var(--hotel-accent) 24%,
-    var(--border)
-  );
+  background: color-mix(in srgb,
+      var(--hotel-accent) 12%,
+      var(--surface-raised));
+  border: 1px solid color-mix(in srgb,
+      var(--hotel-accent) 24%,
+      var(--border));
   color: var(--hotel-accent);
 }
 
@@ -1257,11 +1211,9 @@ button {
 }
 
 .hms-checkin-hover:hover {
-  border-color: color-mix(
-    in srgb,
-    var(--hotel-primary) 35%,
-    var(--border)
-  );
+  border-color: color-mix(in srgb,
+      var(--hotel-primary) 35%,
+      var(--border));
 }
 
 .hms-checkin-focus:focus-visible {
@@ -1278,11 +1230,9 @@ button {
 }
 
 .hms-checkin-selected {
-  background: color-mix(
-    in srgb,
-    var(--hotel-primary) 9%,
-    var(--surface-raised)
-  );
+  background: color-mix(in srgb,
+      var(--hotel-primary) 9%,
+      var(--surface-raised));
 }
 
 .hms-checkin-status-confirmed {
@@ -1322,5 +1272,1021 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .hms-checkin-hover {
     transition: none;
+  }
+}
+
+
+
+/* =========================================================
+   HMS Reports — Premium Analytics UI
+   Tenant-aware: uses hotel primary/accent theme tokens.
+   ========================================================= */
+
+.reports-page {
+  --report-primary: var(--hotel-primary);
+  --report-accent: var(--hotel-accent);
+  --report-tint: color-mix(in srgb, var(--hotel-accent) 8%, var(--surface));
+  --report-border: color-mix(in srgb, var(--hotel-accent) 16%, var(--border));
+  --report-shadow: 0 2px 8px rgba(15, 23, 42, 0.025),
+    0 12px 32px rgba(15, 23, 42, 0.035);
+  min-width: 0;
+}
+
+/* Main section surfaces */
+.reports-page .hms-card {
+  border-color: var(--report-border);
+  border-radius: 1.15rem;
+  box-shadow: var(--report-shadow);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.reports-page .hms-card:hover {
+  border-color: color-mix(in srgb, var(--hotel-accent) 27%, var(--border));
+  box-shadow:
+    0 3px 12px rgba(15, 23, 42, 0.035),
+    0 16px 36px rgba(15, 23, 42, 0.055);
+}
+
+/* Header and reporting period */
+.reports-page>.reports-hero {
+  position: relative;
+  isolation: isolate;
+  border-color: var(--report-border);
+  background:
+    radial-gradient(circle at 92% 8%,
+      color-mix(in srgb, var(--hotel-accent) 17%, transparent),
+      transparent 34%),
+    linear-gradient(120deg,
+      var(--surface),
+      color-mix(in srgb, var(--hotel-accent) 4%, var(--surface)));
+  box-shadow: var(--report-shadow);
+}
+
+.reports-page .reports-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.reports-page .reports-section-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--report-border);
+  border-radius: 0.85rem;
+  color: var(--hotel-primary);
+  background: var(--report-tint);
+}
+
+/* KPI cards */
+.reports-page .reports-kpi {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  padding: 1rem;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.reports-page .reports-kpi:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--hotel-accent) 35%, var(--border));
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.055);
+}
+
+.reports-page .reports-kpi-primary {
+  border-color: color-mix(in srgb, var(--hotel-accent) 35%, var(--border));
+  background:
+    radial-gradient(circle at 100% 0%,
+      color-mix(in srgb, var(--hotel-accent) 16%, transparent),
+      transparent 48%),
+    color-mix(in srgb, var(--hotel-accent) 6%, var(--surface));
+}
+
+.reports-page .reports-kpi-label {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+.reports-page .reports-kpi-value {
+  margin-top: 0.8rem;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: clamp(1.1rem, 2vw, 1.45rem);
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 1.25;
+}
+
+/* Supporting metric panels */
+.reports-page .reports-metric-panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface-muted);
+  padding: 1rem;
+}
+
+.reports-page .reports-metric-panel-primary {
+  border-color: color-mix(in srgb, var(--hotel-accent) 28%, var(--border));
+  background: var(--report-tint);
+}
+
+/* Tables */
+.reports-page .reports-table-wrap {
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.95rem;
+  background: var(--surface);
+}
+
+.reports-page .reports-table-wrap table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.reports-page .reports-table-wrap thead th {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.reports-page .reports-table-wrap tbody tr {
+  transition: background-color 150ms ease;
+}
+
+.reports-page .reports-table-wrap tbody tr:hover {
+  background: color-mix(in srgb, var(--hotel-accent) 5%, var(--surface));
+}
+
+.reports-page .reports-table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Load more */
+.reports-page .reports-load-more {
+  display: inline-flex;
+  min-height: 2.45rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid var(--report-border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  padding: 0.55rem 1rem;
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 650;
+  transition: all 160ms ease;
+}
+
+.reports-page .reports-load-more:hover:not(:disabled) {
+  border-color: var(--hotel-accent);
+  background: var(--report-tint);
+  color: var(--hotel-primary);
+}
+
+.reports-page .reports-load-more:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Information / methodology panels */
+.reports-page .reports-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border: 1px solid var(--report-border);
+  border-radius: 0.9rem;
+  background: var(--report-tint);
+  padding: 0.85rem 1rem;
+}
+
+.reports-page .reports-note-icon {
+  display: grid;
+  width: 1.7rem;
+  height: 1.7rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--hotel-accent) 14%, var(--surface));
+  color: var(--hotel-primary);
+}
+
+/* Chart container */
+.reports-page .reports-chart-surface {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--hotel-accent) 3%, var(--surface)),
+      var(--surface));
+  padding: 1rem;
+}
+
+/* Inputs */
+.reports-page input[type="date"] {
+  min-height: 2.7rem;
+  border-radius: 0.8rem;
+}
+
+.reports-page input[type="date"]:focus-visible,
+.reports-page select:focus-visible,
+.reports-page button:focus-visible {
+  outline: 2px solid var(--hotel-accent);
+  outline-offset: 2px;
+}
+
+/* Tenant branding utilities for Reports */
+.reports-page .reports-brand-text {
+  color: var(--hotel-primary);
+}
+
+.reports-page .reports-brand-bg {
+  background: color-mix(in srgb,
+      var(--hotel-accent) 12%,
+      var(--surface));
+}
+
+.reports-page .reports-brand-border {
+  border-color: color-mix(in srgb,
+      var(--hotel-accent) 28%,
+      var(--border));
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .reports-page {
+    padding-bottom: 1.25rem;
+  }
+
+  .reports-page .hms-card {
+    border-radius: 1rem;
+  }
+
+  .reports-page .reports-kpi {
+    padding: 0.9rem;
+  }
+
+  .reports-page .reports-table-wrap {
+    border-radius: 0.8rem;
+  }
+
+  .reports-page .reports-chart-surface {
+    padding: 0.65rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .reports-page *,
+  .reports-page *::before,
+  .reports-page *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Reports tenant-brand helpers: all report accents follow the active hotel's theme. */
+.reports-page .reports-brand-text {
+  color: var(--hotel-primary);
+}
+
+.reports-page .reports-brand-bg {
+  background: color-mix(in srgb, var(--hotel-accent) 8%, var(--surface));
+}
+
+.reports-page .reports-brand-bg-soft {
+  background: color-mix(in srgb, var(--hotel-accent) 5%, var(--surface));
+}
+
+.reports-page .reports-brand-bg-strong {
+  background: color-mix(in srgb, var(--hotel-accent) 14%, var(--surface));
+}
+
+.reports-page .reports-brand-dot {
+  background: var(--hotel-primary);
+}
+
+.reports-page .reports-brand-border,
+.reports-page .hover\\:reports-brand-border:hover {
+  border-color: color-mix(in srgb, var(--hotel-accent) 32%, var(--border));
+}
+
+.reports-page .reports-brand-bg-soft,
+.reports-page .reports-brand-bg,
+.reports-page .reports-brand-bg-strong {
+  color: var(--hotel-primary);
+}
+
+.reports-page .reports-note {
+  min-width: 0;
+}
+
+.reports-page .reports-table-wrap table {
+  min-width: 100%;
+}
+
+.reports-page .reports-brand-hover:hover {
+  border-color: color-mix(in srgb, var(--hotel-accent) 32%, var(--border));
+}
+
+.reports-page .reports-brand-hover-bg {
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.reports-page .reports-brand-hover-bg:hover {
+  background: color-mix(in srgb, var(--hotel-accent) 5%, var(--surface));
+}
+
+/* =========================================================
+   HMS Guidance Assistant — tenant theme aware
+========================================================= */
+.hms-guide {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+}
+
+.hms-guide-trigger {
+  position: relative;
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid var(--border-accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--hotel-primary) 8%, var(--surface));
+  color: var(--hotel-primary);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--hotel-primary) 8%, transparent);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  transition: transform var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.hms-guide-trigger:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--hotel-primary) 13%, var(--surface));
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--hotel-primary) 14%, transparent);
+}
+
+.hms-guide-online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #16a34a 14%, transparent);
+}
+
+.hms-guide-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.hms-guide-panel {
+  position: fixed;
+  z-index: 81;
+  top: 76px;
+  right: 22px;
+  display: flex;
+  width: min(410px, calc(100vw - 28px));
+  height: min(650px, calc(100dvh - 96px));
+  min-height: 390px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: 0 24px 70px rgba(8, 20, 24, .22), 0 4px 14px rgba(8, 20, 24, .08);
+  animation: hms-guide-enter 180ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+@keyframes hms-guide-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-7px) scale(.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.hms-guide-header {
+  display: flex;
+  min-height: 70px;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(115deg,
+      color-mix(in srgb, var(--hotel-primary) 10%, var(--surface)),
+      var(--surface-raised) 70%);
+}
+
+.hms-guide-avatar,
+.hms-guide-message-avatar,
+.hms-guide-welcome-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--border-accent);
+  background: color-mix(in srgb, var(--hotel-primary) 11%, var(--surface));
+  color: var(--hotel-primary);
+}
+
+.hms-guide-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+}
+
+.hms-guide-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.hms-guide-heading svg {
+  color: var(--hotel-accent);
+}
+
+.hms-guide-header p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.hms-guide-icon-button {
+  display: grid;
+  width: 33px;
+  height: 33px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.hms-guide-icon-button:hover {
+  border-color: var(--border);
+  background: var(--surface-muted);
+  color: var(--hotel-primary);
+}
+
+.hms-guide-context {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 15px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.hms-guide-context svg {
+  color: var(--hotel-primary);
+}
+
+.hms-guide-messages {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 13px;
+  overflow-y: auto;
+  padding: 16px 13px;
+  overscroll-behavior: contain;
+}
+
+.hms-guide-welcome {
+  margin: auto 0;
+  padding: 8px 4px;
+  text-align: center;
+}
+
+.hms-guide-welcome-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 12px;
+  border-radius: 16px;
+}
+
+.hms-guide-welcome h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+
+.hms-guide-welcome>p {
+  max-width: 310px;
+  margin: 7px auto 17px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.hms-guide-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+}
+
+.hms-guide-prompts>span {
+  margin: 0 2px 2px;
+  color: var(--text-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+
+.hms-guide-prompts button {
+  display: flex;
+  min-height: 37px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+  text-align: left;
+  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+
+.hms-guide-prompts button:hover {
+  border-color: var(--border-accent);
+  background: color-mix(in srgb, var(--hotel-primary) 6%, var(--surface));
+  color: var(--hotel-primary);
+}
+
+.hms-guide-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.hms-guide-message-user {
+  justify-content: flex-end;
+}
+
+.hms-guide-message-avatar {
+  width: 27px;
+  height: 27px;
+  margin-top: 2px;
+  border-radius: 9px;
+}
+
+.hms-guide-bubble {
+  max-width: 88%;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 4px 14px 14px 14px;
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.hms-guide-message-user .hms-guide-bubble {
+  border-color: color-mix(in srgb, var(--hotel-primary) 22%, var(--border));
+  border-radius: 14px 4px 14px 14px;
+  background: color-mix(in srgb, var(--hotel-primary) 10%, var(--surface));
+}
+
+.hms-guide-bubble strong {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.hms-guide-answer {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.hms-guide-note {
+  margin-top: 9px;
+  padding: 8px 9px;
+  border-left: 2px solid var(--hotel-accent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--hotel-accent) 9%, var(--surface));
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.hms-guide-route {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--hotel-primary);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.hms-guide-route:hover {
+  text-decoration: underline;
+}
+
+.hms-guide-compose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px;
+  padding: 6px 7px 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.hms-guide-compose:focus-within {
+  border-color: var(--hotel-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hotel-primary) 13%, transparent);
+}
+
+.hms-guide-compose input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.hms-guide-compose input:focus-visible {
+  outline: 0;
+}
+
+.hms-guide-compose button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: var(--brand-button-bg);
+  color: var(--brand-button-text);
+  transition: filter var(--transition-fast), transform var(--transition-fast);
+}
+
+.hms-guide-compose button:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.hms-guide-compose button:disabled {
+  opacity: .4;
+}
+
+.hms-guide-disclaimer {
+  margin: 7px 12px 10px;
+  color: var(--text-muted);
+  font-size: 9px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .hms-guide-trigger {
+    width: 40px;
+    padding: 0;
+  }
+
+  .hms-guide-trigger-label {
+    display: none;
+  }
+
+  .hms-guide-panel {
+    top: 68px;
+    right: 10px;
+    width: calc(100vw - 20px);
+    height: min(650px, calc(100dvh - 82px));
+    min-height: 360px;
+    border-radius: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hms-guide-panel {
+    animation: none;
+  }
+
+  .hms-guide-trigger,
+  .hms-guide-prompts button {
+    transition: none;
+  }
+}
+
+
+/* --------------------------------------------------------------------------
+   Rate Plans — premium tenant-branded presentation
+   Presentation only: all data, actions and business rules remain in React.
+--------------------------------------------------------------------------- */
+
+.rate-plans-page {
+  --rate-plan-tint: color-mix(in srgb, var(--hotel-accent) 7%, var(--surface));
+  --rate-plan-tint-strong: color-mix(in srgb, var(--hotel-accent) 13%, var(--surface));
+  --rate-plan-border: color-mix(in srgb, var(--hotel-accent) 17%, var(--border));
+  min-width: 0;
+  padding-bottom: 1.5rem;
+}
+
+/* Hero */
+.rate-plans-page .rate-plans-hero {
+  isolation: isolate;
+  border-color: var(--rate-plan-border);
+  background:
+    radial-gradient(circle at 92% 8%,
+      color-mix(in srgb, var(--hotel-accent) 14%, transparent),
+      transparent 34%),
+    linear-gradient(118deg,
+      color-mix(in srgb, var(--hotel-primary) 3%, var(--surface)),
+      var(--surface) 58%,
+      color-mix(in srgb, var(--hotel-accent) 5%, var(--surface)));
+  box-shadow: var(--shadow-card);
+}
+
+.rate-plans-page .rate-plans-hero::after {
+  position: absolute;
+  z-index: -1;
+  right: -3.5rem;
+  bottom: -7rem;
+  width: 17rem;
+  height: 17rem;
+  border: 1px solid color-mix(in srgb, var(--hotel-accent) 15%, transparent);
+  border-radius: 9999px;
+  content: "";
+  pointer-events: none;
+}
+
+.rate-plans-page .rate-plans-hero h1 {
+  letter-spacing: -0.045em;
+}
+
+.rate-plans-page .rate-plans-hero button {
+  box-shadow: 0 7px 18px color-mix(in srgb, var(--hotel-primary) 15%, transparent);
+}
+
+/* Summary cards */
+.rate-plans-page .rate-plans-summary-card {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  border-color: var(--rate-plan-border);
+  background:
+    linear-gradient(145deg, var(--surface), var(--rate-plan-tint));
+  box-shadow: var(--shadow-card);
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.rate-plans-page .rate-plans-summary-card::after {
+  position: absolute;
+  right: -1.8rem;
+  bottom: -2.7rem;
+  width: 7rem;
+  height: 7rem;
+  border: 1px solid color-mix(in srgb, var(--hotel-accent) 13%, transparent);
+  border-radius: 9999px;
+  content: "";
+  pointer-events: none;
+}
+
+.rate-plans-page .rate-plans-summary-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--hotel-accent) 35%, var(--border));
+  box-shadow: var(--shadow-card-hover);
+}
+
+.rate-plans-page .rate-plans-summary-card>* {
+  position: relative;
+  z-index: 1;
+}
+
+/* Listing surface and filters */
+.rate-plans-page .hms-card,
+.rate-plans-page section.group {
+  min-width: 0;
+}
+
+.rate-plans-page .rate-plans-filters {
+  padding: 0.85rem;
+  border: 1px solid var(--rate-plan-border);
+  border-radius: 1rem;
+  background: var(--rate-plan-tint);
+}
+
+.rate-plans-page .rate-plans-filters input,
+.rate-plans-page .rate-plans-filters button[role="combobox"] {
+  min-height: 2.85rem;
+  border-radius: 0.8rem;
+}
+
+.rate-plans-page input:focus-visible,
+.rate-plans-page textarea:focus-visible,
+.rate-plans-page button:focus-visible {
+  outline: 2px solid var(--hotel-accent);
+  outline-offset: 2px;
+}
+
+.rate-plans-page .rate-plans-grid {
+  align-items: stretch;
+}
+
+/* Individual plan cards */
+.rate-plans-page .rate-plan-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border-color: var(--rate-plan-border);
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.rate-plans-page .rate-plan-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--hotel-accent) 38%, var(--border));
+  box-shadow: var(--shadow-card-hover);
+}
+
+.rate-plans-page .rate-plan-card>div:first-child {
+  height: 3px;
+  opacity: 0.9;
+}
+
+.rate-plans-page .rate-plan-card>div:last-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.rate-plans-page .rate-plan-card h3 {
+  letter-spacing: -0.025em;
+}
+
+.rate-plans-page .rate-plan-price {
+  border-color: var(--rate-plan-border);
+  background:
+    linear-gradient(135deg, var(--rate-plan-tint-strong), var(--surface-muted));
+}
+
+.rate-plans-page .rate-plan-price p:nth-child(2) {
+  color: var(--hotel-primary);
+  letter-spacing: -0.045em;
+}
+
+.rate-plans-page .rate-plan-info {
+  padding: 0.65rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--surface-muted) 62%, transparent);
+}
+
+.rate-plans-page .rate-plan-card .border-t {
+  margin-top: auto;
+}
+
+.rate-plans-page .rate-plan-card button {
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.rate-plans-page .rate-plan-card button:active {
+  transform: scale(0.98);
+}
+
+/* Seasonal rates table */
+.rate-plans-page table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.rate-plans-page table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+
+.rate-plans-page table tbody tr {
+  transition: background-color 140ms ease;
+}
+
+.rate-plans-page table tbody tr:hover {
+  background: var(--rate-plan-tint);
+}
+
+/* Modal content refinements */
+.rate-plans-page textarea {
+  min-height: 6rem;
+  border-radius: 0.85rem;
+}
+
+.rate-plans-page [role="status"] {
+  border-color: color-mix(in srgb, #10b981 25%, var(--border));
+  background: color-mix(in srgb, #10b981 8%, var(--surface));
+  color: color-mix(in srgb, #059669 82%, var(--text-primary));
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .rate-plans-page {
+    padding-bottom: 1rem;
+  }
+
+  .rate-plans-page .rate-plans-hero {
+    padding: 1.15rem;
+    border-radius: 1.15rem;
+  }
+
+  .rate-plans-page .rate-plans-filters {
+    padding: 0.7rem;
+  }
+
+  .rate-plans-page .rate-plan-card {
+    border-radius: 1.1rem;
+  }
+
+  .rate-plans-page .rate-plan-card>div:last-child {
+    padding: 1rem;
+  }
+
+  .rate-plans-page .rate-plan-info {
+    padding: 0.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .rate-plans-page *,
+  .rate-plans-page *::before,
+  .rate-plans-page *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

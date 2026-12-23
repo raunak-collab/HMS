@@ -1,4 +1,4 @@
-import { requireFields, int, oneOf } from "./common.js";
+import { requireFields, int, oneOf, str, dateOnly } from "./common.js";
 import { badRequest } from "../middleware/error.js";
 
 export const ORDER_STATUSES = ["Pending", "Preparing", "Served", "Cancelled"];
@@ -45,4 +45,35 @@ export function validateCreateOrder(body) {
 export function validateOrderStatus(body) {
   requireFields(body, ["status"]);
   return oneOf(body.status, "status", ORDER_STATUSES);
+}
+
+
+/** Validate GET /food-orders filters and pagination before they reach SQL. */
+export function validateOrderListQuery(query = {}) {
+  const clean = {};
+
+  if (query.status !== undefined && query.status !== "") {
+    clean.status = oneOf(query.status, "status", ORDER_STATUSES);
+  }
+
+  if (query.booking_id !== undefined && query.booking_id !== "") {
+    clean.booking_id = int(query.booking_id, "booking_id", { min: 1 });
+  }
+
+  if (query.search !== undefined && query.search !== "") {
+    clean.search = str(query.search, "search", { max: 100 });
+  }
+
+  if (query.date !== undefined && query.date !== "") {
+    clean.date = dateOnly(query.date, "date");
+  }
+
+  clean.page = query.page === undefined || query.page === ""
+    ? 1
+    : int(query.page, "page", { min: 1 });
+  clean.limit = query.limit === undefined || query.limit === ""
+    ? 30
+    : int(query.limit, "limit", { min: 1, max: 100 });
+
+  return clean;
 }

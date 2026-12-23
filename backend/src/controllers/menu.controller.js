@@ -7,11 +7,14 @@ import {
   validateUpdateItem,
   validateAvailability,
   validateActiveState,
+  validateListCategoriesQuery,
+  validateListItemsQuery,
 } from "../validators/menu.validator.js";
 
 // --- categories ---
 export async function listCategories(req, res) {
-  res.json(await menu.listCategories(req.query, req.user.hotel_id));
+  const query = validateListCategoriesQuery(req.query);
+  res.json(await menu.listCategories(query, req.user.hotel_id));
 }
 
 export async function getCategory(req, res) {
@@ -54,7 +57,8 @@ export async function setCategoryStatus(req, res) {
 
 // --- items ---
 export async function listItems(req, res) {
-  res.json(await menu.listItems(req.query, req.user.hotel_id));
+  const query = validateListItemsQuery(req.query);
+  res.json(await menu.listItems(query, req.user.hotel_id));
 }
 
 export async function getItem(req, res) {

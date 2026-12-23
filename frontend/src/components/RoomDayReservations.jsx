@@ -24,7 +24,11 @@ export default function RoomDayReservations({
   onOpenBooking,
   onOpenGuest,
 }) {
-  const params = new URLSearchParams({ date: day, room_type: roomType });
+  const params = new URLSearchParams({
+    date: day,
+    room_type: roomType,
+  });
+
   const list = useResource(`/bookings/occupancy?${params}`);
   const rows = list.data?.data ?? [];
 
@@ -33,22 +37,35 @@ export default function RoomDayReservations({
       key: "display_booking_number",
       header: "Booking",
       nowrap: true,
-      render: (b) => `BKG-${String(b.display_booking_number).padStart(3, "0")}`,
+      render: (b) =>
+        `BKG-${String(b.display_booking_number).padStart(3, "0")}`,
     },
     {
       key: "guest_name",
       header: "Guest",
       render: (b) => (
         <span>
-          <span className="font-semibold text-slate-900">{b.guest_name}</span>
-          <span className="mt-0.5 block text-xs text-slate-500">{b.guest_phone}</span>
+          <span className="font-semibold text-slate-900">
+            {b.guest_name}
+          </span>
+
+          <span className="mt-0.5 block text-xs text-slate-500">
+            {b.guest_phone}
+          </span>
+
           {b.guest_email && (
-            <span className="block text-xs text-slate-400">{b.guest_email}</span>
+            <span className="block text-xs text-slate-400">
+              {b.guest_email}
+            </span>
           )}
         </span>
       ),
     },
-    { key: "room_number", header: "Room", nowrap: true },
+    {
+      key: "room_number",
+      header: "Room",
+      nowrap: true,
+    },
     {
       key: "stay",
       header: "Stay",
@@ -56,6 +73,7 @@ export default function RoomDayReservations({
       render: (b) => (
         <span>
           {date(b.check_in)} → {date(b.check_out)}
+
           <span className="block text-xs text-slate-400">
             {b.nights} night{Number(b.nights) === 1 ? "" : "s"}
           </span>
@@ -68,7 +86,9 @@ export default function RoomDayReservations({
       nowrap: true,
       render: (b) =>
         `${b.adults} adult${b.adults === 1 ? "" : "s"}` +
-        (b.children > 0 ? `, ${b.children} child${b.children === 1 ? "" : "ren"}` : ""),
+        (b.children > 0
+          ? `, ${b.children} child${b.children === 1 ? "" : "ren"}`
+          : ""),
     },
     {
       key: "booking_status",
@@ -82,14 +102,29 @@ export default function RoomDayReservations({
       nowrap: true,
       render: (b) => (
         <span className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={() => onOpenBooking(b.booking_id)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenBooking(b.booking_id);
+            }}
+          >
             Open
           </Button>
+
           {canSeeGuests && (
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => onOpenGuest({ guest_id: b.guest_id, full_name: b.guest_name })}
+              onClick={(event) => {
+                event.stopPropagation();
+
+                onOpenGuest({
+                  guest_id: b.guest_id,
+                  full_name: b.guest_name,
+                });
+              }}
             >
               Guest history
             </Button>
@@ -101,7 +136,10 @@ export default function RoomDayReservations({
 
   // The matrix shows rooms under maintenance as Blocked and leaves their
   // stays out of "booked"; this list shows every stay, so say why they differ.
-  const differs = !list.loading && !list.error && rows.length !== expectedCount;
+  const differs =
+    !list.loading &&
+    !list.error &&
+    rows.length !== expectedCount;
 
   return (
     <Modal
@@ -109,16 +147,24 @@ export default function RoomDayReservations({
       wide
       onClose={onClose}
       title={`${roomType} · ${date(day)}`}
-      footer={<Button variant="secondary" onClick={onClose}>Close</Button>}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
     >
-      <ErrorBanner message={list.error} onRetry={list.reload} />
+      <ErrorBanner
+        message={list.error}
+        onRetry={list.reload}
+      />
 
       {list.loading ? (
         <Spinner label="Loading reservations..." />
       ) : (
         <div className="space-y-3">
           <p className="text-sm text-slate-600">
-            {rows.length} reservation{rows.length === 1 ? "" : "s"} occupying{" "}
+            {rows.length} reservation
+            {rows.length === 1 ? "" : "s"} occupying{" "}
             {roomType} on this night.
           </p>
 
@@ -132,8 +178,9 @@ export default function RoomDayReservations({
 
           {differs && (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              The matrix shows {expectedCount} booked because rooms under maintenance
-              count as Blocked there. This list shows every stay on the night.
+              The matrix shows {expectedCount} booked because rooms
+              under maintenance count as Blocked there. This list
+              shows every stay on the night.
             </p>
           )}
         </div>

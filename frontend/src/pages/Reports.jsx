@@ -1,4 +1,3 @@
-
 /**
  * Management Reports — Phase 1: the period summary.
  *
@@ -10,7 +9,8 @@
  * This is the analytical sibling of the operational Dashboard, which is left
  * exactly as it was.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { api, errorMessage } from "../lib/api.js";
 import { useResource } from "../hooks/useResource.js";
 import { date, money, today } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
@@ -60,6 +60,154 @@ function monthStart() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`;
 }
 
+function usePagedReport(path, limit = 20) {
+  const [data, setData] = useState([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+
+  const requestId = useRef(0);
+  const loadingMoreRef = useRef(false);
+
+  const fetchPage = async (nextPage, append = false) => {
+    const id = requestId.current;
+
+    if (append) {
+      if (loadingMoreRef.current) return;
+      loadingMoreRef.current = true;
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+      setError("");
+    }
+
+    try {
+      const response = await api.get(path, {
+        params: { page: nextPage, limit },
+      });
+
+      // Ignore a response belonging to an older date range/path.
+      if (id !== requestId.current) return;
+
+      const rows = response.data?.data ?? [];
+      const meta = response.data?.meta ?? {};
+
+      setData((current) => append ? [...current, ...rows] : rows);
+      setPage(Number(meta.page ?? nextPage));
+      setTotal(Number(meta.total ?? rows.length));
+      setHasMore(Boolean(meta.has_more));
+      setError("");
+    } catch (err) {
+      if (id === requestId.current) {
+        setError(errorMessage(err));
+      }
+    } finally {
+      if (id === requestId.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+      if (append) loadingMoreRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    requestId.current += 1;
+    const id = requestId.current;
+
+    loadingMoreRef.current = false;
+    setData([]);
+    setPage(1);
+    setTotal(0);
+    setHasMore(false);
+    setError("");
+
+    if (!path) {
+      setLoading(false);
+      setLoadingMore(false);
+      return;
+    }
+
+    setLoading(true);
+
+    api.get(path, { params: { page: 1, limit } })
+      .then((response) => {
+        if (id !== requestId.current) return;
+
+        const rows = response.data?.data ?? [];
+        const meta = response.data?.meta ?? {};
+
+        setData(rows);
+        setPage(Number(meta.page ?? 1));
+        setTotal(Number(meta.total ?? rows.length));
+        setHasMore(Boolean(meta.has_more));
+      })
+      .catch((err) => {
+        if (id === requestId.current) {
+          setError(errorMessage(err));
+        }
+      })
+      .finally(() => {
+        if (id === requestId.current) setLoading(false);
+      });
+
+    return () => {
+      // Invalidates any in-flight request when path/date changes.
+      requestId.current += 1;
+    };
+  }, [path, limit]);
+
+  const loadMore = () => {
+    if (!path || loading || loadingMore || !hasMore) return;
+    fetchPage(page + 1, true);
+  };
+
+  const reload = () => {
+    if (!path) return;
+
+    requestId.current += 1;
+    const id = requestId.current;
+
+    loadingMoreRef.current = false;
+    setLoading(true);
+    setLoadingMore(false);
+    setError("");
+
+    api.get(path, { params: { page: 1, limit } })
+      .then((response) => {
+        if (id !== requestId.current) return;
+
+        const rows = response.data?.data ?? [];
+        const meta = response.data?.meta ?? {};
+
+        setData(rows);
+        setPage(Number(meta.page ?? 1));
+        setTotal(Number(meta.total ?? rows.length));
+        setHasMore(Boolean(meta.has_more));
+      })
+      .catch((err) => {
+        if (id === requestId.current) setError(errorMessage(err));
+      })
+      .finally(() => {
+        if (id === requestId.current) setLoading(false);
+      });
+  };
+
+  return {
+    data,
+    page,
+    total,
+    hasMore,
+    loading,
+    loadingMore,
+    error,
+    loadMore,
+    reload,
+  };
+}
+
 export default function Reports() {
   // Default: this month so far — from the 1st, up to (but not including)
   // tomorrow, so today's activity is counted.
@@ -70,7 +218,7 @@ export default function Reports() {
   const valid = from && to && from < to;
   const report = useResource(
     valid ? `/reports/summary?from=${from}&to=${to}` : null,
-    { enabled: valid }
+    { enabled: valid, cache: true }
   );
   // Phase 2: the trend and the room-performance breakdown, each loading and
   // failing independently of the KPI cards above.
@@ -78,16 +226,29 @@ export default function Reports() {
     valid ? `/reports/revenue?from=${from}&to=${to}&granularity=${granularity}` : null,
     { enabled: valid }
   );
-  const perf = useResource(
-    valid ? `/reports/rooms?from=${from}&to=${to}` : null,
-    { enabled: valid }
+
+  const roomTypes = usePagedReport(
+    valid ? `/reports/rooms/types?from=${from}&to=${to}` : null
   );
-  // Phase 3A: restaurant (F&B) sales and the payment summary, each loading and
-  // failing independently of the cards above.
+
+  const roomList = usePagedReport(
+    valid ? `/reports/rooms/list?from=${from}&to=${to}` : null
+  );
+
+  const restaurantCategories = usePagedReport(
+    valid ? `/reports/restaurant/categories?from=${from}&to=${to}` : null
+  );
+
+  const restaurantItems = usePagedReport(
+    valid ? `/reports/restaurant/items?from=${from}&to=${to}` : null
+  );
+
+  // Only summary figures; no unbounded category/item arrays.
   const restaurant = useResource(
-    valid ? `/reports/restaurant?from=${from}&to=${to}` : null,
+    valid ? `/reports/restaurant/summary?from=${from}&to=${to}` : null,
     { enabled: valid }
   );
+
   const payments = useResource(
     valid ? `/reports/payments?from=${from}&to=${to}` : null,
     { enabled: valid }
@@ -95,9 +256,9 @@ export default function Reports() {
   const d = report.data;
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="reports-page space-y-6 pb-8">
       {/* Reports page header */}
-      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) px-5 py-5 shadow-[0_2px_12px_rgba(15,23,42,0.035)] sm:px-6 sm:py-6">
+      <div className="reports-hero rounded-2xl border p-5 sm:p-6">
         <div
           className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full blur-3xl"
           style={{
@@ -132,7 +293,7 @@ export default function Reports() {
             </div>
 
             <div className="min-w-0">
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600">
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] reports-brand-text">
                 Business intelligence
               </p>
 
@@ -270,8 +431,6 @@ export default function Reports() {
       ) : (
         <>
           {/* --- revenue ---------------------------------------------------- */}
-
-
           <Card
             title={
               <div className="flex items-center gap-3">
@@ -314,14 +473,25 @@ export default function Reports() {
               </div>
             }
             actions={
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[11px] font-medium text-(--text-secondary)">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-                Invoices raised
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[11px] font-medium text-(--text-secondary)">
+                  <span className="h-1.5 w-1.5 rounded-full reports-brand-dot" />
+                  Invoices raised
+                </span>
+                <button
+                  type="button"
+                  onClick={report.reload}
+                  disabled={report.loading}
+                  className="reports-load-more"
+                  title="Fetch the latest revenue overview from the server"
+                >
+                  {report.loading ? "Refreshing..." : "Refresh report"}
+                </button>
+              </div>
             }
             className="hover:translate-y-0"
           >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="reports-kpi reports-kpi-primary sm:col-span-2 lg:col-span-1">
 
               {/* Total revenue */}
               <div
@@ -340,17 +510,17 @@ export default function Reports() {
                 />
 
                 <div className="relative">
-                  <p className="text-xs font-semibold text-brand-700">
+                  <p className="text-xs font-semibold reports-brand-text">
                     Total revenue
                   </p>
 
-                  <p className="mt-3 wrap-break-word text-xl font-bold tracking-tight text-brand-800">
+                  <p className="mt-3 wrap-break-word text-xl font-bold tracking-tight reports-brand-text">
                     {money(d.total_revenue)}
                   </p>
 
                   <div className="mt-3 flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-                    <span className="text-[10px] font-medium text-brand-700">
+                    <span className="h-1.5 w-1.5 rounded-full reports-brand-dot" />
+                    <span className="text-[10px] font-medium reports-brand-text">
                       Overall billed amount
                     </span>
                   </div>
@@ -358,7 +528,7 @@ export default function Reports() {
               </div>
 
               {/* Room revenue */}
-              <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+              <div className="reports-kpi">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-(--text-secondary)">
                     Room revenue
@@ -381,7 +551,7 @@ export default function Reports() {
               </div>
 
               {/* Food revenue */}
-              <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+              <div className="reports-kpi">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-(--text-secondary)">
                     Food revenue
@@ -404,7 +574,7 @@ export default function Reports() {
               </div>
 
               {/* Tax */}
-              <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+              <div className="reports-kpi">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-(--text-secondary)">
                     Tax (GST)
@@ -437,7 +607,7 @@ export default function Reports() {
               </div>
 
               {/* Discounts */}
-              <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+              <div className="reports-kpi">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-(--text-secondary)">
                     Discounts
@@ -472,8 +642,8 @@ export default function Reports() {
             </div>
 
             {/* Revenue calculation note */}
-            <div className="mt-4 flex items-start gap-3 rounded-xl border border-(--border) bg-(--surface-muted) px-4 py-3">
-              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-brand-50 text-xs font-bold text-brand-700">
+            <div className="reports-note mt-4">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg reports-brand-bg text-xs font-bold reports-brand-text">
                 i
               </span>
               <div>
@@ -520,23 +690,19 @@ export default function Reports() {
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div
-                  className="rounded-xl border p-4"
-                  style={{
-                    borderColor: "color-mix(in srgb, var(--hotel-accent) 30%, var(--border))",
-                    backgroundColor: "color-mix(in srgb, var(--hotel-accent) 8%, var(--surface))",
-                  }}
+                  className="reports-metric-panel reports-metric-panel-primary"
                 >
-                  <p className="text-xs font-semibold text-brand-700">Payments collected</p>
-                  <p className="mt-3 wrap-break-word text-xl font-bold tracking-tight text-brand-800">
+                  <p className="text-xs font-semibold reports-brand-text">Payments collected</p>
+                  <p className="mt-3 wrap-break-word text-xl font-bold tracking-tight reports-brand-text">
                     {money(d.payments_collected)}
                   </p>
                   <div className="mt-3 flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+                    <span className="h-1.5 w-1.5 rounded-full reports-brand-dot" />
                     <p className="text-[11px] text-(--text-secondary)">Completed payments in the period</p>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4">
+                <div className="reports-metric-panel">
                   <p className="text-xs font-semibold text-(--text-secondary)">Outstanding</p>
                   <p className="mt-3 wrap-break-word text-xl font-bold tracking-tight text-(--text-primary)">
                     {money(d.outstanding)}
@@ -574,14 +740,14 @@ export default function Reports() {
               className="hover:translate-y-0"
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-4 sm:col-span-3">
-                  <p className="text-xs font-semibold text-brand-700">Occupancy rate</p>
-                  <p className="mt-2 text-2xl font-bold tracking-tight text-brand-800">
+                <div className="reports-metric-panel reports-metric-panel-primary sm:col-span-3">
+                  <p className="text-xs font-semibold reports-brand-text">Occupancy rate</p>
+                  <p className="mt-2 text-2xl font-bold tracking-tight reports-brand-text">
                     {`${Number(d.occupancy_percent)}%`}
                   </p>
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-100">
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full reports-brand-bg-strong">
                     <div
-                      className="h-full rounded-full bg-brand-500 transition-all duration-500"
+                      className="h-full rounded-full reports-brand-dot transition-all duration-500"
                       style={{
                         width: `${Math.min(100, Math.max(0, Number(d.occupancy_percent)))}%`,
                       }}
@@ -589,7 +755,7 @@ export default function Reports() {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm">
+                <div className="reports-kpi">
                   <p className="text-xs font-medium text-(--text-secondary)">ADR</p>
                   <p className="mt-3 break-words text-lg font-bold tracking-tight text-(--text-primary)">
                     {money(d.ADR)}
@@ -597,7 +763,7 @@ export default function Reports() {
                   <p className="mt-1 text-[11px] text-(--text-muted)">Avg daily rate</p>
                 </div>
 
-                <div className="rounded-xl border border-(--border) bg-(--surface) p-4 transition-all duration-300 hover:border-brand-200 hover:shadow-sm sm:col-span-2">
+                <div className="reports-kpi">
                   <p className="text-xs font-medium text-(--text-secondary)">RevPAR</p>
                   <p className="mt-3 break-words text-lg font-bold tracking-tight text-(--text-primary)">
                     {money(d.RevPAR)}
@@ -636,8 +802,8 @@ export default function Reports() {
             className="hover:translate-y-0"
           >
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 hover:border-brand-200 hover:bg-brand-50/40">
-                <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 reports-brand-hover reports-brand-hover-bg">
+                <div className="grid h-8 w-8 place-items-center rounded-lg reports-brand-bg reports-brand-text">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
                   </svg>
@@ -646,8 +812,8 @@ export default function Reports() {
                 <p className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">{d.bookings_created}</p>
               </div>
 
-              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 hover:border-brand-200 hover:bg-brand-50/40">
-                <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 reports-brand-hover reports-brand-hover-bg">
+                <div className="grid h-8 w-8 place-items-center rounded-lg reports-brand-bg reports-brand-text">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
                   </svg>
@@ -656,8 +822,8 @@ export default function Reports() {
                 <p className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">{d.arrivals}</p>
               </div>
 
-              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 hover:border-brand-200 hover:bg-brand-50/40">
-                <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 reports-brand-hover reports-brand-hover-bg">
+                <div className="grid h-8 w-8 place-items-center rounded-lg reports-brand-bg reports-brand-text">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M19 12H5m6 6-6-6 6-6" />
                   </svg>
@@ -666,8 +832,8 @@ export default function Reports() {
                 <p className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">{d.departures}</p>
               </div>
 
-              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 hover:border-brand-200 hover:bg-brand-50/40">
-                <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+              <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-4 transition-all duration-300 reports-brand-hover reports-brand-hover-bg">
+                <div className="grid h-8 w-8 place-items-center rounded-lg reports-brand-bg reports-brand-text">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
                     <path strokeLinecap="round" strokeLinejoin="round" d="m18 6-12 12M8 6h.01M16 18h.01" />
                   </svg>
@@ -717,7 +883,7 @@ export default function Reports() {
           }
           className="hover:translate-y-0"
         >
-          <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3 sm:p-5">
+          <div className="reports-chart-surface">
             {series.loading ? (
               <Spinner label="Loading the trend..." />
             ) : series.error ? (
@@ -760,186 +926,236 @@ export default function Reports() {
           }
           actions={
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[11px] font-medium text-(--text-secondary)">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+              <span className="h-1.5 w-1.5 rounded-full reports-brand-dot" />
               Room-nights in the period
             </span>
           }
         >
-          {perf.loading ? (
-            <Spinner label="Loading room performance..." />
-          ) : perf.error ? (
-            <ErrorBanner message={perf.error} onRetry={perf.reload} />
-          ) : (
-            <div className="space-y-7">
-              {/* By room type */}
-              <div>
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <div>
-                    <h4 className="text-sm font-semibold text-(--text-primary)">
-                      By room type
-                    </h4>
-                    <p className="mt-0.5 text-xs text-(--text-secondary)">
-                      Performance grouped by accommodation category
-                    </p>
-                  </div>
-                  <span
-                    className="rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide"
-                    style={{
-                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
-                      color: "var(--hotel-primary)",
-                    }}
-                  >
-                    Room types
-                  </span>
+          <div className="space-y-7">
+            {/* By room type */}
+            <div>
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-semibold text-(--text-primary)">
+                    By room type
+                  </h4>
+                  <p className="mt-0.5 text-xs text-(--text-secondary)">
+                    Performance grouped by accommodation category
+                  </p>
                 </div>
+                <span
+                  className="rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide"
+                  style={{
+                    backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
+                    color: "var(--hotel-primary)",
+                  }}
+                >
+                  Room types
+                </span>
+              </div>
 
-                <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
-                  <Table
-                    columns={[
-                      {
-                        key: "room_type",
-                        header: "Type",
-                        nowrap: true,
-                        render: (r) => (
+              <div className="reports-table-wrap overflow-x-auto">
+                <Table
+                  columns={[
+                    {
+                      key: "room_type",
+                      header: "Type",
+                      nowrap: true,
+                      render: (r) => (
+                        <span className="font-semibold text-(--text-primary)">
+                          {r.room_type}
+                        </span>
+                      ),
+                    },
+                    { key: "room_count", header: "Rooms", align: "right" },
+                    { key: "nights_available", header: "Nights avail.", align: "right" },
+                    { key: "nights_sold", header: "Nights sold", align: "right" },
+                    {
+                      key: "occupancy_percent",
+                      header: "Occupancy",
+                      align: "right",
+                      render: (r) => `${Number(r.occupancy_percent)}%`,
+                    },
+                    {
+                      key: "room_revenue",
+                      header: "Room revenue",
+                      align: "right",
+                      render: (r) => money(r.room_revenue),
+                    },
+                    {
+                      key: "adr",
+                      header: "ADR",
+                      align: "right",
+                      render: (r) => money(r.adr),
+                    },
+                    {
+                      key: "revpar",
+                      header: "RevPAR",
+                      align: "right",
+                      render: (r) => money(r.revpar),
+                    },
+                  ]}
+                  rows={roomTypes.data}
+                  keyOf={(r) => r.room_type}
+                  empty="No rooms to report on."
+                />
+              </div>
+              {roomTypes.loading && roomTypes.data.length === 0 && (
+                <p className="py-3 text-center text-xs text-(--text-secondary)">
+                  Loading room types...
+                </p>
+              )}
+
+              {roomTypes.error && (
+                <ErrorBanner message={roomTypes.error} onRetry={roomTypes.reload} />
+              )}
+
+              {roomTypes.hasMore && (
+                <div className="mt-3 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={roomTypes.loadMore}
+                    disabled={roomTypes.loadingMore}
+                    className="reports-load-more"
+                  >
+                    {roomTypes.loadingMore ? "Loading..." : "Load more room types"}
+                  </button>
+                </div>
+              )}
+
+              {!roomTypes.loading && !roomTypes.error && roomTypes.data.length > 0 && (
+                <p className="mt-2 text-center text-[11px] text-(--text-secondary)">
+                  Showing {roomTypes.data.length} of {roomTypes.total} room types
+                </p>
+              )}
+            </div>
+
+            {/* By room */}
+            <div>
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-semibold text-(--text-primary)">
+                    By room
+                  </h4>
+                  <p className="mt-0.5 text-xs text-(--text-secondary)">
+                    Individual room-level performance
+                  </p>
+                </div>
+                <span
+                  className="rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide"
+                  style={{
+                    backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
+                    color: "var(--hotel-primary)",
+                  }}
+                >
+                  Individual rooms
+                </span>
+              </div>
+
+              <div className="reports-table-wrap overflow-x-auto">
+                <Table
+                  columns={[
+                    {
+                      key: "room_number",
+                      header: "Room",
+                      nowrap: true,
+                      render: (r) => (
+                        <span>
                           <span className="font-semibold text-(--text-primary)">
+                            {r.room_number}
+                          </span>
+                          <span className="mt-0.5 block text-xs text-(--text-secondary)">
                             {r.room_type}
                           </span>
-                        ),
-                      },
-                      { key: "room_count", header: "Rooms", align: "right" },
-                      { key: "nights_available", header: "Nights avail.", align: "right" },
-                      { key: "nights_sold", header: "Nights sold", align: "right" },
-                      {
-                        key: "occupancy_percent",
-                        header: "Occupancy",
-                        align: "right",
-                        render: (r) => `${Number(r.occupancy_percent)}%`,
-                      },
-                      {
-                        key: "room_revenue",
-                        header: "Room revenue",
-                        align: "right",
-                        render: (r) => money(r.room_revenue),
-                      },
-                      {
-                        key: "adr",
-                        header: "ADR",
-                        align: "right",
-                        render: (r) => money(r.adr),
-                      },
-                      {
-                        key: "revpar",
-                        header: "RevPAR",
-                        align: "right",
-                        render: (r) => money(r.revpar),
-                      },
-                    ]}
-                    rows={perf.data?.by_type ?? []}
-                    keyOf={(r) => r.room_type}
-                    empty="No rooms to report on."
-                  />
-                </div>
+                        </span>
+                      ),
+                    },
+                    { key: "nights_available", header: "Nights avail.", align: "right" },
+                    { key: "nights_sold", header: "Nights sold", align: "right" },
+                    {
+                      key: "occupancy_percent",
+                      header: "Occupancy",
+                      align: "right",
+                      render: (r) => `${Number(r.occupancy_percent)}%`,
+                    },
+                    {
+                      key: "room_revenue",
+                      header: "Room revenue",
+                      align: "right",
+                      render: (r) => money(r.room_revenue),
+                    },
+                    {
+                      key: "adr",
+                      header: "ADR",
+                      align: "right",
+                      render: (r) => money(r.adr),
+                    },
+                    {
+                      key: "revpar",
+                      header: "RevPAR",
+                      align: "right",
+                      render: (r) => money(r.revpar),
+                    },
+                  ]}
+                  rows={roomList.data}
+                  keyOf={(r) => r.room_id}
+                  empty="No rooms to report on."
+                />
               </div>
+              {roomList.loading && roomList.data.length === 0 && (
+                <p className="py-3 text-center text-xs text-(--text-secondary)">
+                  Loading rooms...
+                </p>
+              )}
 
-              {/* By room */}
-              <div>
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <div>
-                    <h4 className="text-sm font-semibold text-(--text-primary)">
-                      By room
-                    </h4>
-                    <p className="mt-0.5 text-xs text-(--text-secondary)">
-                      Individual room-level performance
-                    </p>
-                  </div>
-                  <span
-                    className="rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide"
-                    style={{
-                      backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
-                      color: "var(--hotel-primary)",
-                    }}
+              {roomList.error && (
+                <ErrorBanner message={roomList.error} onRetry={roomList.reload} />
+              )}
+
+              {roomList.hasMore && (
+                <div className="mt-3 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={roomList.loadMore}
+                    disabled={roomList.loadingMore}
+                    className="reports-load-more"
                   >
-                    Individual rooms
-                  </span>
+                    {roomList.loadingMore ? "Loading..." : "Load more rooms"}
+                  </button>
                 </div>
+              )}
 
-                <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
-                  <Table
-                    columns={[
-                      {
-                        key: "room_number",
-                        header: "Room",
-                        nowrap: true,
-                        render: (r) => (
-                          <span>
-                            <span className="font-semibold text-(--text-primary)">
-                              {r.room_number}
-                            </span>
-                            <span className="mt-0.5 block text-xs text-(--text-secondary)">
-                              {r.room_type}
-                            </span>
-                          </span>
-                        ),
-                      },
-                      { key: "nights_available", header: "Nights avail.", align: "right" },
-                      { key: "nights_sold", header: "Nights sold", align: "right" },
-                      {
-                        key: "occupancy_percent",
-                        header: "Occupancy",
-                        align: "right",
-                        render: (r) => `${Number(r.occupancy_percent)}%`,
-                      },
-                      {
-                        key: "room_revenue",
-                        header: "Room revenue",
-                        align: "right",
-                        render: (r) => money(r.room_revenue),
-                      },
-                      {
-                        key: "adr",
-                        header: "ADR",
-                        align: "right",
-                        render: (r) => money(r.adr),
-                      },
-                      {
-                        key: "revpar",
-                        header: "RevPAR",
-                        align: "right",
-                        render: (r) => money(r.revpar),
-                      },
-                    ]}
-                    rows={perf.data?.rooms ?? []}
-                    keyOf={(r) => r.room_id}
-                    empty="No rooms to report on."
-                  />
-                </div>
+              {!roomList.loading && !roomList.error && roomList.data.length > 0 && (
+                <p className="mt-2 text-center text-[11px] text-(--text-secondary)">
+                  Showing {roomList.data.length} of {roomList.total} rooms
+                </p>
+              )}
+            </div>
+
+            {/* Revenue basis information */}
+            <div
+              className="reports-note"
+              style={{
+                borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 7%, var(--surface))",
+              }}
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg reports-brand-bg-strong reports-brand-text">
+                <span className="text-sm">ⓘ</span>
               </div>
-
-              {/* Revenue basis information */}
-              <div
-                className="flex items-start gap-3 rounded-xl border px-4 py-3.5"
-                style={{
-                  borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
-                  backgroundColor: "color-mix(in srgb, var(--hotel-accent) 7%, var(--surface))",
-                }}
-              >
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
-                  <span className="text-sm">ⓘ</span>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-brand-800">
-                    Understanding room revenue
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
-                    Room revenue here is the <em>stay</em> basis — nights sold in the
-                    period × the room's rate — which is what ADR and RevPAR are defined
-                    on. It is a different basis from the billed revenue in the cards
-                    above.
-                  </p>
-                </div>
+              <div>
+                <p className="text-xs font-semibold reports-brand-text">
+                  Understanding room revenue
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+                  Room revenue here is the <em>stay</em> basis — nights sold in the
+                  period × the room's rate — which is what ADR and RevPAR are defined
+                  on. It is a different basis from the billed revenue in the cards
+                  above.
+                </p>
               </div>
             </div>
-          )}
+          </div>
         </Card>
 
       )}
@@ -971,7 +1187,7 @@ export default function Reports() {
           }
           actions={
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[11px] font-medium text-(--text-secondary)">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+              <span className="h-1.5 w-1.5 rounded-full reports-brand-dot" />
               Orders placed in the period
             </span>
           }
@@ -984,16 +1200,16 @@ export default function Reports() {
             <div className="space-y-6">
               {/* Summary */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-xl">
-                <div className="relative overflow-hidden rounded-xl border border-brand-200/70 bg-brand-50/60 p-4">
-                  <div className="absolute -right-5 -top-5 h-20 w-20 rounded-full bg-brand-200/30 blur-2xl" />
+                <div className="relative overflow-hidden rounded-xl border reports-brand-border reports-brand-bg-soft p-4">
+                  <div className="absolute -right-5 -top-5 h-20 w-20 rounded-full reports-brand-bg-soft blur-2xl" />
                   <div className="relative">
-                    <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
+                    <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg reports-brand-bg-strong reports-brand-text">
                       <span className="text-lg">₹</span>
                     </div>
                     <p className="text-xs font-medium text-(--text-secondary)">
                       Total sales
                     </p>
-                    <p className="mt-1 text-2xl font-bold tracking-tight text-brand-800">
+                    <p className="mt-1 text-2xl font-bold tracking-tight reports-brand-text">
                       {money(restaurant.data?.total_sales)}
                     </p>
                   </div>
@@ -1027,12 +1243,12 @@ export default function Reports() {
                         Sales grouped by food category
                       </p>
                     </div>
-                    <span className="rounded-md bg-brand-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+                    <span className="rounded-md reports-brand-bg px-2 py-1 text-[10px] font-semibold uppercase tracking-wide reports-brand-text">
                       Categories
                     </span>
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
+                  <div className="reports-table-wrap overflow-x-auto">
                     <Table
                       columns={[
                         {
@@ -1053,11 +1269,42 @@ export default function Reports() {
                           render: (r) => money(r.sales),
                         },
                       ]}
-                      rows={restaurant.data?.by_category ?? []}
+                      rows={restaurantCategories.data}
                       keyOf={(r) => r.category}
                       empty="No food orders in this period."
                     />
                   </div>
+                  {restaurantCategories.loading && restaurantCategories.data.length === 0 && (
+                    <p className="py-3 text-center text-xs text-(--text-secondary)">
+                      Loading categories...
+                    </p>
+                  )}
+
+                  {restaurantCategories.error && (
+                    <ErrorBanner
+                      message={restaurantCategories.error}
+                      onRetry={restaurantCategories.reload}
+                    />
+                  )}
+
+                  {restaurantCategories.hasMore && (
+                    <div className="mt-3 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={restaurantCategories.loadMore}
+                        disabled={restaurantCategories.loadingMore}
+                        className="reports-load-more"
+                      >
+                        {restaurantCategories.loadingMore ? "Loading..." : "Load more categories"}
+                      </button>
+                    </div>
+                  )}
+
+                  {!restaurantCategories.loading && !restaurantCategories.error && restaurantCategories.data.length > 0 && (
+                    <p className="mt-2 text-center text-[11px] text-(--text-secondary)">
+                      Showing {restaurantCategories.data.length} of {restaurantCategories.total} categories
+                    </p>
+                  )}
                 </div>
 
                 <div className="min-w-0">
@@ -1070,12 +1317,12 @@ export default function Reports() {
                         Best-performing menu items
                       </p>
                     </div>
-                    <span className="rounded-md bg-brand-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+                    <span className="rounded-md reports-brand-bg px-2 py-1 text-[10px] font-semibold uppercase tracking-wide reports-brand-text">
                       Menu items
                     </span>
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
+                  <div className="reports-table-wrap overflow-x-auto">
                     <Table
                       columns={[
                         {
@@ -1101,11 +1348,42 @@ export default function Reports() {
                           render: (r) => money(r.sales),
                         },
                       ]}
-                      rows={restaurant.data?.top_items ?? []}
+                      rows={restaurantItems.data}
                       keyOf={(r) => `${r.menu_item_id ?? "x"}-${r.name}`}
                       empty="No food orders in this period."
                     />
                   </div>
+                  {restaurantItems.loading && restaurantItems.data.length === 0 && (
+                    <p className="py-3 text-center text-xs text-(--text-secondary)">
+                      Loading menu items...
+                    </p>
+                  )}
+
+                  {restaurantItems.error && (
+                    <ErrorBanner
+                      message={restaurantItems.error}
+                      onRetry={restaurantItems.reload}
+                    />
+                  )}
+
+                  {restaurantItems.hasMore && (
+                    <div className="mt-3 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={restaurantItems.loadMore}
+                        disabled={restaurantItems.loadingMore}
+                        className="reports-load-more"
+                      >
+                        {restaurantItems.loadingMore ? "Loading..." : "Load more items"}
+                      </button>
+                    </div>
+                  )}
+
+                  {!restaurantItems.loading && !restaurantItems.error && restaurantItems.data.length > 0 && (
+                    <p className="mt-2 text-center text-[11px] text-(--text-secondary)">
+                      Showing {restaurantItems.data.length} of {restaurantItems.total} menu items
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1160,7 +1438,7 @@ export default function Reports() {
           }
           actions={
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[11px] font-medium text-(--text-secondary)">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+              <span className="h-1.5 w-1.5 rounded-full reports-brand-dot" />
               By payment date
             </span>
           }
@@ -1173,16 +1451,16 @@ export default function Reports() {
             <div className="space-y-6">
               {/* Payment KPIs */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="relative overflow-hidden rounded-xl border border-brand-200/70 bg-brand-50/60 p-4">
-                  <div className="absolute -right-5 -top-5 h-20 w-20 rounded-full bg-brand-200/30 blur-2xl" />
+                <div className="relative overflow-hidden rounded-xl border reports-brand-border reports-brand-bg-soft p-4">
+                  <div className="absolute -right-5 -top-5 h-20 w-20 rounded-full reports-brand-bg-soft blur-2xl" />
                   <div className="relative">
-                    <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
+                    <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg reports-brand-bg-strong reports-brand-text">
                       <span className="text-lg">↓</span>
                     </div>
                     <p className="text-xs font-medium text-(--text-secondary)">
                       Collected
                     </p>
-                    <p className="mt-1 text-xl font-bold tracking-tight text-brand-800">
+                    <p className="mt-1 text-xl font-bold tracking-tight reports-brand-text">
                       {money(payments.data?.collected_total)}
                     </p>
                     <p className="mt-1 text-[11px] text-(--text-secondary)">
@@ -1230,12 +1508,12 @@ export default function Reports() {
                       Payment distribution by collection method
                     </p>
                   </div>
-                  <span className="rounded-md bg-brand-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+                  <span className="rounded-md reports-brand-bg px-2 py-1 text-[10px] font-semibold uppercase tracking-wide reports-brand-text">
                     Breakdown
                   </span>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-(--border) bg-(--surface)">
+                <div className="reports-table-wrap overflow-x-auto">
                   <Table
                     columns={[
                       {
@@ -1264,7 +1542,7 @@ export default function Reports() {
               </div>
 
               {/* Payment calculation note */}
-              <div className="flex items-start gap-3 rounded-xl border border-(--border) bg-(--surface-muted) px-4 py-3.5">
+              <div className="reports-note">
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-(--surface) text-(--text-secondary)">
                   <span className="text-sm">ⓘ</span>
                 </div>
@@ -1314,13 +1592,13 @@ export default function Reports() {
       >
         <div className="space-y-4">
           <div
-            className="flex items-start gap-3 rounded-xl border px-4 py-3.5"
+            className="reports-note"
             style={{
               borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
               backgroundColor: "color-mix(in srgb, var(--hotel-accent) 7%, var(--surface))",
             }}
           >
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg reports-brand-bg-strong reports-brand-text">
               <span className="text-sm">ⓘ</span>
             </div>
             <p className="text-xs leading-relaxed text-(--text-secondary)">
@@ -1346,7 +1624,7 @@ export default function Reports() {
 
             <div className="py-4">
               <div className="mb-2 flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <span className="h-2 w-2 rounded-full reports-brand-dot" />
                 <h4 className="text-sm font-semibold text-(--text-primary)">
                   Room / food split
                 </h4>
@@ -1362,7 +1640,7 @@ export default function Reports() {
 
             <div className="py-4">
               <div className="mb-2 flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <span className="h-2 w-2 rounded-full reports-brand-dot" />
                 <h4 className="text-sm font-semibold text-(--text-primary)">
                   Payments collected
                 </h4>
@@ -1375,7 +1653,7 @@ export default function Reports() {
 
             <div className="py-4">
               <div className="mb-2 flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <span className="h-2 w-2 rounded-full reports-brand-dot" />
                 <h4 className="text-sm font-semibold text-(--text-primary)">
                   Arrivals, departures and occupancy
                 </h4>
@@ -1389,7 +1667,7 @@ export default function Reports() {
 
             <div className="py-4">
               <div className="mb-2 flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <span className="h-2 w-2 rounded-full reports-brand-dot" />
                 <h4 className="text-sm font-semibold text-(--text-primary)">
                   Cancellations
                 </h4>
@@ -1402,7 +1680,7 @@ export default function Reports() {
 
             <div className="py-4">
               <div className="mb-2 flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <span className="h-2 w-2 rounded-full reports-brand-dot" />
                 <h4 className="text-sm font-semibold text-(--text-primary)">
                   Outstanding
                 </h4>
@@ -1415,7 +1693,7 @@ export default function Reports() {
 
             <div className="py-4">
               <div className="mb-2 flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <span className="h-2 w-2 rounded-full reports-brand-dot" />
                 <h4 className="text-sm font-semibold text-(--text-primary)">
                   Restaurant sales
                 </h4>
@@ -1431,7 +1709,7 @@ export default function Reports() {
 
             <div className="py-4 last:pb-1">
               <div className="mb-2 flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-500" />
+                <span className="h-2 w-2 rounded-full reports-brand-dot" />
                 <h4 className="text-sm font-semibold text-(--text-primary)">
                   Payment summary
                 </h4>
@@ -1708,4 +1986,3 @@ function RevenueChart({ buckets, granularity }) {
     </div>
   );
 }
-

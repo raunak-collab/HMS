@@ -28,7 +28,6 @@ import ErrorBanner from "../components/ErrorBanner.jsx";
 import BookingDetail from "../components/BookingDetail.jsx";
 import RoomDayReservations from "../components/RoomDayReservations.jsx";
 import GuestProfile from "../components/GuestProfile.jsx";
-import { BookingForm } from "../components/BookingForm.jsx";
 import {
   Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Table,
 } from "../components/ui.jsx";
@@ -42,6 +41,7 @@ import {
   FileSpreadsheet,
   RefreshCw,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 // Layout constants for the timeline grid.
 const COL_W = 46;   // px per day column
@@ -193,11 +193,11 @@ function AvailabilityCell({ value, type, disabled, onClick, title }) {
 
 function RoomMatrix() {
   const { role } = useAuth();
+  const navigate = useNavigate();
   const frontDesk = ["Admin", "Manager", "Receptionist"].includes(role);
 
   const [start, setStart] = useState(today());
   const [days, setDays] = useState(14);
-  const [booking, setBooking] = useState(null);
   const [openId, setOpenId] = useState(null);
   // The matrix cell whose reservations are open: { roomType, day, booked }.
   const [dayView, setDayView] = useState(null);
@@ -334,11 +334,13 @@ function RoomMatrix() {
   function openBooking(roomType, checkIn) {
     if (!frontDesk) return;
 
-    setBooking({
-      roomType,
-      checkIn,
-      checkOut: addDays(checkIn, 1),
+    const params = new URLSearchParams({
+      room_type: roomType,
+      check_in: checkIn,
+      check_out: addDays(checkIn, 1),
     });
+
+    navigate(`/front-office/reservation-guest?${params.toString()}`);
   }
 
   function exportExcel() {
@@ -877,20 +879,6 @@ function RoomMatrix() {
         )}
       </Card>
 
-      {booking && (
-        <BookingForm
-          initialCheckIn={booking.checkIn}
-          initialCheckOut={booking.checkOut}
-          initialRoomType={booking.roomType}
-          onClose={() => setBooking(null)}
-          onSaved={(id) => {
-            setBooking(null);
-            refresh();
-            setOpenId(id);
-          }}
-        />
-      )}
-
       {dayView && (
         <RoomDayReservations
           key={dayReload}
@@ -899,8 +887,14 @@ function RoomMatrix() {
           expectedCount={dayBooked}
           canSeeGuests={canSeeGuests}
           onClose={() => setDayView(null)}
-          onOpenBooking={setOpenId}
-          onOpenGuest={setViewingGuest}
+          onOpenBooking={(bookingId) => {
+            setViewingGuest(null);
+            setOpenId(bookingId);
+          }}
+          onOpenGuest={(guest) => {
+            setOpenId(null);
+            setViewingGuest(guest);
+          }}
         />
       )}
 
@@ -936,7 +930,6 @@ function Timeline() {
   const calendar = useResource(`/bookings/calendar?from=${start}&to=${end}`);
 
   const [openId, setOpenId] = useState(null);
-  const [newBooking, setNewBooking] = useState(false);
 
   const dayList = useMemo(
     () => Array.from({ length: days }, (_, i) => addDays(start, i)),
@@ -1117,7 +1110,6 @@ function Timeline() {
                               }
 `}
                             title={frontDesk ? `New booking · Room ${room.room_number} · ${d}` : undefined}
-                            onClick={frontDesk ? () => setNewBooking(true) : undefined}
                           />
                         ))}
 
@@ -1176,12 +1168,6 @@ function Timeline() {
           bookingId={openId}
           onClose={() => setOpenId(null)}
           onChanged={() => { calendar.reload(); rooms.reload(); }}
-        />
-      )}
-      {newBooking && (
-        <BookingForm
-          onClose={() => setNewBooking(false)}
-          onSaved={() => { setNewBooking(false); calendar.reload(); rooms.reload(); }}
         />
       )}
     </>

@@ -289,8 +289,6 @@ export default function Reservation() {
   const [search, setSearch] = useState("");
 
   const [refreshKey, setRefreshKey] = useState(0);
-
-  const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState(null);
 
   const {

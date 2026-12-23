@@ -16,26 +16,82 @@ const CATEGORY_COLS = `category_id, name, description, display_order, is_active,
                        created_at, updated_at`;
 
 export async function listCategories(query = {}, hotelId) {
-  // ?active=true hides retired categories; the management screen wants them all.
-  const activeOnly = query.active === "true";
+  const active = query.active ?? null;
+
+  // Backward compatibility: old callers still receive an array.
+  if (!query.paginated) {
+    const { rows } = await pool.query(
+      `SELECT ${CATEGORY_COLS},
+        (
+          SELECT COUNT(*)::int
+          FROM menu_items i
+          WHERE i.category_id = c.category_id
+            AND i.hotel_id = c.hotel_id
+            AND i.is_active
+        ) AS item_count
+       FROM menu_categories c
+       WHERE c.hotel_id = $1
+         AND ($2::bool IS NULL OR c.is_active = $2)
+       ORDER BY c.display_order, c.name`,
+      [hotelId, active]
+    );
+
+    return rows;
+  }
+
+  const page = query.page ?? 1;
+  const limit = query.limit ?? 30;
+  const offset = (page - 1) * limit;
+  const search = query.search
+    ? `%${query.search}%`
+    : null;
+
+  const countResult = await pool.query(
+    `SELECT COUNT(*)::int AS total
+     FROM menu_categories c
+     WHERE c.hotel_id = $1
+       AND ($2::bool IS NULL OR c.is_active = $2)
+       AND (
+         $3::text IS NULL
+         OR c.name ILIKE $3
+         OR COALESCE(c.description, '') ILIKE $3
+       )`,
+    [hotelId, active, search]
+  );
+
+  const total = countResult.rows[0].total;
 
   const { rows } = await pool.query(
     `SELECT ${CATEGORY_COLS},
-            (
-              SELECT COUNT(*)::int
-                FROM menu_items i
-               WHERE i.category_id = c.category_id
-                 AND i.hotel_id = c.hotel_id
-                 AND i.is_active
-            ) AS item_count
-       FROM menu_categories c
-      WHERE c.hotel_id = $2
-        AND ($1::bool IS NULL OR c.is_active = $1)
-      ORDER BY c.display_order, c.name`,
-    [activeOnly ? true : null, hotelId]
+      (
+        SELECT COUNT(*)::int
+        FROM menu_items i
+        WHERE i.category_id = c.category_id
+          AND i.hotel_id = c.hotel_id
+          AND i.is_active
+      ) AS item_count
+     FROM menu_categories c
+     WHERE c.hotel_id = $1
+       AND ($2::bool IS NULL OR c.is_active = $2)
+       AND (
+         $3::text IS NULL
+         OR c.name ILIKE $3
+         OR COALESCE(c.description, '') ILIKE $3
+       )
+     ORDER BY c.display_order, c.name
+     LIMIT $4 OFFSET $5`,
+    [hotelId, active, search, limit, offset]
   );
 
-  return rows;
+  return {
+    data: rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    },
+  };
 }
 
 export async function getCategory(id, hotelId) {
@@ -152,26 +208,87 @@ const ITEM_COLS = `i.menu_item_id, i.category_id, i.name, i.description, i.price
                    c.name AS category_name`;
 
 export async function listItems(query = {}, hotelId) {
-  const { rows } = await pool.query(
-    `SELECT ${ITEM_COLS}
+  const categoryId = query.category_id ?? null;
+  const active = query.active ?? null;
+  const available = query.available ?? null;
+
+  // Backward compatibility: old callers still receive an array.
+  if (!query.paginated) {
+    const { rows } = await pool.query(
+      `SELECT ${ITEM_COLS}
        FROM menu_items i
        JOIN menu_categories c
          ON c.category_id = i.category_id
         AND c.hotel_id = i.hotel_id
-      WHERE i.hotel_id = $4
-        AND ($1::int IS NULL OR i.category_id = $1)
-        AND ($2::bool IS NULL OR i.is_active = $2)
-        AND ($3::bool IS NULL OR i.is_available = $3)
-      ORDER BY c.display_order, c.name, i.name`,
-    [
-      query.category_id ? Number(query.category_id) : null,
-      query.active === undefined ? null : query.active === "true",
-      query.available === undefined ? null : query.available === "true",
-      hotelId,
-    ]
+       WHERE i.hotel_id = $1
+         AND ($2::int IS NULL OR i.category_id = $2)
+         AND ($3::bool IS NULL OR i.is_active = $3)
+         AND ($4::bool IS NULL OR i.is_available = $4)
+       ORDER BY c.display_order, c.name, i.name`,
+      [hotelId, categoryId, active, available]
+    );
+
+    return rows;
+  }
+
+  const page = query.page ?? 1;
+  const limit = query.limit ?? 30;
+  const offset = (page - 1) * limit;
+  const search = query.search
+    ? `%${query.search}%`
+    : null;
+
+  const countResult = await pool.query(
+    `SELECT COUNT(*)::int AS total
+     FROM menu_items i
+     JOIN menu_categories c
+       ON c.category_id = i.category_id
+      AND c.hotel_id = i.hotel_id
+     WHERE i.hotel_id = $1
+       AND ($2::int IS NULL OR i.category_id = $2)
+       AND ($3::bool IS NULL OR i.is_active = $3)
+       AND ($4::bool IS NULL OR i.is_available = $4)
+       AND (
+         $5::text IS NULL
+         OR i.name ILIKE $5
+         OR COALESCE(i.description, '') ILIKE $5
+         OR c.name ILIKE $5
+       )`,
+    [hotelId, categoryId, active, available, search]
   );
 
-  return rows;
+  const total = countResult.rows[0].total;
+
+  const { rows } = await pool.query(
+    `SELECT ${ITEM_COLS}
+     FROM menu_items i
+     JOIN menu_categories c
+       ON c.category_id = i.category_id
+      AND c.hotel_id = i.hotel_id
+     WHERE i.hotel_id = $1
+       AND ($2::int IS NULL OR i.category_id = $2)
+       AND ($3::bool IS NULL OR i.is_active = $3)
+       AND ($4::bool IS NULL OR i.is_available = $4)
+       AND (
+         $5::text IS NULL
+         OR i.name ILIKE $5
+         OR COALESCE(i.description, '') ILIKE $5
+         OR c.name ILIKE $5
+       )
+     ORDER BY c.display_order, c.name, i.name
+     LIMIT $6 OFFSET $7`,
+    [hotelId, categoryId, active, available, search, limit, offset]
+  );
+
+  return {
+    data: rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    },
+  };
 }
 
 export async function getItem(id, hotelId) {

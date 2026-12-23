@@ -15,5 +15,6 @@ router.get("/", anyStaff, controller.list);
 router.post("/", anyStaff, controller.create);
 router.get("/:id", anyStaff, controller.getOne);
 router.put("/:id", requireRole("Manager", "Housekeeping"), controller.update);
+router.post("/bulk-update", requireRole("Manager", "Housekeeping"), controller.bulkUpdate);
 router.delete("/:id", requireRole("Manager"), controller.remove);
 export default router;

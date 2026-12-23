@@ -23,22 +23,106 @@ const UPDATABLE = ["item_name", "unit", "minimum_stock", "supplier", "status"];
 /**
  * List inventory for the current hotel.
  */
+/**
+ * List inventory for the current hotel.
+ *
+ * Supports:
+ * - Server-side search: item name, supplier and unit.
+ * - Server-side status filter.
+ * - Server-side low-stock filter.
+ * - Optional server-side pagination.
+ *
+ * needs_reorder is always computed by PostgreSQL.
+ * hotelId always comes from authenticated user context.
+ */
 export async function listItems(query = {}, hotelId) {
-  const { rows } = await pool.query(
-    `SELECT ${COLUMNS}
+  const conditions = ["hotel_id = $1"];
+  const values = [hotelId];
+
+  if (query.status) {
+    values.push(query.status);
+    conditions.push(`status = $${values.length}`);
+  }
+
+  if (query.low_stock !== undefined) {
+    values.push(query.low_stock === "true");
+    conditions.push(
+      `(quantity <= minimum_stock) = $${values.length}`
+    );
+  }
+
+  if (query.search) {
+    values.push(`%${query.search}%`);
+    const searchParam = `$${values.length}`;
+
+    conditions.push(`
+      (
+        item_name ILIKE ${searchParam}
+        OR COALESCE(supplier, '') ILIKE ${searchParam}
+        OR unit ILIKE ${searchParam}
+      )
+    `);
+  }
+
+  const where = conditions.join(" AND ");
+
+  // Backward compatibility:
+  // Without page/limit, return the original array response.
+  if (query.page === undefined && query.limit === undefined) {
+    const { rows } = await pool.query(
+      `SELECT ${COLUMNS}
+         FROM inventory
+        WHERE ${where}
+        ORDER BY
+        (quantity <= minimum_stock) DESC,
+        item_name ASC,
+        item_id ASC`,
+      values
+    );
+
+    return rows;
+  }
+
+  const page = query.page ?? 1;
+  const limit = query.limit ?? 30;
+  const offset = (page - 1) * limit;
+
+  // Count matching records using exactly the same filters.
+  const { rows: countRows } = await pool.query(
+    `SELECT COUNT(*)::int AS total
        FROM inventory
-      WHERE hotel_id = $3
-        AND ($1::text IS NULL OR status = $1)
-        AND ($2::bool IS NULL OR (quantity <= minimum_stock) = $2)
-      ORDER BY item_name`,
-    [
-      query.status || null,
-      query.low_stock === undefined ? null : query.low_stock === "true",
-      hotelId,
-    ]
+      WHERE ${where}`,
+    values
   );
 
-  return rows;
+  const total = countRows[0].total;
+  const pages = Math.ceil(total / limit);
+
+  // Fetch only the requested page.
+  // Low-stock items are globally prioritized BEFORE LIMIT/OFFSET,
+  // so they appear on the first page even if their names sort later.
+  const { rows } = await pool.query(
+    `SELECT ${COLUMNS}
+     FROM inventory
+    WHERE ${where}
+    ORDER BY
+      (quantity <= minimum_stock) DESC,
+      item_name ASC,
+      item_id ASC
+    LIMIT $${values.length + 1}
+    OFFSET $${values.length + 2}`,
+    [...values, limit, offset]
+  );
+
+  return {
+    data: rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages,
+    },
+  };
 }
 
 /**
@@ -237,8 +321,8 @@ export async function adjustQuantity(
     if (!updated[0]) {
       throw badRequest(
         `Cannot change ${current[0].item_name} by ${change} - only ` +
-          `${current[0].quantity} ${current[0].unit} in stock. ` +
-          `Stock cannot go negative.`
+        `${current[0].quantity} ${current[0].unit} in stock. ` +
+        `Stock cannot go negative.`
       );
     }
 
@@ -342,7 +426,7 @@ export async function deleteItem(id, hotelId) {
     if (rows[0].count > 0) {
       throw badRequest(
         `This item has ${rows[0].count} stock movements and cannot be deleted. ` +
-          `Set its status to 'Discontinued' instead.`
+        `Set its status to 'Discontinued' instead.`
       );
     }
 

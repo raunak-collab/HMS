@@ -1,13 +1,18 @@
 import * as housekeeping from "../services/housekeeping.service.js";
 import { idParam } from "../validators/common.js";
 import {
+  validateBulkUpdateTasks,
   validateCreateTask,
+  validateListTasksQuery,
   validateUpdateTask,
 } from "../validators/housekeeping.validator.js";
 
 export async function list(req, res) {
   res.json(
-    await housekeeping.listTasks(req.query, req.user.hotel_id)
+    await housekeeping.listTasks(
+      validateListTasksQuery(req.query),
+      req.user.hotel_id
+    )
   );
 }
 
@@ -49,4 +54,13 @@ export async function remove(req, res) {
   );
 
   res.status(204).end();
+}
+
+export async function bulkUpdate(req, res) {
+  res.json(
+    await housekeeping.bulkUpdateTasks(
+      validateBulkUpdateTasks(req.body),
+      req.user.hotel_id
+    )
+  );
 }

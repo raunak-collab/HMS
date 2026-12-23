@@ -26,7 +26,7 @@ import {
   Select,
   Table,
 } from "../components/ui.jsx";
-
+import { RefreshCw } from "lucide-react";
 
 const BILLING_PAGE_SIZE = 50;
 
@@ -97,17 +97,17 @@ function usePagedBillingList(endpoint, search, enabled = true) {
 
           const responseMeta = Array.isArray(payload)
             ? {
-                page: 1,
-                limit: BILLING_PAGE_SIZE,
-                total: rows.length,
-                pages: rows.length ? 1 : 0,
-              }
+              page: 1,
+              limit: BILLING_PAGE_SIZE,
+              total: rows.length,
+              pages: rows.length ? 1 : 0,
+            }
             : payload?.meta ?? {
-                page: 1,
-                limit: BILLING_PAGE_SIZE,
-                total: rows.length,
-                pages: rows.length ? 1 : 0,
-              };
+              page: 1,
+              limit: BILLING_PAGE_SIZE,
+              total: rows.length,
+              pages: rows.length ? 1 : 0,
+            };
 
           setData(rows);
           setMeta(responseMeta);
@@ -116,9 +116,9 @@ function usePagedBillingList(endpoint, search, enabled = true) {
           if (!cancelled && currentRequest === requestId.current) {
             setError(
               err?.response?.data?.message ||
-                err?.response?.data?.error ||
-                err?.message ||
-                "Unable to load billing records.",
+              err?.response?.data?.error ||
+              err?.message ||
+              "Unable to load billing records.",
             );
           }
         } finally {
@@ -166,15 +166,15 @@ function usePagedBillingList(endpoint, search, enabled = true) {
 
       const nextMeta = Array.isArray(payload)
         ? {
-            page: nextPage,
-            limit: BILLING_PAGE_SIZE,
-            total: meta.total,
-            pages: meta.pages,
-          }
+          page: nextPage,
+          limit: BILLING_PAGE_SIZE,
+          total: meta.total,
+          pages: meta.pages,
+        }
         : payload?.meta ?? {
-            ...meta,
-            page: nextPage,
-          };
+          ...meta,
+          page: nextPage,
+        };
 
       const idKey = endpoint.startsWith("/invoices")
         ? "invoice_id"
@@ -197,9 +197,9 @@ function usePagedBillingList(endpoint, search, enabled = true) {
       if (currentRequest === requestId.current) {
         setError(
           err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message ||
-            "Unable to load more records.",
+          err?.response?.data?.error ||
+          err?.message ||
+          "Unable to load more records.",
         );
       }
     } finally {
@@ -476,8 +476,8 @@ export default function Billing() {
               type="button"
               onClick={() => setTab(key)}
               className={`relative flex flex-1 items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--hotel-primary) sm:flex-none ${tab === key
-                  ? "bg-(--surface) text-(--text-primary) shadow-sm ring-1 ring-(--border)"
-                  : "text-(--text-secondary) hover:bg-(--surface) hover:text-(--text-primary)"
+                ? "bg-(--surface) text-(--text-primary) shadow-sm ring-1 ring-(--border)"
+                : "text-(--text-secondary) hover:bg-(--surface) hover:text-(--text-primary)"
                 }`}
               style={
                 tab === key
@@ -646,24 +646,11 @@ export default function Billing() {
             disabled={active.isUpdating}
           >
             <span className="inline-flex items-center gap-2">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                className={`h-4 w-4 ${active.isUpdating ? "animate-spin" : ""}`}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M20 7v5h-5M4 17v-5h5"
-                />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M5.5 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.5-3"
-                />
-              </svg>
+              <RefreshCw
+                className={`h-4 w-4 ${active.isUpdating ? "animate-spin" : ""
+                  }`}
+                strokeWidth={1.8}
+              />
               Refresh
             </span>
           </Button>

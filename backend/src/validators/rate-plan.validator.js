@@ -203,6 +203,18 @@ export function validateUpdateRatePlan(body = {}) {
 export function validateRatePlanListQuery(query = {}) {
   const clean = {};
 
+  const page = query.page === undefined || query.page === ""
+    ? 1
+    : int(query.page, "page", { min: 1, max: 1000000 });
+
+  const limit = query.limit === undefined || query.limit === ""
+    ? 20
+    : int(query.limit, "limit", { min: 1, max: 100 });
+
+  const search = query.search === undefined
+    ? ""
+    : str(query.search, "search", { max: 100, min: 0 }).trim();
+
   if (query.room_type !== undefined && query.room_type !== "") {
     clean.room_type = oneOf(
       query.room_type,
@@ -219,7 +231,12 @@ export function validateRatePlanListQuery(query = {}) {
     clean.is_active = query.is_active === "true";
   }
 
-  return clean;
+  return {
+    ...clean,
+    page,
+    limit,
+    search,
+  };
 }
 
 export function validateDailyRateRange(query = {}) {

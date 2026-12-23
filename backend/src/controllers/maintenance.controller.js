@@ -1,13 +1,19 @@
+
 import * as maintenance from "../services/maintenance.service.js";
 import { idParam } from "../validators/common.js";
 import {
   validateCreateMaintenance,
+  validateListMaintenanceQuery,
   validateUpdateMaintenance,
+  validateBulkUpdateMaintenance,
 } from "../validators/maintenance.validator.js";
 
 export async function list(req, res) {
   res.json(
-    await maintenance.listMaintenance(req.query, req.user.hotel_id)
+    await maintenance.listMaintenance(
+      validateListMaintenanceQuery(req.query),
+      req.user.hotel_id
+    )
   );
 }
 
@@ -34,6 +40,15 @@ export async function update(req, res) {
     await maintenance.updateTicket(
       idParam(req.params.id, "maintenance id"),
       validateUpdateMaintenance(req.body),
+      req.user.hotel_id
+    )
+  );
+}
+
+export async function bulkUpdate(req, res) {
+  res.json(
+    await maintenance.bulkUpdateTickets(
+      validateBulkUpdateMaintenance(req.body),
       req.user.hotel_id
     )
   );

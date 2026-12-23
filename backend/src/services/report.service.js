@@ -1,4 +1,3 @@
-
 /**
  * Management reports — Phase 1: the period summary.
  *
@@ -70,6 +69,20 @@ import { pool } from "../config/db.js";
 import { badRequest } from "../middleware/error.js";
 
 const MAX_WINDOW_DAYS = 366;
+
+function paginatedResult(rows, total, page, limit) {
+  const totalRows = Number(total);
+
+  return {
+    data: rows,
+    meta: {
+      page,
+      limit,
+      total: totalRows,
+      has_more: page * limit < totalRows,
+    },
+  };
+}
 
 /**
  * The one window rule, shared by every report: from < to, and at most 366
@@ -602,6 +615,215 @@ export async function roomPerformance({ from, to }, hotelId) {
   };
 }
 
+/**
+ * Shared room-performance CTE for paginated room reports.
+ * Keeps the same stay-night calculation as roomPerformance().
+ */
+function roomPerRoomCte() {
+  return `
+    WITH per_room AS (
+      SELECT
+        r.room_id,
+        r.room_number,
+        r.room_type,
+        r.price_per_night,
+
+        COUNT(n.stay_date)::int AS nights_sold,
+
+        COALESCE(
+          SUM(
+            CASE
+              WHEN n.stay_date IS NULL THEN 0
+              ELSE COALESCE(
+                (
+                  SELECT (item.value->>'rate')::numeric
+                  FROM jsonb_array_elements(
+                    COALESCE(
+                      b.rate_plan_snapshot->'nightly_rates',
+                      '[]'::jsonb
+                    )
+                  ) AS item(value)
+                  WHERE item.value->>'stay_date' =
+                        to_char(n.stay_date, 'YYYY-MM-DD')
+                  LIMIT 1
+                ),
+                r.price_per_night
+              )
+            END
+          ),
+          0
+        ) AS room_revenue
+
+      FROM rooms r
+
+      LEFT JOIN bookings b
+        ON b.room_id = r.room_id
+       AND b.hotel_id = r.hotel_id
+       AND b.booking_status <> 'Cancelled'
+       AND b.check_in < $2::date
+       AND b.check_out > $1::date
+
+      LEFT JOIN LATERAL (
+        SELECT gs::date AS stay_date
+        FROM generate_series(
+          GREATEST(b.check_in, $1::date)::timestamp,
+          (LEAST(b.check_out, $2::date) - 1)::timestamp,
+          INTERVAL '1 day'
+        ) AS gs
+        WHERE b.booking_id IS NOT NULL
+      ) n ON TRUE
+
+      WHERE r.hotel_id = $3
+      GROUP BY r.room_id
+    )
+  `;
+}
+
+/**
+ * Paginated room-type performance.
+ */
+export async function roomTypesPage(
+  { from, to, page, limit, offset },
+  hotelId
+) {
+  const windowDays = parseWindow(from, to);
+  const cte = roomPerRoomCte();
+
+  const [countResult, rowsResult] = await Promise.all([
+    pool.query(
+      `${cte}
+       SELECT COUNT(*)::int AS total
+       FROM (
+         SELECT room_type
+         FROM per_room
+         GROUP BY room_type
+       ) grouped`,
+      [from, to, hotelId]
+    ),
+
+    pool.query(
+      `${cte}
+       SELECT
+         room_type,
+         COUNT(*)::int AS room_count,
+         (COUNT(*) * $4::int)::int AS nights_available,
+         SUM(nights_sold)::int AS nights_sold,
+         SUM(room_revenue) AS room_revenue,
+
+         COALESCE(
+           ROUND(
+             SUM(nights_sold)::numeric /
+             NULLIF(COUNT(*) * $4::int, 0) * 100,
+             2
+           ),
+           0
+         ) AS occupancy_percent,
+
+         CASE
+           WHEN SUM(nights_sold) > 0
+           THEN ROUND(
+             SUM(room_revenue) / SUM(nights_sold),
+             2
+           )
+           ELSE 0
+         END AS adr,
+
+         COALESCE(
+           ROUND(
+             SUM(room_revenue) /
+             NULLIF(COUNT(*) * $4::int, 0),
+             2
+           ),
+           0
+         ) AS revpar
+
+       FROM per_room
+       GROUP BY room_type
+       ORDER BY room_revenue DESC, room_type ASC
+       LIMIT $5 OFFSET $6`,
+      [from, to, hotelId, windowDays, limit, offset]
+    ),
+  ]);
+
+  return paginatedResult(
+    rowsResult.rows,
+    countResult.rows[0].total,
+    page,
+    limit
+  );
+}
+
+/**
+ * Paginated individual room performance.
+ */
+export async function roomListPage(
+  { from, to, page, limit, offset },
+  hotelId
+) {
+  const windowDays = parseWindow(from, to);
+  const cte = roomPerRoomCte();
+
+  const [countResult, rowsResult] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*)::int AS total
+       FROM rooms
+       WHERE hotel_id = $1`,
+      [hotelId]
+    ),
+
+    pool.query(
+      `${cte}
+       SELECT
+         room_id,
+         room_number,
+         room_type,
+         price_per_night,
+
+         $4::int AS nights_available,
+         nights_sold::int AS nights_sold,
+         room_revenue,
+
+         COALESCE(
+           ROUND(
+             nights_sold::numeric /
+             NULLIF($4::int, 0) * 100,
+             2
+           ),
+           0
+         ) AS occupancy_percent,
+
+         CASE
+           WHEN nights_sold > 0
+           THEN ROUND(room_revenue / nights_sold, 2)
+           ELSE 0
+         END AS adr,
+
+         COALESCE(
+           ROUND(
+             room_revenue / NULLIF($4::int, 0),
+             2
+           ),
+           0
+         ) AS revpar
+
+       FROM per_room
+       ORDER BY
+         room_revenue DESC,
+         room_number ASC,
+         room_id ASC
+       LIMIT $5 OFFSET $6`,
+      [from, to, hotelId, windowDays, limit, offset]
+    ),
+  ]);
+
+  return paginatedResult(
+    rowsResult.rows,
+    countResult.rows[0].total,
+    page,
+    limit
+  );
+}
+
 /* ======================================================================
  * PHASE 3A — restaurant sales + payment summary
  * ==================================================================== */
@@ -728,6 +950,206 @@ export async function restaurantSales({ from, to }, hotelId) {
   };
 }
 
+/**
+ * Restaurant headline totals only.
+ * Does not fetch category or item breakdowns.
+ */
+export async function restaurantSummary({ from, to }, hotelId) {
+  const windowDays = parseWindow(from, to);
+
+  const { rows } = await pool.query(
+    `SELECT
+       COALESCE(SUM(fi.quantity * fi.price), 0) AS total_sales,
+       COUNT(DISTINCT fo.order_id)::int AS order_count
+     FROM food_orders fo
+     LEFT JOIN food_order_items fi
+       ON fi.order_id = fo.order_id
+      AND fi.hotel_id = fo.hotel_id
+     WHERE fo.hotel_id = $3
+       AND fo.status <> 'Cancelled'
+       AND fo.order_time >= $1::date
+       AND fo.order_time < $2::date`,
+    [from, to, hotelId]
+  );
+
+  return {
+    from,
+    to,
+    window_days: windowDays,
+    total_sales: rows[0].total_sales,
+    order_count: rows[0].order_count,
+  };
+}
+
+/**
+ * Paginated restaurant category sales.
+ */
+export async function restaurantCategoriesPage(
+  { from, to, page, limit, offset },
+  hotelId
+) {
+  parseWindow(from, to);
+
+  const [countResult, rowsResult] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*)::int AS total
+       FROM (
+         SELECT COALESCE(c.name, $3) AS category
+         FROM food_orders fo
+         JOIN food_order_items fi
+           ON fi.order_id = fo.order_id
+          AND fi.hotel_id = fo.hotel_id
+         LEFT JOIN menu_items mi
+           ON mi.menu_item_id = fi.menu_item_id
+          AND mi.hotel_id = fi.hotel_id
+         LEFT JOIN menu_categories c
+           ON c.category_id = mi.category_id
+          AND c.hotel_id = mi.hotel_id
+         WHERE fo.hotel_id = $4
+           AND fo.status <> 'Cancelled'
+           AND fo.order_time >= $1::date
+           AND fo.order_time < $2::date
+         GROUP BY COALESCE(c.name, $3)
+       ) grouped`,
+      [from, to, UNATTRIBUTED, hotelId]
+    ),
+
+    pool.query(
+      `SELECT
+         COALESCE(c.name, $3) AS category,
+         COALESCE(SUM(fi.quantity * fi.price), 0) AS sales,
+         COALESCE(SUM(fi.quantity), 0)::int AS quantity
+
+       FROM food_orders fo
+
+       JOIN food_order_items fi
+         ON fi.order_id = fo.order_id
+        AND fi.hotel_id = fo.hotel_id
+
+       LEFT JOIN menu_items mi
+         ON mi.menu_item_id = fi.menu_item_id
+        AND mi.hotel_id = fi.hotel_id
+
+       LEFT JOIN menu_categories c
+         ON c.category_id = mi.category_id
+        AND c.hotel_id = mi.hotel_id
+
+       WHERE fo.hotel_id = $4
+         AND fo.status <> 'Cancelled'
+         AND fo.order_time >= $1::date
+         AND fo.order_time < $2::date
+
+       GROUP BY COALESCE(c.name, $3)
+       ORDER BY sales DESC, category ASC
+       LIMIT $5 OFFSET $6`,
+      [from, to, UNATTRIBUTED, hotelId, limit, offset]
+    ),
+  ]);
+
+  return paginatedResult(
+    rowsResult.rows,
+    countResult.rows[0].total,
+    page,
+    limit
+  );
+}
+
+/**
+ * Paginated restaurant item sales.
+ * Unlike the legacy top_items query, this returns every item across pages.
+ */
+export async function restaurantItemsPage(
+  { from, to, page, limit, offset },
+  hotelId
+) {
+  parseWindow(from, to);
+
+  const [countResult, rowsResult] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*)::int AS total
+       FROM (
+         SELECT
+           fi.menu_item_id,
+           fi.food_name,
+           COALESCE(c.name, $3) AS category
+
+         FROM food_orders fo
+
+         JOIN food_order_items fi
+           ON fi.order_id = fo.order_id
+          AND fi.hotel_id = fo.hotel_id
+
+         LEFT JOIN menu_items mi
+           ON mi.menu_item_id = fi.menu_item_id
+          AND mi.hotel_id = fi.hotel_id
+
+         LEFT JOIN menu_categories c
+           ON c.category_id = mi.category_id
+          AND c.hotel_id = mi.hotel_id
+
+         WHERE fo.hotel_id = $4
+           AND fo.status <> 'Cancelled'
+           AND fo.order_time >= $1::date
+           AND fo.order_time < $2::date
+
+         GROUP BY
+           fi.menu_item_id,
+           fi.food_name,
+           COALESCE(c.name, $3)
+       ) grouped`,
+      [from, to, UNATTRIBUTED, hotelId]
+    ),
+
+    pool.query(
+      `SELECT
+         fi.menu_item_id AS menu_item_id,
+         fi.food_name AS name,
+         COALESCE(c.name, $3) AS category,
+         SUM(fi.quantity)::int AS quantity,
+         SUM(fi.quantity * fi.price) AS sales
+
+       FROM food_orders fo
+
+       JOIN food_order_items fi
+         ON fi.order_id = fo.order_id
+        AND fi.hotel_id = fo.hotel_id
+
+       LEFT JOIN menu_items mi
+         ON mi.menu_item_id = fi.menu_item_id
+        AND mi.hotel_id = fi.hotel_id
+
+       LEFT JOIN menu_categories c
+         ON c.category_id = mi.category_id
+        AND c.hotel_id = mi.hotel_id
+
+       WHERE fo.hotel_id = $4
+         AND fo.status <> 'Cancelled'
+         AND fo.order_time >= $1::date
+         AND fo.order_time < $2::date
+
+       GROUP BY
+         fi.menu_item_id,
+         fi.food_name,
+         COALESCE(c.name, $3)
+
+       ORDER BY
+         sales DESC,
+         name ASC,
+         fi.menu_item_id ASC NULLS LAST,
+         category ASC
+
+       LIMIT $5 OFFSET $6`,
+      [from, to, UNATTRIBUTED, hotelId, limit, offset]
+    ),
+  ]);
+
+  return paginatedResult(
+    rowsResult.rows,
+    countResult.rows[0].total,
+    page,
+    limit
+  );
+}
 /**
  * Payment summary for a period — cash in and refunds out, by paid_at.
  *

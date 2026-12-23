@@ -1,4 +1,4 @@
-import { requireFields, str, decimal, oneOf } from "./common.js";
+import { requireFields, str, decimal, oneOf, int } from "./common.js";
 import { badRequest } from "../middleware/error.js";
 
 export const ITEM_STATUSES = ["Active", "Discontinued"];
@@ -70,11 +70,8 @@ export function validateUpdateItem(body) {
 /**
  * Note what is NOT updatable above: quantity.
  *
- * Setting a stock level to an absolute number loses the reason it changed and
- * silently overwrites anyone else's concurrent change. Stock moves through
- * /adjust, by a delta, so "+50 delivered" and "-2 broken" are what the system
- * actually records - and every one of them writes a row to
- * inventory_movements.
+ * Stock moves through /adjust by a delta. Every change writes a movement
+ * row with a mandatory reason.
  */
 export function validateAdjust(body) {
   requireFields(body, ["change", "reason"]);
@@ -85,13 +82,56 @@ export function validateAdjust(body) {
     throw badRequest("change must be a non-zero number, e.g. 50 or -2.");
   }
 
-  /**
-   * A reason is REQUIRED. It used to be optional and then thrown away, which
-   * is how a stock ledger becomes a list of unexplained numbers. If someone
-   * cannot say why the count changed, the count should not change.
-   */
   return {
     change,
     reason: str(body.reason, "reason", { max: 300 }),
   };
+}
+
+/**
+ * Validate inventory listing filters and optional pagination.
+ *
+ * Pagination is opt-in to preserve the existing array response for
+ * callers that do not send page or limit.
+ */
+export function validateListItemsQuery(query = {}) {
+  const clean = {};
+
+  if (query.status !== undefined && query.status !== "") {
+    clean.status = oneOf(query.status, "status", ITEM_STATUSES);
+  }
+
+  if (query.low_stock !== undefined && query.low_stock !== "") {
+    if (query.low_stock !== "true" && query.low_stock !== "false") {
+      throw badRequest("low_stock must be true or false.");
+    }
+
+    clean.low_stock = query.low_stock;
+  }
+
+  if (query.search !== undefined) {
+    if (typeof query.search !== "string") {
+      throw badRequest("search must be a string.");
+    }
+
+    const search = query.search.trim();
+
+    if (search) {
+      clean.search = str(search, "search", { max: 100 });
+    }
+  }
+
+  if (query.page !== undefined || query.limit !== undefined) {
+    clean.page =
+      query.page === undefined
+        ? 1
+        : int(query.page, "page", { min: 1 });
+
+    clean.limit =
+      query.limit === undefined
+        ? 30
+        : int(query.limit, "limit", { min: 1, max: 100 });
+  }
+
+  return clean;
 }

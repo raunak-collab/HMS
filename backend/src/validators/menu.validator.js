@@ -158,3 +158,65 @@ function bool(value, field) {
 
   throw badRequest(`${field} must be true or false.`);
 }
+
+function optionalQueryBool(value, field) {
+  if (value === undefined) return undefined;
+
+  if (value === "true") return true;
+  if (value === "false") return false;
+
+  throw badRequest(`${field} must be true or false.`);
+}
+
+function validateMenuListQuery(query = {}) {
+  const rawSearch =
+    typeof query.search === "string" ? query.search.trim() : "";
+
+  if (query.search !== undefined && typeof query.search !== "string") {
+    throw badRequest("search must be text.");
+  }
+
+  const search = rawSearch
+    ? str(rawSearch, "search", { min: 1, max: 100 })
+    : undefined;
+
+  const paginated =
+    query.page !== undefined ||
+    query.limit !== undefined ||
+    query.search !== undefined;
+
+  const page =
+    query.page === undefined
+      ? 1
+      : int(query.page, "page", { min: 1, max: 1000000 });
+
+  const limit =
+    query.limit === undefined
+      ? 30
+      : int(query.limit, "limit", { min: 1, max: 100 });
+
+  return { search, page, limit, paginated };
+}
+
+export function validateListCategoriesQuery(query = {}) {
+  const base = validateMenuListQuery(query);
+
+  return {
+    ...base,
+    active: optionalQueryBool(query.active, "active"),
+  };
+}
+
+export function validateListItemsQuery(query = {}) {
+  const base = validateMenuListQuery(query);
+
+  return {
+    ...base,
+    category_id:
+      query.category_id === undefined
+        ? undefined
+        : int(query.category_id, "category_id", { min: 1 }),
+    active: optionalQueryBool(query.active, "active"),
+    available: optionalQueryBool(query.available, "available"),
+  };
+}

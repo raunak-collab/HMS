@@ -21,15 +21,16 @@
  * sidebar already hides this page from them; the server's requireRole() is what
  * actually holds, and this screen never pretends otherwise.
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useResource, useMutation } from "../hooks/useResource.js";
+import { api } from "../lib/api.js";
 import { money } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
 import {
   Badge, Button, Card, Field, Input, Modal, Select, Table, Textarea,
 } from "../components/ui.jsx";
-import { useRef } from "react";
+
 import {
   UtensilsCrossed,
   Utensils,
@@ -43,7 +44,7 @@ export default function Menu() {
   return (
     <div className="space-y-6">
 
-      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
+      <div className="hms-premium-surface relative isolate overflow-hidden rounded-2xl p-5 shadow-(--shadow-card) sm:p-6">
         <div
           className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full blur-3xl"
           style={{
@@ -133,11 +134,437 @@ function TabButton({ active, children, ...props }) {
   );
 }
 
+/* ============================================================ menu list */
+
+
+const MENU_PAGE_SIZE = 30;
+const MENU_SEARCH_DEBOUNCE_MS = 350;
+const MENU_CACHE_TTL_MS = 40 * 1000;
+const MENU_MAX_CACHE_ENTRIES = 30;
+
+function normalizeMenuResponse(response, page) {
+  if (Array.isArray(response)) {
+    return {
+      data: response,
+      meta: {
+        page,
+        limit: MENU_PAGE_SIZE,
+        total: response.length,
+        pages: response.length >= MENU_PAGE_SIZE ? page + 1 : page,
+      },
+    };
+  }
+
+  const data = Array.isArray(response?.data) ? response.data : [];
+  const sourceMeta = response?.meta ?? {};
+
+  return {
+    data,
+    meta: {
+      page: Number(sourceMeta.page) || page,
+      limit: Number(sourceMeta.limit) || MENU_PAGE_SIZE,
+      total: Number(sourceMeta.total) || 0,
+      pages: Number(sourceMeta.pages) || 1,
+    },
+  };
+}
+
+function useMenuList(endpoint, filters = {}) {
+  const [rows, setRows] = useState([]);
+  const [meta, setMeta] = useState({
+    page: 1,
+    limit: MENU_PAGE_SIZE,
+    total: 0,
+    pages: 1,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const requestIdRef = useRef(0);
+  const currentPageRef = useRef(1);
+  const cacheRef = useRef(new Map());
+  const inFlightRef = useRef(new Map());
+
+  // Keep filter dependencies stable.
+  const filtersKey = JSON.stringify(filters);
+
+  const normalizedFilters = useMemo(
+    () => JSON.parse(filtersKey),
+    [filtersKey]
+  );
+
+  const searchInput = normalizedFilters.search ?? "";
+
+  const [debouncedSearch, setDebouncedSearch] = useState(
+    searchInput.trim()
+  );
+
+  // Debounce search to prevent unnecessary API requests.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, MENU_SEARCH_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const queryParams = useMemo(() => {
+    const params = new URLSearchParams();
+
+    params.set("limit", String(MENU_PAGE_SIZE));
+
+    if (debouncedSearch) {
+      params.set("search", debouncedSearch);
+    }
+
+    Object.entries(normalizedFilters).forEach(([key, value]) => {
+      if (
+        key === "search" ||
+        value === "" ||
+        value === null ||
+        value === undefined
+      ) {
+        return;
+      }
+
+      params.set(key, String(value));
+    });
+
+    return params.toString();
+  }, [debouncedSearch, normalizedFilters]);
+
+  const filterKey = `${endpoint}|${queryParams}`;
+
+  /**
+   * Fetch one page.
+   *
+   * Features:
+   * - 40-second cache
+   * - LRU-style cache ordering
+   * - Request deduplication
+   * - AbortController
+   * - Old search responses never overwrite current results
+   */
+  const fetchPage = useCallback((page, requestToken) => {
+    const cacheKey = `${filterKey}|page:${page}`;
+
+    // 1. Cache lookup.
+    const cached = cacheRef.current.get(cacheKey);
+
+    if (cached) {
+      if (cached.expiresAt > Date.now()) {
+        cacheRef.current.delete(cacheKey);
+        cacheRef.current.set(cacheKey, cached);
+
+        return Promise.resolve(cached.value);
+      }
+
+      cacheRef.current.delete(cacheKey);
+    }
+
+    // 2. Reuse an identical in-flight request.
+    const existing = inFlightRef.current.get(cacheKey);
+
+    if (existing) {
+      if (existing.requestToken === requestToken) {
+        return existing.promise;
+      }
+
+      existing.controller.abort();
+      inFlightRef.current.delete(cacheKey);
+    }
+
+    // 3. New cancellable request.
+    const controller = new AbortController();
+
+    const params = new URLSearchParams(queryParams);
+    params.set("page", String(page));
+
+    const request = api
+      .get(`${endpoint}?${params.toString()}`, {
+        signal: controller.signal,
+      })
+      .then((response) => {
+        const normalized = normalizeMenuResponse(
+          response.data,
+          page
+        );
+
+        // Cache only responses belonging to the active generation.
+        if (requestIdRef.current === requestToken) {
+          cacheRef.current.delete(cacheKey);
+
+          cacheRef.current.set(cacheKey, {
+            value: normalized,
+            expiresAt: Date.now() + MENU_CACHE_TTL_MS,
+          });
+
+          // Bound memory usage.
+          while (
+            cacheRef.current.size > MENU_MAX_CACHE_ENTRIES
+          ) {
+            const oldestKey =
+              cacheRef.current.keys().next().value;
+
+            cacheRef.current.delete(oldestKey);
+          }
+        }
+
+        return normalized;
+      })
+      .finally(() => {
+        const current = inFlightRef.current.get(cacheKey);
+
+        if (current?.promise === request) {
+          inFlightRef.current.delete(cacheKey);
+        }
+      });
+
+    inFlightRef.current.set(cacheKey, {
+      promise: request,
+      controller,
+      requestToken,
+    });
+
+    return request;
+  }, [endpoint, filterKey, queryParams]);
+
+  const abortRequests = useCallback((requestToken) => {
+    for (const [key, entry] of inFlightRef.current) {
+      if (entry.requestToken === requestToken) {
+        entry.controller.abort();
+        inFlightRef.current.delete(key);
+      }
+    }
+  }, []);
+
+  // Initial load and filter changes.
+  useEffect(() => {
+    const requestToken = ++requestIdRef.current;
+
+    currentPageRef.current = 1;
+
+    setRows([]);
+    setMeta({
+      page: 1,
+      limit: MENU_PAGE_SIZE,
+      total: 0,
+      pages: 1,
+    });
+
+    setLoading(true);
+    setLoadingMore(false);
+    setError("");
+
+    let active = true;
+
+    async function loadFirstPage() {
+      try {
+        const result = await fetchPage(1, requestToken);
+
+        if (
+          !active ||
+          requestIdRef.current !== requestToken
+        ) {
+          return;
+        }
+
+        setRows(result.data);
+        setMeta(result.meta);
+        currentPageRef.current = 1;
+
+        // Background prefetch of the next page.
+        if (result.meta.pages > 1) {
+          fetchPage(2, requestToken).catch(() => {
+            // Background prefetch is optional.
+          });
+        }
+      } catch (err) {
+        if (
+          !active ||
+          requestIdRef.current !== requestToken ||
+          err.code === "ERR_CANCELED" ||
+          err.name === "CanceledError"
+        ) {
+          return;
+        }
+
+        setError(
+          err.response?.data?.message ||
+          err.message ||
+          "Unable to load menu records."
+        );
+      } finally {
+        if (
+          active &&
+          requestIdRef.current === requestToken
+        ) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadFirstPage();
+
+    return () => {
+      active = false;
+      abortRequests(requestToken);
+    };
+  }, [fetchPage, refreshKey, abortRequests]);
+
+  /**
+   * Explicit refresh:
+   * - Abort pending requests.
+   * - Clear cached results.
+   * - Invalidate previous request generation.
+   */
+  const reload = useCallback(() => {
+    requestIdRef.current += 1;
+
+    for (const entry of inFlightRef.current.values()) {
+      entry.controller.abort();
+    }
+
+    inFlightRef.current.clear();
+    cacheRef.current.clear();
+
+    setRefreshKey((value) => value + 1);
+  }, []);
+
+  /**
+   * Append the next page without replacing existing rows.
+   */
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore) return;
+
+    const nextPage = currentPageRef.current + 1;
+
+    if (nextPage > meta.pages) return;
+
+    const requestToken = requestIdRef.current;
+
+    setLoadingMore(true);
+    setError("");
+
+    try {
+      const result = await fetchPage(nextPage, requestToken);
+
+      if (requestIdRef.current !== requestToken) {
+        return;
+      }
+
+      const idField = endpoint.endsWith("/categories")
+        ? "category_id"
+        : "menu_item_id";
+
+      setRows((previous) => {
+        const seen = new Set(
+          previous.map((item) => item[idField])
+        );
+
+        const additions = result.data.filter(
+          (item) => !seen.has(item[idField])
+        );
+
+        return [...previous, ...additions];
+      });
+
+      currentPageRef.current = nextPage;
+      setMeta(result.meta);
+
+      // Prefetch the following page in the background.
+      if (nextPage < result.meta.pages) {
+        fetchPage(nextPage + 1, requestToken).catch(() => { });
+      }
+    } catch (err) {
+      if (
+        requestIdRef.current === requestToken &&
+        err.code !== "ERR_CANCELED" &&
+        err.name !== "CanceledError"
+      ) {
+        setError(
+          err.response?.data?.message ||
+          err.message ||
+          "Unable to load more menu records."
+        );
+      }
+    } finally {
+      if (requestIdRef.current === requestToken) {
+        setLoadingMore(false);
+      }
+    }
+  }, [
+    endpoint,
+    fetchPage,
+    loading,
+    loadingMore,
+    meta.pages,
+  ]);
+
+  return {
+    data: rows,
+    meta,
+    loading,
+    loadingMore,
+    error,
+    reload,
+    loadMore,
+    hasMore: currentPageRef.current < meta.pages,
+  };
+}
+
+function MenuLoadMore({ list, label }) {
+  if (list.loading || list.error || list.data.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-2 border-t border-(--border) pt-4">
+      {list.hasMore ? (
+        <Button
+          variant="secondary"
+          onClick={list.loadMore}
+          disabled={list.loadingMore}
+        >
+          <span className="inline-flex items-center gap-2">
+            {list.loadingMore ? (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
+            ) : (
+              <span aria-hidden>↓</span>
+            )}
+
+            {list.loadingMore
+              ? "Loading..."
+              : `Load more ${label}`}
+          </span>
+        </Button>
+      ) : (
+        <p className="text-xs text-(--text-muted)">
+          All matching {label} loaded.
+        </p>
+      )}
+
+      <p className="text-xs text-(--text-secondary)">
+        Showing {list.data.length} of {list.meta.total} records
+      </p>
+    </div>
+  );
+}
+
 /* ============================================================ categories */
 
 function Categories() {
   // active=false is NOT passed, so the management view sees retired ones too.
-  const categories = useResource("/menu/categories");
+  const [search, setSearch] = useState("");
+  const [activeFilter, setActiveFilter] = useState("");
+
+  const categories = useMenuList("/menu/categories", {
+    search,
+    ...(activeFilter !== "" ? { active: activeFilter } : {}),
+  });
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState("");
   const { run } = useMutation();
@@ -266,6 +693,43 @@ function Categories() {
         />
       )}
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          {
+            label: "Categories",
+            value: categories.meta.total,
+            note: "Matching current filters",
+            icon: <FolderOpen size={18} />,
+          },
+          {
+            label: "Active on this page",
+            value: categories.data.filter((category) => category.is_active).length,
+            note: "Visible to guests",
+            icon: <Utensils size={18} />,
+          },
+          {
+            label: "Inactive on this page",
+            value: categories.data.filter((category) => !category.is_active).length,
+            note: "Retained for records",
+            icon: <Info size={18} />,
+          },
+        ].map((metric) => (
+          <div
+            key={metric.label}
+            className="hms-card hms-interactive flex items-center justify-between gap-3 rounded-2xl p-4"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-(--text-secondary)">{metric.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-(--text-primary)">{metric.value}</p>
+              <p className="mt-1 text-[11px] text-(--text-muted)">{metric.note}</p>
+            </div>
+            <div className="hms-form-brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+              {metric.icon}
+            </div>
+          </div>
+        ))}
+      </div>
+
       <Card
         title="Menu Categories"
         actions={
@@ -277,23 +741,28 @@ function Categories() {
           </Button>
         }
       >
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm text-(--text-secondary)">
-              Organize your menu into manageable sections.
-            </p>
-          </div>
+        <div className="mb-5 space-y-3">
+          <p className="text-sm text-(--text-secondary)">
+            Organize your menu into manageable sections.
+          </p>
 
-          <span
-            className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold"
-            style={{
-              backgroundColor:
-                "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
-              color: "var(--hotel-primary)",
-            }}
-          >
-            {categories.data?.length ?? 0} categories
-          </span>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search categories..."
+            />
+
+            <Select
+              value={activeFilter}
+              onChange={(e) => setActiveFilter(e.target.value)}
+              className="w-full"
+            >
+              <option value="">All statuses</option>
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
+            </Select>
+          </div>
         </div>
 
         <ErrorBanner
@@ -306,12 +775,19 @@ function Categories() {
             <Spinner label="Loading categories..." />
           </div>
         ) : (
-          <Table
-            columns={columns}
-            rows={categories.data ?? []}
-            keyOf={(c) => c.category_id}
-            empty="No categories yet."
-          />
+          <>
+            <Table
+              columns={columns}
+              rows={categories.data}
+              keyOf={(c) => c.category_id}
+              empty="No categories found. Try changing your search or filters."
+            />
+
+            <MenuLoadMore
+              list={categories}
+              label="categories"
+            />
+          </>
         )}
       </Card>
 
@@ -446,11 +922,20 @@ function CategoryForm({ category, onClose, onSaved }) {
 
 function Items() {
   const [categoryId, setCategoryId] = useState("");
+  const [search, setSearch] = useState("");
+  const [activeFilter, setActiveFilter] = useState("");
+  const [availableFilter, setAvailableFilter] = useState("");
+
+  // Full category list is deliberately kept separate for the item form
+  // and category dropdown.
   const categories = useResource("/menu/categories");
 
-  const items = useResource(
-    `/menu/items${categoryId ? `?category_id=${categoryId}` : ""}`
-  );
+  const items = useMenuList("/menu/items", {
+    search,
+    ...(categoryId ? { category_id: categoryId } : {}),
+    ...(activeFilter !== "" ? { active: activeFilter } : {}),
+    ...(availableFilter !== "" ? { available: availableFilter } : {}),
+  });
 
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState("");
@@ -496,7 +981,7 @@ function Items() {
       render: (i) => (
         <div className="flex min-w-0 items-center gap-3">
           <div
-            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold ${i.is_active ? "" : "bg-slate-100 text-slate-400"
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold ${i.is_active ? "" : "bg-(--surface-muted) text-(--text-muted)"
               }`}
             style={
               i.is_active
@@ -624,6 +1109,43 @@ function Items() {
         />
       )}
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          {
+            label: "Menu items",
+            value: items.meta.total,
+            note: "Matching current filters",
+            icon: <Utensils size={18} />,
+          },
+          {
+            label: "Active on this page",
+            value: items.data.filter((item) => item.is_active).length,
+            note: "Published menu entries",
+            icon: <FolderOpen size={18} />,
+          },
+          {
+            label: "Available now",
+            value: items.data.filter((item) => item.is_active && item.is_available).length,
+            note: "Ready to be ordered",
+            icon: <Info size={18} />,
+          },
+        ].map((metric) => (
+          <div
+            key={metric.label}
+            className="hms-card hms-interactive flex items-center justify-between gap-3 rounded-2xl p-4"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-(--text-secondary)">{metric.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-(--text-primary)">{metric.value}</p>
+              <p className="mt-1 text-[11px] text-(--text-muted)">{metric.note}</p>
+            </div>
+            <div className="hms-form-brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+              {metric.icon}
+            </div>
+          </div>
+        ))}
+      </div>
+
       <Card
         title="Menu Items"
         actions={
@@ -638,30 +1160,68 @@ function Items() {
           </Button>
         }
       >
-        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm text-(--text-secondary)">
-              Manage your food and beverage offerings.
-            </p>
+        <div className="mb-5 space-y-3">
+          <p className="text-sm text-(--text-secondary)">
+            Manage your food and beverage offerings.
+          </p>
+
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search item name, description or category..."
+          />
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <Select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="w-full"
+            >
+              <option value="">All categories</option>
+
+              {(categories.data ?? []).map((c) => (
+                <option key={c.category_id} value={c.category_id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+
+            <Select
+              value={activeFilter}
+              onChange={(e) => setActiveFilter(e.target.value)}
+              className="w-full"
+            >
+              <option value="">All statuses</option>
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
+            </Select>
+
+            <Select
+              value={availableFilter}
+              onChange={(e) => setAvailableFilter(e.target.value)}
+              className="w-full"
+            >
+              <option value="">All availability</option>
+              <option value="true">Available</option>
+              <option value="false">Unavailable</option>
+            </Select>
+
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSearch("");
+                setCategoryId("");
+                setActiveFilter("");
+                setAvailableFilter("");
+              }}
+            >
+              Clear filters
+            </Button>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="min-w-0 sm:w-56">
-              <Select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full"
-              >
-                <option value="">All categories</option>
-
-                {(categories.data ?? []).map((c) => (
-                  <option key={c.category_id} value={c.category_id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
+          <p className="text-xs text-(--text-muted)">
+            {items.meta.total} menu items found
+          </p>
         </div>
 
         <ErrorBanner
@@ -674,12 +1234,19 @@ function Items() {
             <Spinner label="Loading menu items..." />
           </div>
         ) : (
-          <Table
-            columns={columns}
-            rows={items.data ?? []}
-            keyOf={(i) => i.menu_item_id}
-            empty="No items here yet."
-          />
+          <>
+            <Table
+              columns={columns}
+              rows={items.data}
+              keyOf={(i) => i.menu_item_id}
+              empty="No menu items found. Try changing your search or filters."
+            />
+
+            <MenuLoadMore
+              list={items}
+              label="menu items"
+            />
+          </>
         )}
 
         {activeCategories.length === 0 && !categories.loading && (

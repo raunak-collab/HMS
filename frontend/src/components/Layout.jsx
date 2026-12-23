@@ -38,6 +38,7 @@ import { navGroupsFor, navFor } from "../lib/permissions.js";
 import { useBranding } from "../context/BrandingContext.jsx";
 import { motion, AnimatePresence } from "framer-motion";
 import PageTransition from "./PageTransition.jsx";
+import HMSGuideAssistant from "./HMSGuideAssistant.jsx";
 
 const NAV_ICONS = {
   dashboard: LayoutDashboard,
@@ -756,6 +757,9 @@ export default function Layout() {
                 A+
               </button>
             </div>
+
+            {/* HMS workflow guidance assistant */}
+            <HMSGuideAssistant role={user?.role} />
 
             {/* User profile */}
             <motion.div

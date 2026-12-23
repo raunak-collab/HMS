@@ -16,7 +16,7 @@
     "test:bookings": "node test-bookings.js",
     "test:auth": "node test-auth.js",
     "test:fixes": "node test-fixes.js",
-    "test:all": "node test-schema.js && node test-api.js && node test-guests.js && node test-bookings.js && node test-auth.js && node test-fixes.js && node test-authz.js && node test-security.js && node test-menu.js && node test-calendar.js && node test-reports.js && node test-final-fixes.js && node test-housekeeping.js && node test-payment-tenant.js && node test-invoice-tenant.js && node test-room-tenant.js && node test-inventory.js && node test-rate-plans.js && node test-reservation-groups.js && node test-booking-channels.js && node test-public-booking.js && node test-booking-channels-reports.js",
+    "test:all": "node test-schema.js && node test-api.js && node test-guests.js && node test-bookings.js && node test-auth.js && node test-fixes.js && node test-authz.js && node test-security.js && node test-menu.js && node test-calendar.js && node test-reports.js && node test-final-fixes.js && node test-housekeeping.js && node test-payment-tenant.js && node test-invoice-tenant.js && node test-room-tenant.js && node test-inventory.js && node test-rate-plans.js && node test-reservation-groups.js && node test-booking-channels.js && node test-public-booking.js && node test-booking-channels-reports.js && node test-maintenance-bulk.js",
     "test:authz": "node test-authz.js",
     "test:security": "node test-security.js",
     "test:schema": "node test-schema.js",
@@ -35,7 +35,8 @@
     "test:reservation-groups": "node test-reservation-groups.js",
     "test:public-booking": "node test-public-booking.js",
     "test:booking-channels": "node test-booking-channels.js",
-    "test:booking-channel-reports": "node test-booking-channel-reports.js"
+    "test:booking-channel-reports": "node test-booking-channel-reports.js",
+    "test:maintenance-bulk": "node test-maintenance-bulk.js"
   },
   "keywords": [
     "hotel",

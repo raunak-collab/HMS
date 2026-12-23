@@ -4,11 +4,15 @@ import {
   validateCreateItem,
   validateUpdateItem,
   validateAdjust,
+  validateListItemsQuery,
 } from "../validators/inventory.validator.js";
 
 export async function list(req, res) {
   res.json(
-    await inventory.listItems(req.query, req.user.hotel_id)
+    await inventory.listItems(
+      validateListItemsQuery(req.query),
+      req.user.hotel_id
+    )
   );
 }
 

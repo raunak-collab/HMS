@@ -7,12 +7,21 @@
  * "cleaned, but still held because a guest is checked in" is information the
  * cleaner needs, not an error to swallow.
  */
-import { useState } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from "react";
+
 import { useResource, useMutation } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
 import { dateTime } from "../lib/format.js";
+import { api } from "../lib/api.js";
+
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
+
 import {
   Badge,
   Button,
@@ -23,7 +32,17 @@ import {
   Table,
   Textarea,
 } from "../components/ui.jsx";
-import { Sparkles, Plus, ClipboardList } from "lucide-react";
+
+import {
+  Sparkles,
+  Plus,
+  ClipboardList,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  Check,
+} from "lucide-react";
 
 
 const NEXT = {
@@ -32,15 +51,279 @@ const NEXT = {
   Completed: [],
 };
 
+const HOUSEKEEPING_PAGE_SIZE = 30;
+const HOUSEKEEPING_DEBOUNCE_MS = 350;
+const HOUSEKEEPING_CACHE_TTL = 40 * 1000;
+const HOUSEKEEPING_MAX_CACHE = 30;
+
+function normalizeHousekeepingResponse(response, page) {
+  // Backward compatibility with an older array response.
+  if (Array.isArray(response)) {
+    const total = response.length;
+
+    return {
+      data: response,
+      meta: {
+        page,
+        limit: HOUSEKEEPING_PAGE_SIZE,
+        total,
+        pages: total > 0 ? 1 : 0,
+      },
+    };
+  }
+
+  const data = Array.isArray(response?.data)
+    ? response.data
+    : [];
+
+  const meta = response?.meta ?? {};
+
+  return {
+    data,
+    meta: {
+      page: Number(meta.page ?? page),
+      limit: Number(meta.limit ?? HOUSEKEEPING_PAGE_SIZE),
+      total: Number(meta.total ?? data.length),
+      pages: Number(meta.pages ?? (data.length ? 1 : 0)),
+    },
+  };
+}
+
+function useHousekeepingTasks({ status, search }) {
+  const [searchInput, setSearchInput] = useState(search);
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
+
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState({
+    data: [],
+    meta: {
+      page: 1,
+      limit: HOUSEKEEPING_PAGE_SIZE,
+      total: 0,
+      pages: 0,
+    },
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const cacheRef = useRef(new Map());
+  const inFlightRef = useRef(new Map());
+  const controllersRef = useRef(new Map());
+  const requestIdRef = useRef(0);
+
+  // Debounce search input.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput);
+      setPage(1);
+    }, HOUSEKEEPING_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const filterKey = JSON.stringify({
+    status,
+    search: debouncedSearch.trim(),
+  });
+
+  const filters = {
+    status,
+    search: debouncedSearch.trim(),
+  };
+
+  // LRU cache: recently accessed entries move to the end.
+  const getCachedPage = useCallback((key) => {
+    const cache = cacheRef.current;
+    const entry = cache.get(key);
+
+    if (!entry) return null;
+
+    if (Date.now() - entry.timestamp > HOUSEKEEPING_CACHE_TTL) {
+      cache.delete(key);
+      return null;
+    }
+
+    cache.delete(key);
+    cache.set(key, entry);
+
+    return entry.value;
+  }, []);
+
+  const saveCachedPage = useCallback((key, value) => {
+    const cache = cacheRef.current;
+
+    cache.delete(key);
+    cache.set(key, {
+      value,
+      timestamp: Date.now(),
+    });
+
+    while (cache.size > HOUSEKEEPING_MAX_CACHE) {
+      const oldestKey = cache.keys().next().value;
+      cache.delete(oldestKey);
+    }
+  }, []);
+
+  // Shared request function for normal page loads and prefetching.
+  const requestPage = useCallback(
+    async (targetPage, targetFilters, targetFilterKey) => {
+      const cacheKey = `${targetFilterKey}|page:${targetPage}`;
+
+      const cached = getCachedPage(cacheKey);
+
+      if (cached) return cached;
+
+      // Prevent duplicate requests for the same page.
+      const existingRequest = inFlightRef.current.get(cacheKey);
+
+      if (existingRequest) {
+        return existingRequest;
+      }
+
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: String(HOUSEKEEPING_PAGE_SIZE),
+      });
+
+      if (targetFilters.status) {
+        params.set("status", targetFilters.status);
+      }
+
+      if (targetFilters.search) {
+        params.set("search", targetFilters.search);
+      }
+
+      const controller = new AbortController();
+      controllersRef.current.set(cacheKey, controller);
+
+      const request = api
+        .get(`/housekeeping?${params.toString()}`, {
+          signal: controller.signal,
+        })
+        .then((response) => {
+          const normalized = normalizeHousekeepingResponse(
+            response.data,
+            targetPage,
+          );
+
+          saveCachedPage(cacheKey, normalized);
+
+          return normalized;
+        })
+        .finally(() => {
+          inFlightRef.current.delete(cacheKey);
+          controllersRef.current.delete(cacheKey);
+        });
+
+      inFlightRef.current.set(cacheKey, request);
+
+      return request;
+    },
+    [getCachedPage, saveCachedPage],
+  );
+
+  // Cancel obsolete requests when the filter changes or component unmounts.
+  useEffect(() => {
+    return () => {
+      controllersRef.current.forEach((controller) => {
+        controller.abort();
+      });
+
+      controllersRef.current.clear();
+      inFlightRef.current.clear();
+    };
+  }, [filterKey]);
+
+  // Fetch the currently selected page.
+  useEffect(() => {
+    let active = true;
+    const requestId = ++requestIdRef.current;
+
+    setLoading(true);
+    setError("");
+
+    requestPage(page, filters, filterKey)
+      .then((response) => {
+        if (!active || requestId !== requestIdRef.current) return;
+
+        setResult(response);
+        setLoading(false);
+
+        // Controlled prefetch: only the immediate next page.
+        if (page < response.meta.pages) {
+          requestPage(page + 1, filters, filterKey).catch(() => {
+            // Prefetch is optional. A failure must not break current page.
+          });
+        }
+      })
+      .catch((err) => {
+        if (!active || requestId !== requestIdRef.current) return;
+        if (err.code === "ERR_CANCELED") return;
+
+        setError(
+          err.response?.data?.message ||
+          err.message ||
+          "Unable to load housekeeping tasks.",
+        );
+
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [page, filterKey, refreshKey, requestPage]);
+
+  const reload = useCallback(() => {
+    controllersRef.current.forEach((controller) => {
+      controller.abort();
+    });
+
+    controllersRef.current.clear();
+    inFlightRef.current.clear();
+    cacheRef.current.clear();
+
+    setRefreshKey((value) => value + 1);
+  }, []);
+
+  const changeSearch = useCallback((value) => {
+    setSearchInput(value);
+  }, []);
+
+  const clearSearch = useCallback(() => {
+    setSearchInput("");
+    setDebouncedSearch("");
+    setPage(1);
+  }, []);
+
+  return {
+    data: result.data,
+    meta: result.meta,
+    page,
+    loading,
+    error,
+    searchInput,
+    setSearchInput: changeSearch,
+    clearSearch,
+    setPage,
+    reload,
+  };
+}
+
 export default function Housekeeping() {
   const { role } = useAuth();
   const canWork = ["Admin", "Manager", "Housekeeping"].includes(role);
   const canCreate = canWork || role === "Receptionist";
 
   const [status, setStatus] = useState("");
-  const tasks = useResource(
-    `/housekeeping${status ? `?status=${status}` : ""}`,
-  );
+
+  const tasks = useHousekeepingTasks({
+    status,
+    search: "",
+  });
+
   const staff = useResource("/employees?department=Housekeeping", {
     // Only a manager may read staff records; ask only if we are allowed.
     enabled: ["Admin", "Manager"].includes(role),
@@ -50,17 +333,146 @@ export default function Housekeeping() {
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState("");
 
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkConfirm, setBulkConfirm] = useState("");
+  const [bulkReport, setBulkReport] = useState(null);
+
+  const {
+    run: runBulk,
+    busy: bulkBusy,
+    error: bulkError,
+  } = useMutation();
+
+  // Clear selection whenever page, status or search changes.
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [status, tasks.page, tasks.searchInput]);
+
+  // Only unfinished tasks can be selected.
+  const selectableTasks = canWork
+    ? tasks.data.filter((task) => task.status !== "Completed")
+    : [];
+
+  const selectableIds = selectableTasks.map(
+    (task) => Number(task.housekeeping_id)
+  );
+
+  const allPageSelected =
+    selectableIds.length > 0 &&
+    selectableIds.every((id) => selectedIds.includes(id));
+
+  function toggleTaskSelection(id) {
+    const numericId = Number(id);
+
+    setSelectedIds((current) =>
+      current.includes(numericId)
+        ? current.filter((item) => item !== numericId)
+        : [...current, numericId]
+    );
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds(() => {
+      if (allPageSelected) return [];
+
+      return [...selectableIds];
+    });
+  }
+
+  async function handleBulkUpdate(targetStatus) {
+    if (!selectedIds.length || bulkBusy) return;
+
+    const ids = [...selectedIds];
+
+    const result = await runBulk((api) =>
+      api.post("/housekeeping/bulk-update", {
+        housekeeping_ids: ids,
+        status: targetStatus,
+      })
+    );
+
+    if (!result.ok) return;
+
+    const response = result.data ?? {};
+    const summary = {
+      total: Number(response.summary?.total ?? ids.length),
+      updated: Number(response.summary?.updated ?? 0),
+      failed: Number(response.summary?.failed ?? 0),
+    };
+
+    const results = Array.isArray(response.results)
+      ? response.results
+      : [];
+
+    const failures = results.filter((item) => !item.success);
+    const roomOutcomes = results
+      .filter((item) => item.success && item.task?.room_outcome)
+      .map((item) => {
+        const task = item.task;
+        return `Room ${task.room_number ?? item.housekeeping_id}: ${task.room_outcome}`;
+      });
+
+    setSelectedIds([]);
+    setBulkConfirm("");
+
+    setBulkReport({
+      ...summary,
+      failures: failures.map((item) => ({
+        id: item.housekeeping_id,
+        reason: item.reason || "Update failed.",
+      })),
+      roomOutcomes,
+    });
+
+    if (summary.updated > 0) {
+      setNotice(
+        `${summary.updated} housekeeping task(s) updated successfully.` +
+        (roomOutcomes.length
+          ? ` ${roomOutcomes.join(" ")}`
+          : "")
+      );
+    } else {
+      setNotice("");
+    }
+
+    tasks.reload();
+  }
+
   const columns = [
+    ...(canWork
+      ? [
+        {
+          key: "selection",
+          header: "Select",
+          nowrap: true,
+          render: (task) => {
+            const id = Number(task.housekeeping_id);
+            const selectable = task.status !== "Completed";
+
+            return (
+              <input
+                type="checkbox"
+                checked={selectedIds.includes(id)}
+                disabled={!selectable || bulkBusy}
+                onChange={() => toggleTaskSelection(id)}
+                aria-label={`Select housekeeping task for room ${task.room_number}`}
+                className="h-4 w-4 cursor-pointer rounded border-(--border) accent-(--hotel-primary) disabled:cursor-not-allowed disabled:opacity-40"
+              />
+            );
+          },
+        },
+      ]
+      : []),
     {
       key: "room_number",
       header: "Room",
       nowrap: true,
       render: (t) => (
         <span className="block min-w-0">
-          <span className="font-semibold text-slate-900">
+          <span className="font-semibold text-(--text-primary)">
             {t.room_number}
           </span>
-          <span className="mt-0.5 block text-xs text-slate-500">
+          <span className="mt-0.5 block text-xs text-(--text-secondary)">
             Floor {t.floor}
           </span>
         </span>
@@ -82,7 +494,7 @@ export default function Housekeeping() {
       key: "employee_name",
       header: "Assigned to",
       render: (t) => (
-        <span className={t.employee_name ? "text-slate-700" : "text-slate-400"}>
+        <span className={t.employee_name ? "text-(--text-primary)" : "text-(--text-muted)"}>
           {t.employee_name || "Unassigned"}
         </span>
       ),
@@ -92,7 +504,7 @@ export default function Housekeeping() {
       header: "Started",
       nowrap: true,
       render: (t) => (
-        <span className="text-sm text-slate-600">
+        <span className="text-sm text-(--text-secondary)">
           {dateTime(t.start_time)}
         </span>
       ),
@@ -102,7 +514,7 @@ export default function Housekeeping() {
       header: "Finished",
       nowrap: true,
       render: (t) => (
-        <span className="text-sm text-slate-600">
+        <span className="text-sm text-(--text-secondary)">
           {dateTime(t.end_time)}
         </span>
       ),
@@ -111,7 +523,7 @@ export default function Housekeeping() {
       key: "remarks",
       header: "Notes",
       render: (t) => (
-        <span className="text-sm text-slate-600">
+        <span className="text-sm text-(--text-secondary)">
           {t.remarks || "—"}
         </span>
       ),
@@ -137,7 +549,7 @@ export default function Housekeeping() {
   return (
     <div className="space-y-6">
 
-      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) transition-shadow duration-300 sm:p-6 motion-reduce:transition-none">
+      <div className="hms-premium-surface relative isolate overflow-hidden rounded-2xl p-5 shadow-(--shadow-card) transition-shadow duration-300 sm:p-6 motion-reduce:transition-none">
         <div
           className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full blur-3xl"
           style={{ background: "var(--hotel-accent)", opacity: 0.16 }}
@@ -186,6 +598,43 @@ export default function Housekeeping() {
       </div>
 
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          {
+            label: "Tasks in current view",
+            value: tasks.meta.total,
+            note: "Matching the active filters",
+            icon: <ClipboardList size={18} />,
+          },
+          {
+            label: "Pending on this page",
+            value: tasks.data.filter((task) => task.status === "Pending").length,
+            note: "Awaiting staff action",
+            icon: <Sparkles size={18} />,
+          },
+          {
+            label: "In progress on this page",
+            value: tasks.data.filter((task) => task.status === "InProgress").length,
+            note: "Currently being handled",
+            icon: <RefreshCw size={18} />,
+          },
+        ].map((metric) => (
+          <div
+            key={metric.label}
+            className="hms-card hms-interactive flex items-center justify-between gap-3 rounded-2xl p-4"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-(--text-secondary)">{metric.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-(--text-primary)">{metric.value}</p>
+              <p className="mt-1 text-[11px] text-(--text-muted)">{metric.note}</p>
+            </div>
+            <div className="hms-form-brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+              {metric.icon}
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Show the server-reported room outcome after a task is updated. */}
       {notice && (
         <div
@@ -211,39 +660,272 @@ export default function Housekeeping() {
       <Card
         title="Housekeeping tasks"
         actions={
-          <div className="w-full sm:w-48">
-            <Select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className="w-full"
-              aria-label="Filter tasks by status"
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-64">
+              <Search
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)"
+              />
+
+              <input
+                type="search"
+                value={tasks.searchInput}
+                onChange={(e) => tasks.setSearchInput(e.target.value)}
+                placeholder="Search room, staff, notes..."
+                aria-label="Search housekeeping tasks"
+                className="h-10 w-full rounded-xl border border-(--border) bg-(--surface) pl-9 pr-3 text-sm text-(--text-primary) outline-none transition focus:border-(--hotel-accent) focus:ring-2 focus:ring-(--hotel-accent)/20"
+              />
+            </div>
+
+            <div className="w-full sm:w-44">
+              <Select
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  tasks.setPage(1);
+                }}
+                className="w-full"
+                aria-label="Filter tasks by status"
+              >
+                <option value="">Every status</option>
+                <option value="Pending">Pending</option>
+                <option value="InProgress">In Progress</option>
+                <option value="Completed">Completed</option>
+              </Select>
+            </div>
+
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                tasks.clearSearch();
+                setStatus("");
+                tasks.setPage(1);
+              }}
             >
-              <option value="">Every status</option>
-              <option>Pending</option>
-              <option>InProgress</option>
-              <option>Completed</option>
-            </Select>
+              Clear
+            </Button>
           </div>
         }
       >
         <div className="space-y-4">
-          <ErrorBanner message={tasks.error} onRetry={tasks.reload} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-(--text-secondary)">
+              {tasks.loading
+                ? "Loading tasks..."
+                : `${tasks.meta.total} tasks found`}
+            </p>
+
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={tasks.reload}
+              disabled={tasks.loading}
+            >
+              <span className="flex items-center gap-2">
+                <RefreshCw size={14} />
+                Refresh
+              </span>
+            </Button>
+          </div>
+
+          <ErrorBanner
+            message={tasks.error}
+            onRetry={tasks.reload}
+          />
 
           {tasks.loading ? (
             <div className="flex min-h-48 items-center justify-center">
               <Spinner label="Loading housekeeping tasks..." />
             </div>
           ) : (
-            <Table
-              columns={columns}
-              rows={tasks.data ?? []}
-              keyOf={(t) => t.housekeeping_id}
-              empty={
-                status
-                  ? `No ${status} tasks found.`
-                  : "Nothing to clean right now."
-              }
-            />
+            <>
+              {/* Current-page selection and bulk actions */}
+              {canWork && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--border) bg-(--surface-muted) px-3 py-3 sm:px-4">
+                    <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-(--text-primary)">
+                      <input
+                        type="checkbox"
+                        checked={allPageSelected}
+                        disabled={
+                          selectableIds.length === 0 || bulkBusy
+                        }
+                        onChange={toggleSelectAll}
+                        className="h-4 w-4 rounded border-(--border) accent-(--hotel-primary) disabled:cursor-not-allowed disabled:opacity-40"
+                      />
+
+                      Select all on this page
+                    </label>
+
+                    <span className="text-xs font-semibold tabular-nums text-(--text-secondary)">
+                      {selectedIds.length} selected
+                    </span>
+                  </div>
+
+                  {selectedIds.length > 0 && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-(--border-accent) bg-(--surface) p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-4">
+                      <div>
+                        <p className="text-sm font-semibold text-(--text-primary)">
+                          {selectedIds.length} task(s) selected
+                        </p>
+
+                        <p className="mt-0.5 text-xs text-(--text-secondary)">
+                          Actions apply only to selected tasks on this page.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={bulkBusy}
+                          onClick={() => handleBulkUpdate("InProgress")}
+                        >
+                          {bulkBusy ? "Updating..." : "Mark In Progress"}
+                        </Button>
+
+                        <Button
+                          size="sm"
+                          disabled={bulkBusy}
+                          onClick={() => setBulkConfirm("Completed")}
+                        >
+                          {bulkBusy ? (
+                            "Updating..."
+                          ) : (
+                            <span className="flex items-center gap-1.5">
+                              <Check size={15} />
+                              Complete Selected
+                            </span>
+                          )}
+                        </Button>
+
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={bulkBusy}
+                          onClick={() => setSelectedIds([])}
+                        >
+                          Clear
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  <ErrorBanner message={bulkError} />
+
+                  {bulkReport && (
+                    <div
+                      className={`rounded-xl border p-4 ${bulkReport.failed > 0
+                        ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                        : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+                        }`}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="text-sm font-semibold">
+                          Bulk update result
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => setBulkReport(null)}
+                          className="rounded-md px-2 py-1 text-sm hover:bg-black/5"
+                          aria-label="Dismiss bulk update report"
+                        >
+                          ×
+                        </button>
+                      </div>
+
+                      <p className="mt-1 text-sm">
+                        {bulkReport.updated} updated · {bulkReport.failed} failed · {bulkReport.total} total
+                      </p>
+
+                      {bulkReport.failures.length > 0 && (
+                        <ul className="mt-3 space-y-2 text-xs leading-5">
+                          {bulkReport.failures.map((failure) => (
+                            <li key={failure.id}>
+                              <strong>Task #{failure.id}:</strong>{" "}
+                              {failure.reason}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {bulkReport.roomOutcomes.length > 0 && (
+                        <ul className="mt-3 space-y-1 text-xs leading-5">
+                          {bulkReport.roomOutcomes.map((outcome, index) => (
+                            <li key={`${index}-${outcome}`}>
+                              {outcome}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              <Table
+                columns={columns}
+                rows={tasks.data}
+                keyOf={(t) => t.housekeeping_id}
+                empty={
+                  tasks.searchInput
+                    ? "No matching housekeeping tasks found."
+                    : status
+                      ? `No ${status} tasks found.`
+                      : "Nothing to clean right now."
+                }
+              />
+
+              {tasks.meta.total > 0 && (
+                <div className="flex flex-col gap-3 border-t border-(--border) pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-(--text-secondary)">
+                    Page <span className="font-semibold text-(--text-primary)">{tasks.page}</span>
+                    {" "}of{" "}
+                    <span className="font-semibold text-(--text-primary)">
+                      {tasks.meta.pages}
+                    </span>
+                    <span className="mx-2 text-(--text-muted)">·</span>
+                    {tasks.meta.total} total tasks
+                  </p>
+
+                  <div className="flex items-center justify-between gap-2 sm:justify-end">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={tasks.page <= 1 || tasks.loading}
+                      onClick={() => tasks.setPage((current) => Math.max(1, current - 1))}
+                    >
+                      <span className="flex items-center gap-1">
+                        <ChevronLeft size={16} />
+                        Previous
+                      </span>
+                    </Button>
+
+                    <span className="min-w-16 text-center text-sm font-semibold text-(--text-primary)">
+                      {tasks.page} / {tasks.meta.pages}
+                    </span>
+
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={
+                        tasks.page >= tasks.meta.pages ||
+                        tasks.loading
+                      }
+                      onClick={() => tasks.setPage((current) => current + 1)}
+                    >
+                      <span className="flex items-center gap-1">
+                        Next
+                        <ChevronRight size={16} />
+                      </span>
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       </Card>
@@ -254,6 +936,7 @@ export default function Housekeeping() {
           onClose={() => setCreating(false)}
           onSaved={() => {
             setCreating(false);
+            tasks.setPage(1);
             tasks.reload();
           }}
         />
@@ -270,6 +953,52 @@ export default function Housekeeping() {
             tasks.reload();
           }}
         />
+      )}
+      {bulkConfirm === "Completed" && (
+        <Modal
+          open
+          title="Complete selected tasks?"
+          onClose={() => {
+            if (!bulkBusy) setBulkConfirm("");
+          }}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                disabled={bulkBusy}
+                onClick={() => setBulkConfirm("")}
+              >
+                Cancel
+              </Button>
+
+              <Button
+                disabled={bulkBusy || selectedIds.length === 0}
+                onClick={() => handleBulkUpdate("Completed")}
+              >
+                {bulkBusy ? "Completing..." : "Confirm completion"}
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-3">
+            <p className="text-sm leading-6 text-(--text-secondary)">
+              You are about to complete {selectedIds.length} housekeeping
+              task(s). This action cannot be reversed.
+            </p>
+
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+              <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                Room availability notice
+              </p>
+
+              <p className="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-300">
+                The server will check whether each room can return to
+                Available. Checked-in guests, open faults and other
+                unfinished cleaning tasks can still keep a room held.
+              </p>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );
@@ -501,10 +1230,10 @@ function UpdateForm({ task, employees, onClose, onSaved }) {
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-slate-800">
+              <p className="text-sm font-semibold text-(--text-primary)">
                 Room {task.room_number}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-(--text-secondary)">
                 Update task progress and assignment.
               </p>
             </div>
