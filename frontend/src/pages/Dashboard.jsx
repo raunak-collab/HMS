@@ -243,6 +243,8 @@ export default function Dashboard() {
   const firstName =
     user?.full_name?.trim()?.split(/\s+/)[0] || "there";
 
+    const capitalizedName = firstName[0].toUpperCase() + firstName.slice(1)
+
   // Existing occupancy calculation — unchanged.
   const occupancy = stats.data?.total
     ? Math.round(
@@ -293,7 +295,7 @@ export default function Dashboard() {
 
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl lg:text-4xl">
-                {timeGreeting.text}, {firstName}
+                {timeGreeting.text}, {capitalizedName}
               </h1>
 
               <motion.span

@@ -273,6 +273,8 @@ export default function Layout() {
       .map((part) => part[0]?.toUpperCase())
       .join("") || "U";
 
+  const capitalizedName = (name) => name[0].toUpperCase() + name.slice(1)
+
   return (
     <div className="h-dvh min-h-0 overflow-hidden bg-(--app-bg) font-sans antialiased flex">
       <AnimatePresence>
@@ -751,11 +753,11 @@ export default function Layout() {
                 {/* User details */}
                 <div className="hidden min-w-0 text-left sm:block">
                   <p className="max-w-32 truncate text-[13px] font-bold text-(--text-primary)">
-                    {user.full_name}
+                    {capitalizedName(user.full_name)}
                   </p>
 
                   <p className="mt-0.5 text-[10px] font-semibold capitalize text-(--text-secondary)">
-                    {user.role}
+                    {capitalizedName(user.role)}
                   </p>
                 </div>
 
@@ -801,11 +803,11 @@ export default function Layout() {
 
                         <div className="min-w-0">
                           <p className="truncate text-sm font-bold text-(--text-primary)">
-                            {user.full_name}
+                            {capitalizedName(user.full_name)}
                           </p>
 
                           <p className="mt-1 text-xs capitalize text-(--text-secondary)">
-                            {user.role}
+                            {capitalizedName(user.role)}
                           </p>
                         </div>
                       </div>
