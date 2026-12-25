@@ -409,48 +409,159 @@ export async function deleteRoom(roomId, hotelId) {
  * on the 13th and one arriving on the 13th do NOT clash - the same rule as the
  * exclusion constraint, so this query and the database cannot disagree.
  */
+/**
+ * Rooms free for a date range.
+ *
+ * Availability rules remain unchanged:
+ * - Half-open booking range [check_in, check_out)
+ * - released_on is respected
+ * - Cancelled bookings do not block rooms
+ * - Maintenance/Cleaning rooms are excluded
+ * - Unresolved maintenance blocks availability
+ * - Capacity and room_type filters are respected
+ *
+ * Backward compatibility:
+ * - Without page/limit: returns the existing array response.
+ * - With page/limit: returns { data, meta }.
+ */
 export async function availableRooms(
-  { check_in, check_out, capacity, room_type },
+  {
+    check_in,
+    check_out,
+    capacity,
+    room_type,
+    search,
+    page: requestedPage,
+    limit: requestedLimit,
+  },
   hotelId
 ) {
-  if (check_out <= check_in) throw badRequest('check_out must be after check_in.')
+  if (check_out <= check_in) {
+    throw badRequest("check_out must be after check_in.");
+  }
 
-  const { rows } = await pool.query(
-    `SELECT ${COLUMNS}
-       FROM rooms r
-      WHERE r.hotel_id = $5
-        AND r.status NOT IN ('Maintenance', 'Cleaning')
-        AND NOT EXISTS (
-          SELECT 1
-            FROM maintenance m
-           WHERE m.room_id = r.room_id
-             AND m.hotel_id = r.hotel_id
-             AND m.status <> 'Resolved'
-        )
-        AND ($3::int  IS NULL OR r.capacity  >= $3)
-        AND ($4::text IS NULL OR r.room_type = $4)
-        AND NOT EXISTS (
-          SELECT 1
-            FROM bookings b
-           WHERE b.room_id = r.room_id
-             AND b.hotel_id = r.hotel_id
-             AND b.booking_status <> 'Cancelled'
-             AND b.check_in < $2::date
-             -- released_on: the day an early check-out handed the room
-             -- back (019). Same range the exclusion constraint uses.
-             AND COALESCE(b.released_on, b.check_out) > $1::date
-        )
-      ORDER BY r.price_per_night, r.room_number`,
-    [
-      check_in,
-      check_out,
-      capacity ? Number(capacity) : null,
-      room_type || null,
-      hotelId,
-    ]
-  )
+  const normalizedSearch = search?.trim() || null;
+  const normalizedRoomType = room_type?.trim() || null;
 
-  return rows
+  if (normalizedSearch && normalizedSearch.length > 100) {
+    throw badRequest("search must not exceed 100 characters.");
+  }
+
+  const hasPagination =
+    requestedPage !== undefined || requestedLimit !== undefined;
+
+  const page =
+    requestedPage === undefined ? 1 : Number(requestedPage);
+
+  const limit =
+    requestedLimit === undefined ? 20 : Number(requestedLimit);
+
+  if (hasPagination) {
+    if (!Number.isSafeInteger(page) || page < 1) {
+      throw badRequest("page must be a positive integer.");
+    }
+
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw badRequest("limit must be between 1 and 100.");
+    }
+  }
+
+  const offset = (page - 1) * limit;
+
+  if (hasPagination && !Number.isSafeInteger(offset)) {
+    throw badRequest("Requested page is too large.");
+  }
+
+  const values = [
+    check_in,
+    check_out,
+    capacity ? Number(capacity) : null,
+    normalizedRoomType,
+    hotelId,
+    normalizedSearch,
+  ];
+
+  const availabilityQuery = `
+    SELECT
+      r.room_id,
+      r.room_number,
+      r.floor,
+      r.room_type,
+      r.price_per_night,
+      r.capacity,
+      r.status
+    FROM rooms r
+    WHERE r.hotel_id = $5
+
+      AND r.status NOT IN ('Maintenance', 'Cleaning')
+
+      AND NOT EXISTS (
+        SELECT 1
+        FROM maintenance m
+        WHERE m.room_id = r.room_id
+          AND m.hotel_id = r.hotel_id
+          AND m.status <> 'Resolved'
+      )
+
+      AND ($3::int IS NULL OR r.capacity >= $3)
+
+      AND ($4::text IS NULL OR r.room_type = $4)
+
+      AND (
+        $6::text IS NULL
+        OR r.room_number ILIKE '%' || $6 || '%'
+        OR r.room_type ILIKE '%' || $6 || '%'
+        OR r.floor::text ILIKE '%' || $6 || '%'
+      )
+
+      AND NOT EXISTS (
+        SELECT 1
+        FROM bookings b
+        WHERE b.room_id = r.room_id
+          AND b.hotel_id = r.hotel_id
+          AND b.booking_status <> 'Cancelled'
+          AND b.check_in < $2::date
+          AND COALESCE(b.released_on, b.check_out) > $1::date
+      )
+  `;
+
+  // Existing callers without pagination continue receiving an array.
+  if (!hasPagination) {
+    const { rows } = await pool.query(
+      `${availabilityQuery}
+       ORDER BY r.price_per_night, r.room_number`,
+      values
+    );
+
+    return rows;
+  }
+
+  const [roomsResult, countResult] = await Promise.all([
+    pool.query(
+      `${availabilityQuery}
+       ORDER BY r.price_per_night, r.room_number
+       LIMIT $7 OFFSET $8`,
+      [...values, limit, offset]
+    ),
+
+    pool.query(
+      `SELECT COUNT(*)::int AS total
+       FROM (${availabilityQuery}) AS available_rooms`,
+      values
+    ),
+  ]);
+
+  const total = countResult.rows[0].total;
+
+  return {
+    data: roomsResult.rows,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    },
+  };
 }
 
 

@@ -223,7 +223,7 @@ export default function FrontOffice() {
             className="absolute -bottom-36 left-1/3 h-72 w-72 rounded-full opacity-15 blur-3xl"
             style={{ background: "var(--hotel-accent)" }}
           />
-          <div className="absolute inset-0 opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,.3)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.3)_1px,transparent_1px)] [background-size:34px_34px]" />
+          <div className="absolute inset-0 opacity-[0.07] bg-[linear-gradient(rgba(255,255,255,.3)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.3)_1px,transparent_1px)] bg-size-[34px_34px]" />
         </div>
 
         <div className="relative flex flex-col justify-between gap-7 p-6 sm:p-8 lg:flex-row lg:items-end lg:p-9">
@@ -459,95 +459,6 @@ export default function FrontOffice() {
         </section>
       )}
 
-      {/* Room status snapshot */}
-      <Card className="relative overflow-hidden p-5 sm:p-6">
-        <div
-          className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full opacity-30 blur-3xl"
-          style={{ background: "var(--hotel-primary)" }}
-        />
-
-        <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <SectionHeading
-            eyebrow="ROOM INVENTORY"
-            title="Room status snapshot"
-            description="Live status from the existing room records."
-            icon={DoorOpen}
-          />
-
-          <Link
-            to="/front-office/room-rack"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-(--border-accent) bg-(--surface-brand) px-3.5 py-2.5 text-xs font-bold text-(--hotel-primary) transition-all hover:-translate-y-0.5 hover:shadow-sm"
-          >
-            Open room rack
-            <ArrowUpRight size={15} />
-          </Link>
-        </div>
-
-        {stats.loading ? (
-          <div className="relative pt-5">
-            <Spinner label="Loading room status..." />
-          </div>
-        ) : (
-          <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-            {[
-              {
-                label: "Available",
-                value: Number(roomStats.Available || 0),
-                color: "#16A34A",
-                bg: "color-mix(in srgb, #16A34A 10%, var(--surface-raised))",
-              },
-              {
-                label: "Reserved",
-                value: Number(roomStats.Reserved || 0),
-                color: "#D97706",
-                bg: "color-mix(in srgb, #D97706 10%, var(--surface-raised))",
-              },
-              {
-                label: "Occupied",
-                value: Number(roomStats.Occupied || 0),
-                color: "#2563EB",
-                bg: "color-mix(in srgb, #2563EB 10%, var(--surface-raised))",
-              },
-              {
-                label: "Cleaning",
-                value: Number(roomStats.Cleaning || 0),
-                color: "#7C3AED",
-                bg: "color-mix(in srgb, #7C3AED 10%, var(--surface-raised))",
-              },
-              {
-                label: "Maintenance",
-                value: Number(roomStats.Maintenance || 0),
-                color: "#DC2626",
-                bg: "color-mix(in srgb, #DC2626 10%, var(--surface-raised))",
-              },
-            ].map((item, index) => (
-              <motion.div
-                key={item.label}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
-                className="rounded-2xl border border-(--border) p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-(--border-accent) hover:shadow-sm"
-                style={{ background: item.bg }}
-              >
-                <div className="flex items-center gap-2">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full shadow-sm"
-                    style={{ backgroundColor: item.color }}
-                  />
-
-                  <span className="text-xs font-semibold text-(--text-secondary)">
-                    {item.label}
-                  </span>
-                </div>
-
-                <p className="mt-3 text-2xl font-extrabold tracking-tight text-(--text-primary) tabular-nums">
-                  {item.value}
-                </p>
-              </motion.div>
-            ))}
-          </div>
-        )}
-      </Card>
 
       {/* Booking details modal */}
       {openId && (
@@ -597,7 +508,7 @@ function MovementCard({
     <Card className="relative overflow-hidden p-4 sm:p-5">
       {/* Decorative brand accent */}
       <div
-        className="absolute inset-x-0 top-0 h-[2px]"
+        className="absolute inset-x-0 top-0 h-0.5"
         style={{
           background: arriving
             ? "linear-gradient(90deg, var(--hotel-primary), var(--hotel-accent))"

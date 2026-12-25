@@ -1,4 +1,3 @@
-
 /**
  * Reservation Calendar + Availability Search.
  *
@@ -19,8 +18,9 @@
  * UTC on the date parts, never via new Date(local)/toISOString(), which would
  * shift the day.
  */
-import { useMemo, useState } from "react";
-import { useResource, useMutation } from "../hooks/useResource.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, errorMessage } from "../lib/api.js";
+import { useResource } from "../hooks/useResource.js";
 import { useAuth } from "../context/useAuth.js";
 import { date, money, today } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
@@ -29,7 +29,15 @@ import BookingDetail from "../components/BookingDetail.jsx";
 import RoomDayReservations from "../components/RoomDayReservations.jsx";
 import GuestProfile from "../components/GuestProfile.jsx";
 import {
-  Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Table,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  Input,
+  PageHeader,
+  Select,
+  Table,
 } from "../components/ui.jsx";
 import {
   CalendarDays,
@@ -40,11 +48,12 @@ import {
   Printer,
   FileSpreadsheet,
   RefreshCw,
+  DownloadIcon,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 // Layout constants for the timeline grid.
-const COL_W = 46;   // px per day column
+const COL_W = 46; // px per day column
 const LABEL_W = 132; // px for the room label column
 const DEFAULT_DAYS = 14;
 
@@ -60,7 +69,7 @@ function addDays(ymd, n) {
 /** Whole days from a to b (b - a), UTC. */
 function diffDays(a, b) {
   return Math.round(
-    (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000
+    (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000,
   );
 }
 
@@ -79,21 +88,41 @@ export default function Calendar() {
       <PageHeader
         title="Reservation Calendar"
         subtitle="Monitor room inventory, daily reservations and hotel availability."
+        actionsClassName="
+    flex w-full min-w-0
+    items-center justify-start
+    sm:w-auto sm:shrink-0 sm:justify-end
+  "
       >
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-(--border) bg-(--surface) p-1 shadow-(--shadow-card)">
+        <div
+          className="
+      grid w-full grid-cols-3 gap-1
+      rounded-xl
+      border border-(--border)
+      bg-(--surface-muted)
+      p-1 shadow-sm
+      sm:inline-flex sm:w-auto sm:flex-nowrap
+    "
+        >
           <TabButton active={tab === "matrix"} onClick={() => setTab("matrix")}>
-            <Grid2X2 size={15} />
-            Room Matrix
+            <Grid2X2 size={16} />
+            <span>Room Matrix</span>
           </TabButton>
 
-          <TabButton active={tab === "calendar"} onClick={() => setTab("calendar")}>
-            <CalendarDays size={15} />
-            Timeline
+          <TabButton
+            active={tab === "calendar"}
+            onClick={() => setTab("calendar")}
+          >
+            <CalendarDays size={16} />
+            <span>Timeline</span>
           </TabButton>
 
-          <TabButton active={tab === "availability"} onClick={() => setTab("availability")}>
-            <Search size={15} />
-            Availability
+          <TabButton
+            active={tab === "availability"}
+            onClick={() => setTab("availability")}
+          >
+            <Search size={16} />
+            <span>Availability</span>
           </TabButton>
         </div>
       </PageHeader>
@@ -105,27 +134,47 @@ export default function Calendar() {
   );
 }
 
-
 function TabButton({ active, children, ...props }) {
   return (
     <button
+      {...props}
       type="button"
+      aria-pressed={active}
       className={`
-        inline-flex flex-1 sm:flex-none items-center justify-center gap-2
-        rounded-lg px-4 py-2.5 text-sm font-semibold
-        transition-all duration-200
+        relative inline-flex min-w-0 flex-1 sm:flex-none
+        items-center justify-center gap-2
+        whitespace-nowrap rounded-lg
+        px-3 py-2.5 sm:px-4
+        text-xs sm:text-sm font-semibold
+        select-none appearance-none outline-none
+        border border-transparent
+        transition-[background,color,border-color,box-shadow,transform]
+        duration-200 ease-out
         motion-reduce:transition-none
-        focus-visible:outline-none focus-visible:ring-2
-        focus-visible:ring-(--hotel-accent)
+        focus-visible:ring-2 focus-visible:ring-(--hotel-accent)
+        focus-visible:ring-offset-2
+        focus-visible:ring-offset-(--surface)
+        active:scale-[0.98]
         ${active
           ? "text-white shadow-md"
-          : "text-(--text-secondary) hover:bg-(--surface-muted) hover:text-(--text-primary)"
+          : "bg-transparent text-(--text-secondary) hover:bg-(--surface) hover:text-(--hotel-primary) hover:border-(--border)"
         }
       `}
-      style={active ? {
-        background: "linear-gradient(135deg, var(--hotel-primary), var(--hotel-accent))",
-      } : undefined}
-      {...props}
+      style={
+        active
+          ? {
+            background:
+              "linear-gradient(135deg, var(--hotel-primary), var(--hotel-accent))",
+            color: "#fff",
+            WebkitTextFillColor: "#fff",
+            boxShadow:
+              "0 3px 10px color-mix(in srgb, var(--hotel-primary) 22%, transparent)",
+          }
+          : {
+            color: "var(--text-secondary)",
+            WebkitTextFillColor: "var(--text-secondary)",
+          }
+      }
     >
       {children}
     </button>
@@ -204,14 +253,17 @@ function RoomMatrix() {
   const [viewingGuest, setViewingGuest] = useState(null);
   // Bumped whenever a booking changes, so an open reservations list reloads.
   const [dayReload, setDayReload] = useState(0);
-  const canSeeGuests = ["Admin", "Manager", "Receptionist", "Accountant"].includes(role);
+  const canSeeGuests = [
+    "Admin",
+    "Manager",
+    "Receptionist",
+    "Accountant",
+  ].includes(role);
 
   const end = addDays(start, days);
 
   const rooms = useResource("/rooms");
-  const calendar = useResource(
-    `/bookings/calendar?from=${start}&to=${end}`
-  );
+  const calendar = useResource(`/bookings/calendar?from=${start}&to=${end}`);
 
   const loading = rooms.loading || calendar.loading;
 
@@ -222,7 +274,7 @@ function RoomMatrix() {
 
   const dayList = useMemo(
     () => Array.from({ length: days }, (_, i) => addDays(start, i)),
-    [start, days]
+    [start, days],
   );
 
   /*
@@ -256,33 +308,32 @@ function RoomMatrix() {
       const daily = dayList.map((day) => {
         const bookedRoomIds = new Set(
           bookingList
-            .filter((b) =>
-              b.check_in <= day &&
-              b.check_out > day &&
-              b.booking_status !== "Cancelled"
+            .filter(
+              (b) =>
+                b.check_in <= day &&
+                b.check_out > day &&
+                b.booking_status !== "Cancelled",
             )
-            .map((b) => b.room_id)
+            .map((b) => b.room_id),
         );
 
         const blockedRooms = categoryRooms.filter((room) =>
           blockedStatuses.includes(
-            String(room.status || "").toLowerCase().replaceAll(" ", "")
-          )
+            String(room.status || "")
+              .toLowerCase()
+              .replaceAll(" ", ""),
+          ),
         );
 
-        const blockedIds = new Set(
-          blockedRooms.map((room) => room.room_id)
-        );
+        const blockedIds = new Set(blockedRooms.map((room) => room.room_id));
 
-        const booked = categoryRooms.filter((room) =>
-          bookedRoomIds.has(room.room_id) && !blockedIds.has(room.room_id)
+        const booked = categoryRooms.filter(
+          (room) =>
+            bookedRoomIds.has(room.room_id) && !blockedIds.has(room.room_id),
         ).length;
 
         const blocked = blockedRooms.length;
-        const available = Math.max(
-          0,
-          categoryRooms.length - booked - blocked
-        );
+        const available = Math.max(0, categoryRooms.length - booked - blocked);
 
         return {
           day,
@@ -305,15 +356,15 @@ function RoomMatrix() {
       day,
       booked: categories.reduce(
         (sum, category) => sum + category.daily[index].booked,
-        0
+        0,
       ),
       blocked: categories.reduce(
         (sum, category) => sum + category.daily[index].blocked,
-        0
+        0,
       ),
       available: categories.reduce(
         (sum, category) => sum + category.daily[index].available,
-        0
+        0,
       ),
       total: roomList.length,
     }));
@@ -326,9 +377,9 @@ function RoomMatrix() {
   // The open cell's booked number as the matrix counts it NOW (it moves when a
   // booking is cancelled from inside the list), falling back to what was clicked.
   const dayBooked = dayView
-    ? matrix.categories
+    ? (matrix.categories
       .find((c) => c.type === dayView.roomType)
-      ?.daily.find((d) => d.day === dayView.day)?.booked ?? dayView.booked
+      ?.daily.find((d) => d.day === dayView.day)?.booked ?? dayView.booked)
     : 0;
 
   function openBooking(roomType, checkIn) {
@@ -345,24 +396,23 @@ function RoomMatrix() {
 
   function exportExcel() {
     const escapeXml = (value) =>
-      String(value ?? "").replace(/[<>&'"]/g, (char) => ({
-        "<": "&lt;",
-        ">": "&gt;",
-        "&": "&amp;",
-        "'": "&apos;",
-        '"': "&quot;",
-      })[char]);
+      String(value ?? "").replace(
+        /[<>&'"]/g,
+        (char) =>
+          ({
+            "<": "&lt;",
+            ">": "&gt;",
+            "&": "&amp;",
+            "'": "&apos;",
+            '"': "&quot;",
+          })[char],
+      );
 
     const rows = [];
 
     rows.push([
       "Room Category",
-      ...dayList.flatMap((day) => [
-        day,
-        "Booked",
-        "Blocked",
-        "Available",
-      ]),
+      ...dayList.flatMap((day) => [day, "Booked", "Blocked", "Available"]),
     ]);
 
     matrix.categories.forEach((category) => {
@@ -387,20 +437,26 @@ function RoomMatrix() {
       ]),
     ]);
 
-    const xmlRows = rows.map((row) => `
+    const xmlRows = rows
+      .map(
+        (row) => `
       <Row>
-        ${row.map((value) => {
-      const numeric = typeof value === "number";
-      return `
+        ${row
+            .map((value) => {
+              const numeric = typeof value === "number";
+              return `
             <Cell>
               <Data ss:Type="${numeric ? "Number" : "String"}">
                 ${escapeXml(value)}
               </Data>
             </Cell>
           `;
-    }).join("")}
+            })
+            .join("")}
       </Row>
-    `).join("");
+    `,
+      )
+      .join("");
 
     const xml = `<?xml version="1.0"?>
       <?mso-application progid="Excel.Sheet"?>
@@ -435,37 +491,53 @@ function RoomMatrix() {
       return;
     }
 
-    const headers = dayList.map((day) => `
+    const headers = dayList
+      .map(
+        (day) => `
       <th>${new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
-      day: "2-digit",
-      month: "short",
-      timeZone: "UTC",
-    })}</th>
-    `).join("");
+          day: "2-digit",
+          month: "short",
+          timeZone: "UTC",
+        })}</th>
+    `,
+      )
+      .join("");
 
-    const categoryRows = matrix.categories.map((category) => `
+    const categoryRows = matrix.categories
+      .map(
+        (category) => `
       <tr>
         <td><strong>${category.type}</strong><br/>${category.total} rooms</td>
-        ${category.daily.map((item) => `
+        ${category.daily
+            .map(
+              (item) => `
           <td>
             <span class="available">${item.available} available</span><br/>
             <span class="booked">${item.booked} booked</span><br/>
             <span class="blocked">${item.blocked} blocked</span>
           </td>
-        `).join("")}
+        `,
+            )
+            .join("")}
       </tr>
-    `).join("");
+    `,
+      )
+      .join("");
 
     const totalRow = `
       <tr class="total">
         <td><strong>TOTAL (${totalRooms})</strong></td>
-        ${matrix.totals.map((item) => `
+        ${matrix.totals
+        .map(
+          (item) => `
           <td>
             <strong>${item.available} available</strong><br/>
             ${item.booked} booked<br/>
             ${item.blocked} blocked
           </td>
-        `).join("")}
+        `,
+        )
+        .join("")}
       </tr>
     `;
 
@@ -537,65 +609,131 @@ function RoomMatrix() {
 
   return (
     <>
-
       <Card
         title="Room availability matrix"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={printCalendar}>
-              <Printer size={15} />
-              Print / PDF
-            </Button>
+          <div className="flex items-center gap-2">
+            {/* Custom export dropdown */}
+            <div className="relative w-49">
+              <DownloadIcon
+                size={19}
+                weight="duotone"
+                className="
+            pointer-events-none absolute left-3 top-1/2 z-10
+            -translate-y-1/2 text-(--hotel-primary)
+          "
+              />
 
-            <Button size="sm" variant="secondary" onClick={exportExcel}>
-              <FileSpreadsheet size={15} />
-              Excel
-            </Button>
+              <Select
+                value=""
+                placeholder="Export options"
+                aria-label="Export room availability"
+                className="
+            h-10 min-h-10 w-full
+            pl-10 pr-3
+            text-xs font-semibold
+            shadow-sm
+            hover:border-(--border-accent)
+          "
+                onChange={(e) => {
+                  const action = e.target.value;
 
-            <Button size="sm" variant="ghost" onClick={refresh}>
-              <RefreshCw size={15} />
+                  if (action === "pdf") {
+                    printCalendar();
+                  }
+
+                  if (action === "excel") {
+                    exportExcel();
+                  }
+                }}
+              >
+                <option value="pdf">
+                  <span className="flex items-center gap-2.5">
+                    <Printer
+                      size={17}
+                      className="shrink-0 text-(--hotel-primary)"
+                    />
+                    <span>Print / PDF</span>
+                  </span>
+                </option>
+
+                <option value="excel">
+                  <span className="flex items-center gap-2.5">
+                    <FileSpreadsheet
+                      size={17}
+                      className="shrink-0 text-emerald-600"
+                    />
+                    <span>Excel Spreadsheet</span>
+                  </span>
+                </option>
+              </Select>
+            </div>
+
+            {/* Refresh */}
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={refresh}
+              title="Refresh room availability"
+              aria-label="Refresh room availability"
+            >
+              <RefreshCw size={16} />
             </Button>
           </div>
         }
       >
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+          {/* Date Navigation */}
           <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setStart(addDays(start, -days))}
+                title="Previous period"
+                className="h-10 w-10 justify-center"
+              >
+                <ChevronLeft size={17} />
+              </Button>
+
+              <Input
+                type="date"
+                value={start}
+                onChange={(e) => setStart(e.target.value || today())}
+                className="h-10 w-52! text-center"
+              />
+
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setStart(addDays(start, days))}
+                title="Next period"
+                className="h-10 w-10 justify-center"
+              >
+                <ChevronRight size={17} />
+              </Button>
+            </div>
+
             <Button
               size="sm"
-              variant="secondary"
-              onClick={() => setStart(addDays(start, -days))}
+              variant="ghost"
+              onClick={() => setStart(today())}
+              className="h-10"
             >
-              <ChevronLeft size={15} />
-            </Button>
-
-            <Input
-              type="date"
-              value={start}
-              onChange={(e) => setStart(e.target.value || today())}
-              className="w-40"
-            />
-
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setStart(addDays(start, days))}
-            >
-              <ChevronRight size={15} />
-            </Button>
-
-            <Button size="sm" variant="ghost" onClick={() => setStart(today())}>
               Today
             </Button>
           </div>
 
+          {/* Period Selector */}
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-(--text-secondary)">
+            <span className="text-[13px] font-semibold text-(--text-secondary)">
               Period
             </span>
+
             <Select
               value={String(days)}
               onChange={(e) => setDays(Number(e.target.value))}
-              className="w-28"
+              className="w-32!"
             >
               <option value="7">7 days</option>
               <option value="14">14 days</option>
@@ -682,7 +820,10 @@ function RoomMatrix() {
           </span>
         </div>
 
-        <ErrorBanner message={rooms.error || calendar.error} onRetry={refresh} />
+        <ErrorBanner
+          message={rooms.error || calendar.error}
+          onRetry={refresh}
+        />
 
         {loading ? (
           <Spinner label="Loading room availability..." />
@@ -730,10 +871,13 @@ function RoomMatrix() {
                         }}
                       >
                         <span className="block text-[10px] font-medium text-(--text-secondary)">
-                          {new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
-                            weekday: "short",
-                            timeZone: "UTC",
-                          })}
+                          {new Date(`${day}T00:00:00Z`).toLocaleDateString(
+                            "en",
+                            {
+                              weekday: "short",
+                              timeZone: "UTC",
+                            },
+                          )}
                         </span>
 
                         <span
@@ -744,11 +888,14 @@ function RoomMatrix() {
                               : "var(--text-primary)",
                           }}
                         >
-                          {new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
-                            day: "numeric",
-                            month: "short",
-                            timeZone: "UTC",
-                          })}
+                          {new Date(`${day}T00:00:00Z`).toLocaleDateString(
+                            "en",
+                            {
+                              day: "numeric",
+                              month: "short",
+                              timeZone: "UTC",
+                            },
+                          )}
                         </span>
 
                         {isToday && (
@@ -899,7 +1046,10 @@ function RoomMatrix() {
       )}
 
       {viewingGuest && (
-        <GuestProfile guest={viewingGuest} onClose={() => setViewingGuest(null)} />
+        <GuestProfile
+          guest={viewingGuest}
+          onClose={() => setViewingGuest(null)}
+        />
       )}
 
       {openId && (
@@ -916,6 +1066,198 @@ function RoomMatrix() {
   );
 }
 
+/* ============================================================
+   PAGINATED ROOM RESOURCE FOR TIMELINE
+============================================================ */
+
+const TIMELINE_PAGE_SIZE = 20;
+
+function usePagedRooms(search, page) {
+  const [data, setData] = useState(null);
+
+  const [meta, setMeta] = useState({
+    page: 1,
+    limit: TIMELINE_PAGE_SIZE,
+    total: 0,
+    pages: 0,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  const requestId = useRef(0);
+  const pageCache = useRef(new Map());
+  const inFlight = useRef(new Map());
+
+  const normalizedSearch = search.trim();
+
+  // Debounce server-side search.
+  useEffect(() => {
+    const timer = setTimeout(
+      () => {
+        setDebouncedSearch(normalizedSearch);
+      },
+      normalizedSearch ? 350 : 0,
+    );
+
+    return () => clearTimeout(timer);
+  }, [normalizedSearch]);
+
+  const makeParams = useCallback(
+    (targetPage) => {
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: String(TIMELINE_PAGE_SIZE),
+      });
+
+      if (debouncedSearch) {
+        params.set("search", debouncedSearch);
+      }
+
+      return params;
+    },
+    [debouncedSearch],
+  );
+
+  // Fetch once per cache key. Concurrent consumers reuse the same promise.
+  const fetchPage = useCallback(
+    async (targetPage, currentRefreshKey) => {
+      const cacheKey = `${currentRefreshKey}::${debouncedSearch}::${targetPage}`;
+
+      const cached = pageCache.current.get(cacheKey);
+
+      if (cached) {
+        return cached;
+      }
+
+      const existingRequest = inFlight.current.get(cacheKey);
+
+      if (existingRequest) {
+        return existingRequest;
+      }
+
+      const request = api
+        .get(`/rooms?${makeParams(targetPage)}`)
+        .then((response) => {
+          const result = {
+            data: response.data?.data ?? [],
+            meta: response.data?.meta ?? {
+              page: targetPage,
+              limit: TIMELINE_PAGE_SIZE,
+              total: 0,
+              pages: 0,
+            },
+          };
+
+          pageCache.current.set(cacheKey, result);
+
+          return result;
+        })
+        .finally(() => {
+          inFlight.current.delete(cacheKey);
+        });
+
+      inFlight.current.set(cacheKey, request);
+
+      return request;
+    },
+    [debouncedSearch, makeParams],
+  );
+
+  // Load the selected page.
+  useEffect(() => {
+    let cancelled = false;
+    const currentRequest = ++requestId.current;
+    const currentRefreshKey = refreshKey;
+    const cacheKey = `${currentRefreshKey}::${debouncedSearch}::${page}`;
+
+    setError("");
+
+    const cached = pageCache.current.get(cacheKey);
+
+    if (cached) {
+      setData(cached.data);
+      setMeta(cached.meta);
+      setLoading(false);
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setData(null);
+    setLoading(true);
+
+    fetchPage(page, currentRefreshKey)
+      .then((result) => {
+        if (cancelled || currentRequest !== requestId.current) {
+          return;
+        }
+
+        setData(result.data);
+        setMeta(result.meta);
+      })
+      .catch((err) => {
+        if (!cancelled && currentRequest === requestId.current) {
+          setError(errorMessage(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled && currentRequest === requestId.current) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [page, debouncedSearch, refreshKey, fetchPage]);
+
+  // Silently prefetch the next page.
+  useEffect(() => {
+    if (loading || !data || meta.page >= meta.pages) {
+      return;
+    }
+
+    const nextPage = page + 1;
+    const cacheKey = `${refreshKey}::${debouncedSearch}::${nextPage}`;
+
+    if (pageCache.current.has(cacheKey) || inFlight.current.has(cacheKey)) {
+      return;
+    }
+
+    fetchPage(nextPage, refreshKey).catch(() => {
+      // Prefetch errors should not interrupt the visible timeline.
+    });
+  }, [
+    data,
+    loading,
+    meta.page,
+    meta.pages,
+    page,
+    refreshKey,
+    debouncedSearch,
+    fetchPage,
+  ]);
+
+  const reload = useCallback(() => {
+    // A new refresh key makes all old cached pages irrelevant.
+    setRefreshKey((value) => value + 1);
+  }, []);
+
+  return {
+    data: data ?? [],
+    meta,
+    loading,
+    error,
+    reload,
+    hasPrevious: page > 1,
+    hasNext: page < meta.pages,
+    isUpdating: loading && data === null,
+  };
+}
 
 /* ============================================================ timeline */
 function Timeline() {
@@ -926,29 +1268,59 @@ function Timeline() {
   const days = DEFAULT_DAYS;
   const end = addDays(start, days); // exclusive - the API's `to`
 
-  const rooms = useResource("/rooms");
-  const calendar = useResource(`/bookings/calendar?from=${start}&to=${end}`);
-
+  const [roomSearch, setRoomSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState(null);
+
+  // Only room data is paginated.
+  const rooms = usePagedRooms(roomSearch, page);
+
+  // Booking calendar remains independent of room pagination.
+  const calendar = useResource(`/bookings/calendar?from=${start}&to=${end}`);
 
   const dayList = useMemo(
     () => Array.from({ length: days }, (_, i) => addDays(start, i)),
-    [start, days]
+    [start, days],
   );
 
-  // Group bookings by room so each lane renders its own bars - one pass, no
-  // per-room query.
+  // Group bookings by room so each visible lane renders its own bars.
   const byRoom = useMemo(() => {
     const map = new Map();
-    for (const b of calendar.data ?? []) {
-      if (!map.has(b.room_id)) map.set(b.room_id, []);
-      map.get(b.room_id).push(b);
+
+    for (const booking of calendar.data ?? []) {
+      if (!map.has(booking.room_id)) {
+        map.set(booking.room_id, []);
+      }
+
+      map.get(booking.room_id).push(booking);
     }
+
     return map;
   }, [calendar.data]);
 
   const gridWidth = LABEL_W + days * COL_W;
   const loading = rooms.loading || calendar.loading;
+
+  const totalRooms = rooms.meta.total;
+  const totalPages = rooms.meta.pages;
+
+  function refresh() {
+    rooms.reload();
+    calendar.reload();
+  }
+
+  function changeSearch(value) {
+    setRoomSearch(value);
+    setPage(1);
+  }
+
+  function previousPeriod() {
+    setStart(addDays(start, -days));
+  }
+
+  function nextPeriod() {
+    setStart(addDays(start, days));
+  }
 
   return (
     <>
@@ -956,45 +1328,53 @@ function Timeline() {
         title="Room timeline"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setStart(addDays(start, -days))}
-            >
-              <ChevronLeft size={15} />
-              Earlier
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={previousPeriod}
+                title="Previous period"
+                className="h-10 sm:w-24 justify-center"
+              >
+                <ChevronLeft size={18} />
+                <span className="hidden sm:block">Earlier</span>
+              </Button>
 
-            <Input
-              type="date"
-              value={start}
-              onChange={(e) => setStart(e.target.value || today())}
-              className="w-40"
-            />
+              <Input
+                type="date"
+                value={start}
+                onChange={(e) => setStart(e.target.value || today())}
+                className="h-10 sm:w-60! text-center"
+              />
 
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setStart(addDays(start, days))}
-            >
-              Later
-              <ChevronRight size={15} />
-            </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={nextPeriod}
+                title="Next period"
+                className="h-10 sm:w-24 justify-center"
+              >
+                <span className="hidden sm:block">Later</span>
+                <ChevronRight size={18} />
+              </Button>
+            </div>
 
             <Button
               size="sm"
               variant="ghost"
               onClick={() => setStart(today())}
+              className="h-10"
             >
               Today
             </Button>
           </div>
         }
       >
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        {/* Timeline heading and search */}
+        <div className="mb-5 flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
           <div>
             <div className="flex items-center gap-2">
-              <CalendarDays size={17} className="text-brand-600" />
+              <CalendarDays size={25} className="text-brand-600 pt-1" />
 
               <p className="text-sm font-bold text-(--text-primary)">
                 {date(start)}
@@ -1003,17 +1383,82 @@ function Timeline() {
               </p>
             </div>
 
-            <p className="mt-1.5 pl-6 text-xs text-(--text-secondary)">
+            <p className="mt-1 pl-8 text-xs text-(--text-secondary)">
               {days}-day reservation overview
             </p>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            {/* Server-side room search */}
+            <div className="relative w-full sm:w-72">
+              <Search
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)"
+              />
+
+              <input
+                type="search"
+                value={roomSearch}
+                onChange={(e) => changeSearch(e.target.value)}
+                placeholder="Search room, type, status, floor..."
+                aria-label="Search rooms"
+                className="
+                  h-10 w-full rounded-xl border border-(--border)
+                  bg-(--surface-raised) pl-9 pr-3
+                  text-xs text-(--text-primary)
+                  outline-none transition-all
+                  placeholder:text-(--text-muted)
+                  focus:border-(--hotel-primary)
+                  focus:ring-2 focus:ring-(--hotel-primary)/15
+                "
+              />
+            </div>
+
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={refresh}
+              title="Refresh timeline"
+              className="h-10 shrink-0"
+            >
+              <RefreshCw size={15} />
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        {/* Summary */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="
+                rounded-lg border border-(--border)
+                bg-(--surface-muted) px-3 py-2
+                text-xs font-semibold text-(--text-secondary)
+              "
+            >
+              {totalRooms} total rooms
+            </span>
+
+            <span
+              className="
+                rounded-lg border border-(--border)
+                bg-(--surface-muted) px-3 py-2
+                text-xs font-semibold text-(--text-secondary)
+              "
+            >
+              {rooms.data.length} shown on this page
+            </span>
           </div>
 
           {frontDesk && (
             <span
               className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold"
               style={{
-                borderColor: "color-mix(in srgb, var(--hotel-accent) 30%, var(--border))",
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 30%, var(--border))",
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 10%, var(--surface))",
                 color: "var(--hotel-primary)",
               }}
             >
@@ -1025,140 +1470,262 @@ function Timeline() {
 
         <ErrorBanner
           message={rooms.error || calendar.error}
-          onRetry={() => { rooms.reload(); calendar.reload(); }}
+          onRetry={refresh}
         />
 
         {loading ? (
           <Spinner label="Loading the calendar..." />
-        ) : (rooms.data ?? []).length === 0 ? (
-          <EmptyState message="No rooms to show." />
+        ) : rooms.data.length === 0 ? (
+          <EmptyState
+            message={
+              roomSearch.trim()
+                ? "No rooms match your search."
+                : "No rooms to show."
+            }
+          />
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface) shadow-(--shadow-card)">
-            <div className="overflow-x-auto">
-              <div style={{ minWidth: gridWidth }}>
-                {/* header: date columns */}
-                <div className="flex border-b border-(--border) bg-(--surface-muted)">
-                  <div
-                    style={{ width: LABEL_W }}
-                    className="shrink-0 px-3 py-3 text-xs font-bold uppercase tracking-wider text-(--text-secondary)"
-                  >
-                    Room
+          <>
+            {/* Timeline grid */}
+            <div className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface) shadow-(--shadow-card)">
+              <div className="overflow-x-auto">
+                <div style={{ minWidth: gridWidth }}>
+                  {/* Date header */}
+                  <div className="flex border-b border-(--border) bg-(--surface-muted)">
+                    <div
+                      style={{ width: LABEL_W }}
+                      className="
+                        shrink-0 px-3 py-3
+                        text-xs font-bold uppercase tracking-wider
+                        text-(--text-secondary)
+                      "
+                    >
+                      Room
+                    </div>
+
+                    {dayList.map((d) => {
+                      const [, , dd] = d.split("-");
+                      const isToday = d === today();
+
+                      return (
+                        <div
+                          key={d}
+                          style={{ width: COL_W }}
+                          className={`
+                            shrink-0 border-l border-(--border)
+                            py-2 text-center transition-colors duration-200
+                            ${isToday
+                              ? "bg-brand-50 text-brand-700"
+                              : "text-(--text-secondary)"
+                            }
+                          `}
+                        >
+                          <span className="block text-[10px] font-medium uppercase">
+                            {new Date(`${d}T00:00:00Z`).toLocaleDateString(
+                              "en",
+                              {
+                                weekday: "short",
+                                timeZone: "UTC",
+                              },
+                            )}
+                          </span>
+
+                          <span
+                            className={`mt-0.5 block text-sm ${isToday ? "font-bold" : "font-semibold"
+                              }`}
+                          >
+                            {Number(dd)}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
-                  {dayList.map((d) => {
-                    const [, , dd] = d.split("-");
-                    const isToday = d === today();
+
+                  {/* One lane per room on the current page */}
+                  {rooms.data.map((room) => {
+                    const bars = byRoom.get(room.room_id) ?? [];
+
                     return (
                       <div
-                        key={d}
-                        style={{ width: COL_W }}
-                        className={`
-                          transition-colors duration-200
-                          shrink-0 border-l border-(--border) py-2 text-center
-                           ${isToday
-                            ? "bg-brand-50 text-brand-700"
-                            : "text-(--text-secondary)"
-                          }
-`}
+                        key={room.room_id}
+                        className="
+                          flex items-stretch border-b border-(--border)
+                          last:border-b-0 transition-colors duration-200
+                          hover:bg-(--surface-muted)/50
+                        "
                       >
-                        <span className="block text-[10px] font-medium uppercase">
-                          {new Date(`${d}T00:00:00Z`).toLocaleDateString("en", { weekday: "short", timeZone: "UTC" })}
-                        </span>
-                        <span className={`mt-0.5 block text-sm ${isToday ? "font-bold" : "font-semibold"}`}>
-                          {Number(dd)}
-                        </span>
+                        <div
+                          style={{ width: LABEL_W }}
+                          className="
+                            flex shrink-0 flex-col justify-center
+                            border-r border-(--border)
+                            bg-(--surface) px-3 py-2
+                          "
+                        >
+                          <span className="text-sm font-bold text-(--text-primary)">
+                            {room.room_number}
+                          </span>
+
+                          <span className="mt-0.5 text-xs text-(--text-secondary)">
+                            {room.room_type}
+                          </span>
+
+                          {room.floor !== undefined && room.floor !== null && (
+                            <span className="mt-0.5 text-[10px] text-(--text-muted)">
+                              Floor {room.floor}
+                            </span>
+                          )}
+                        </div>
+
+                        <div
+                          className="relative"
+                          style={{
+                            width: days * COL_W,
+                            minHeight: 52,
+                          }}
+                        >
+                          {/* Day cells */}
+                          {dayList.map((d, i) => (
+                            <div
+                              key={d}
+                              style={{
+                                left: i * COL_W,
+                                width: COL_W,
+                              }}
+                              className={`
+                                absolute inset-y-0 border-l border-(--border)
+                                transition-colors duration-200
+                                ${d === today() ? "bg-brand-50/40" : ""}
+                                ${frontDesk
+                                  ? "cursor-pointer hover:bg-brand-100/60"
+                                  : ""
+                                }
+                              `}
+                              title={
+                                frontDesk
+                                  ? `New booking · Room ${room.room_number} · ${d}`
+                                  : undefined
+                              }
+                            />
+                          ))}
+
+                          {/* Booking bars: half-open [check_in, check_out) */}
+                          {bars.map((b) => {
+                            const s = Math.max(0, diffDays(start, b.check_in));
+
+                            const e = Math.min(
+                              days,
+                              diffDays(start, b.check_out),
+                            );
+
+                            const width = e - s;
+
+                            if (width <= 0) {
+                              return null;
+                            }
+
+                            return (
+                              <button
+                                key={b.booking_id}
+                                type="button"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  setOpenId(b.booking_id);
+                                }}
+                                title={`${b.guest_name} · ${b.booking_status} · ${date(b.check_in)} → ${date(b.check_out)}`}
+                                style={{
+                                  left: s * COL_W + 2,
+                                  width: width * COL_W - 4,
+                                  top: 8,
+                                  bottom: 8,
+                                }}
+                                className={`
+                                  absolute z-10 flex items-center
+                                  overflow-hidden rounded-lg px-2
+                                  text-xs font-semibold shadow-sm
+                                  ring-1 ring-black/5
+                                  transition-[filter,transform,box-shadow]
+                                  duration-200
+                                  hover:z-20 hover:brightness-105 hover:shadow-md
+                                  ${BAR_TONE[b.booking_status] ?? "bg-slate-300"
+                                  }
+                                `}
+                              >
+                                <span className="truncate">{b.guest_name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     );
                   })}
                 </div>
-
-                {/* one lane per room */}
-                {(rooms.data ?? []).map((room) => {
-                  const bars = byRoom.get(room.room_id) ?? [];
-                  return (
-                    <div
-                      key={room.room_id}
-                      className="flex items-stretch border-b border-(--border) last:border-b-0 transition-colors duration-200 hover:bg-(--surface-muted)/50"
-                    >
-                      <div
-                        style={{ width: LABEL_W }}
-                        className="flex shrink-0 flex-col justify-center border-r border-(--border) bg-(--surface) px-3 py-2"
-                      >
-                        <span className="text-sm font-bold text-(--text-primary)">
-                          {room.room_number}
-                        </span>
-                        <span className="mt-0.5 text-xs text-(--text-secondary)">
-                          {room.room_type}
-                        </span>
-                      </div>
-
-                      <div
-                        className="relative"
-                        style={{ width: days * COL_W, minHeight: 52 }}
-                      >
-                        {/* day cells (also the click targets for a new booking) */}
-                        {dayList.map((d, i) => (
-                          <div
-                            key={d}
-                            style={{ left: i * COL_W, width: COL_W }}
-                            className={`
-                              transition-colors duration-200
-                              ${d === today() ? "bg-brand-50/40" : ""}
-                              absolute inset-y-0 border-l border-(--border)
-                              ${frontDesk
-                                ? "cursor-pointer hover:bg-brand-100/60"
-                                : ""
-                              }
-`}
-                            title={frontDesk ? `New booking · Room ${room.room_number} · ${d}` : undefined}
-                          />
-                        ))}
-
-                        {/* booking bars, clipped to the window */}
-                        {bars.map((b) => {
-                          const s = Math.max(0, diffDays(start, b.check_in));
-                          const e = Math.min(days, diffDays(start, b.check_out));
-                          const width = e - s;
-                          if (width <= 0) return null; // outside the visible window
-                          return (
-                            <button
-                              key={b.booking_id}
-                              type="button"
-                              onClick={(ev) => { ev.stopPropagation(); setOpenId(b.booking_id); }}
-                              title={`${b.guest_name} · ${b.booking_status} · ${date(b.check_in)} → ${date(b.check_out)}`}
-                              style={{
-                                left: s * COL_W + 2,
-                                width: width * COL_W - 4,
-                                top: 8,
-                                bottom: 8,
-                              }}
-                              className={`
-                                rounded-lg px-2 text-xs font-semibold shadow-sm
-                                ring-1 ring-black/5
-                                transition-[filter,transform,box-shadow] duration-200
-                                hover:z-20 hover:brightness-105 hover:shadow-md
-                                absolute z-10 flex items-center overflow-hidden
-                                ${BAR_TONE[b.booking_status] ?? "bg-slate-300"}
-`}
-                            >
-                              <span className="truncate">{b.guest_name}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
             </div>
-          </div>
+
+            {/* Pagination */}
+            <div
+              className="
+              mt-4 flex flex-col gap-3
+              border-t border-(--border) pt-4
+              sm:flex-row sm:items-center sm:justify-between
+            "
+            >
+              <div className="text-xs text-(--text-secondary)">
+                Showing{" "}
+                <span className="font-bold text-(--text-primary)">
+                  {totalRooms === 0 ? 0 : (page - 1) * TIMELINE_PAGE_SIZE + 1}
+                  {"–"}
+                  {Math.min(page * TIMELINE_PAGE_SIZE, totalRooms)}
+                </span>{" "}
+                of{" "}
+                <span className="font-bold text-(--text-primary)">
+                  {totalRooms}
+                </span>{" "}
+                rooms
+              </div>
+
+              <div className="flex items-center justify-between gap-3 sm:justify-end">
+                <span className="text-xs font-semibold text-(--text-secondary)">
+                  Page {page} of {Math.max(totalPages, 1)}
+                </span>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!rooms.hasPrevious || rooms.loading}
+                    onClick={() => setPage((value) => Math.max(1, value - 1))}
+                    className="h-9"
+                  >
+                    <ChevronLeft size={15} />
+                    Previous
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!rooms.hasNext || rooms.loading}
+                    onClick={() => setPage((value) => value + 1)}
+                    className="h-9"
+                  >
+                    Next
+                    <ChevronRight size={15} />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </>
         )}
 
+        {/* Legend */}
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-(--border) pt-4 text-xs">
           <Legend tone="bg-amber-400" label="Confirmed" />
           <Legend tone="bg-blue-500" label="Checked in" />
           <Legend tone="bg-slate-400" label="Checked out" />
+
           <span className="text-(--text-muted)">
-            Checkout day is a turnover day — bars end where the next stay can begin.
+            Checkout day is a turnover day — bars end where the next stay can
+            begin.
           </span>
         </div>
       </Card>
@@ -1167,7 +1734,10 @@ function Timeline() {
         <BookingDetail
           bookingId={openId}
           onClose={() => setOpenId(null)}
-          onChanged={() => { calendar.reload(); rooms.reload(); }}
+          onChanged={() => {
+            calendar.reload();
+            rooms.reload();
+          }}
         />
       )}
     </>
@@ -1178,73 +1748,400 @@ function Legend({ tone, label }) {
   return (
     <span className="inline-flex items-center gap-2">
       <span className={`inline-block h-2.5 w-2.5 rounded-full ${tone}`} />
-      <span className="font-medium text-(--text-secondary)">
-        {label}
-      </span>
+      <span className="font-medium text-(--text-secondary)">{label}</span>
     </span>
   );
 }
 
+const AVAILABILITY_PAGE_SIZE = 20;
+
+function usePagedAvailableRooms(filters, search, page, enabled) {
+  const [data, setData] = useState(null);
+
+  const [meta, setMeta] = useState({
+    page: 1,
+    limit: AVAILABILITY_PAGE_SIZE,
+    total: 0,
+    pages: 0,
+  });
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  const requestId = useRef(0);
+  const pageCache = useRef(new Map());
+  const inFlight = useRef(new Map());
+
+  const normalizedSearch = search.trim();
+
+  const filterKey = JSON.stringify({
+    check_in: filters.check_in,
+    check_out: filters.check_out,
+    capacity: Number(filters.guests) || 1,
+    room_type: filters.room_type || "",
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => {
+        setDebouncedSearch(normalizedSearch);
+      },
+      normalizedSearch ? 350 : 0,
+    );
+
+    return () => clearTimeout(timer);
+  }, [normalizedSearch]);
+
+  const makeCacheKey = useCallback(
+    (targetPage, currentRefreshKey) =>
+      `${currentRefreshKey}::${filterKey}::${debouncedSearch}::${targetPage}`,
+    [filterKey, debouncedSearch],
+  );
+
+  const makeParams = useCallback(
+    (targetPage) => {
+      const params = new URLSearchParams({
+        check_in: filters.check_in,
+        check_out: filters.check_out,
+        capacity: String(Number(filters.guests) || 1),
+        page: String(targetPage),
+        limit: String(AVAILABILITY_PAGE_SIZE),
+      });
+
+      if (filters.room_type) {
+        params.set("room_type", filters.room_type);
+      }
+
+      if (debouncedSearch) {
+        params.set("search", debouncedSearch);
+      }
+
+      return params;
+    },
+    [
+      filters.check_in,
+      filters.check_out,
+      filters.guests,
+      filters.room_type,
+      debouncedSearch,
+    ],
+  );
+
+  const fetchPage = useCallback(
+    async (targetPage, currentRefreshKey) => {
+      const cacheKey = makeCacheKey(targetPage, currentRefreshKey);
+
+      const cached = pageCache.current.get(cacheKey);
+
+      if (cached) {
+        return cached;
+      }
+
+      const existingRequest = inFlight.current.get(cacheKey);
+
+      if (existingRequest) {
+        return existingRequest;
+      }
+
+      const request = api
+        .get(`/rooms/available?${makeParams(targetPage)}`)
+        .then((response) => {
+          const result = {
+            data: response.data?.data ?? [],
+            meta: response.data?.meta ?? {
+              page: targetPage,
+              limit: AVAILABILITY_PAGE_SIZE,
+              total: 0,
+              pages: 0,
+            },
+          };
+
+          pageCache.current.set(cacheKey, result);
+
+          return result;
+        })
+        .finally(() => {
+          inFlight.current.delete(cacheKey);
+        });
+
+      inFlight.current.set(cacheKey, request);
+
+      return request;
+    },
+    [makeCacheKey, makeParams],
+  );
+
+  useEffect(() => {
+    if (!enabled) {
+      setData(null);
+      setMeta({
+        page: 1,
+        limit: AVAILABILITY_PAGE_SIZE,
+        total: 0,
+        pages: 0,
+      });
+      setLoading(false);
+      setError("");
+      return;
+    }
+
+    let cancelled = false;
+    const currentRequest = ++requestId.current;
+    const currentRefreshKey = refreshKey;
+
+    const cacheKey = makeCacheKey(page, currentRefreshKey);
+
+    setError("");
+
+    const cached = pageCache.current.get(cacheKey);
+
+    if (cached) {
+      setData(cached.data);
+      setMeta(cached.meta);
+      setLoading(false);
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setData(null);
+    setLoading(true);
+
+    fetchPage(page, currentRefreshKey)
+      .then((result) => {
+        if (cancelled || currentRequest !== requestId.current) {
+          return;
+        }
+
+        setData(result.data);
+        setMeta(result.meta);
+      })
+      .catch((err) => {
+        if (!cancelled && currentRequest === requestId.current) {
+          setError(errorMessage(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled && currentRequest === requestId.current) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, page, refreshKey, makeCacheKey, fetchPage]);
+
+  // Prefetch the next page without interrupting the current view.
+  useEffect(() => {
+    if (!enabled || loading || !data || meta.page >= meta.pages) {
+      return;
+    }
+
+    const nextPage = page + 1;
+    const cacheKey = makeCacheKey(nextPage, refreshKey);
+
+    if (pageCache.current.has(cacheKey) || inFlight.current.has(cacheKey)) {
+      return;
+    }
+
+    fetchPage(nextPage, refreshKey).catch(() => {
+      // Prefetch failure must not interrupt the visible results.
+    });
+  }, [
+    enabled,
+    loading,
+    data,
+    meta.page,
+    meta.pages,
+    page,
+    refreshKey,
+    makeCacheKey,
+    fetchPage,
+  ]);
+
+  const reload = useCallback(() => {
+    setRefreshKey((value) => value + 1);
+  }, []);
+
+  return {
+    data: data ?? [],
+    meta,
+    loading,
+    error,
+    reload,
+    hasPrevious: page > 1,
+    hasNext: page < meta.pages,
+    isUpdating: loading && data === null,
+  };
+}
+
+/* ============================================================ availability */
+
 /* ============================================================ availability */
 
 function Availability() {
-  const { run, busy, error } = useMutation();
   const [form, setForm] = useState({
     check_in: today(),
     check_out: today(1),
     guests: 1,
     room_type: "",
   });
-  const [results, setResults] = useState(null);
 
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
-  const valid = form.check_in && form.check_out && form.check_out > form.check_in;
+  const [appliedFilters, setAppliedFilters] = useState(null);
+  const [roomSearch, setRoomSearch] = useState("");
+  const [page, setPage] = useState(1);
 
-  async function search(event) {
+  const set = (key) => (e) => {
+    setForm((current) => ({
+      ...current,
+      [key]: e.target.value,
+    }));
+  };
+
+  const validDates =
+    form.check_in &&
+    form.check_out &&
+    form.check_out > form.check_in;
+
+  const validGuests =
+    form.guests !== "" &&
+    Number(form.guests) >= 1 &&
+    Number(form.guests) <= 20;
+
+  const valid = validDates && validGuests;
+
+  const results = usePagedAvailableRooms(
+    appliedFilters ?? form,
+    roomSearch,
+    page,
+    appliedFilters !== null,
+  );
+
+  function search(event) {
     event?.preventDefault();
-    const params = new URLSearchParams({
-      check_in: form.check_in,
-      check_out: form.check_out,
-      capacity: String(Number(form.guests) || 1),
+
+    if (!valid) return;
+
+    setPage(1);
+    setAppliedFilters({
+      ...form,
+      guests: Number(form.guests) || 1,
     });
-    if (form.room_type) params.set("room_type", form.room_type);
-    const result = await run((api) => api.get(`/rooms/available?${params}`));
-    if (result.ok) setResults(result.data ?? []);
   }
 
+  function changeRoomSearch(value) {
+    setRoomSearch(value);
+    setPage(1);
+  }
+
+  function refresh() {
+    results.reload();
+  }
+
+  const totalRooms = results.meta.total;
+  const totalPages = results.meta.pages;
+
   return (
-    <Card title="Find an available room">
-      <div className="mb-5">
-        <p className="text-sm leading-relaxed text-(--text-secondary)">
-          Choose your stay dates, guest count and preferred room type
-          to find rooms available for your reservation.
-        </p>
+    <Card
+      title="Find an available room"
+      className="relative z-30 min-h-80"
+    >
+      {/* Intro */}
+      <div className="mb-2 flex items-start gap-3">
+        <div
+          className="
+          flex h-11 w-11 shrink-0 items-center justify-center
+          rounded-2xl border border-(--hotel-primary)/15
+          bg-(--hotel-primary)/10
+          text-(--hotel-primary)
+        "
+        >
+          <Search size={21} />
+        </div>
+
+        <div className="min-w-0 pt-0.5">
+          <h3 className="text-sm font-bold text-(--text-primary)">
+            Discover your available rooms
+          </h3>
+
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-(--text-secondary)">
+            Select your stay dates, guest count and preferred room type
+            to find the perfect room for your reservation.
+          </p>
+        </div>
       </div>
 
-      <form onSubmit={search} className="space-y-5">
-        <ErrorBanner message={error} />
+      <form onSubmit={search} className="relative space-y-5 pt-8">
+        <ErrorBanner message={results.error} />
 
-        <div className="
-                        grid gap-4 rounded-2xl
-                        bg-(--surface-muted)
-                        p-4 sm:grid-cols-2 lg:grid-cols-4
-                        border border-(--border)
-">
+        {/* Search filters */}
+        <div
+          className="
+          relative z-30 grid gap-5
+          rounded-2xl border border-(--border)
+          bg-(--surface-muted)/80
+          p-4 sm:p-5
+          sm:grid-cols-2 lg:grid-cols-4
+        "
+        >
           <Field label="Check-in" required>
-            <Input type="date" value={form.check_in} onChange={set("check_in")} required />
+            <Input
+              type="date"
+              value={form.check_in}
+              onChange={set("check_in")}
+              required
+            />
           </Field>
+
           <Field
             label="Check-out"
             required
-            error={form.check_out && !valid ? "Check-out must be after check-in." : undefined}
+            error={
+              form.check_out && !validDates
+                ? "Check-out must be after check-in."
+                : undefined
+            }
           >
-            <Input type="date" value={form.check_out} onChange={set("check_out")} required />
+            <Input
+              type="date"
+              value={form.check_out}
+              min={form.check_in || undefined}
+              onChange={set("check_out")}
+              required
+            />
           </Field>
-          <Field label="Guests" required>
-            <Input type="number" min="1" max="20" value={form.guests} onChange={set("guests")} />
+
+          <Field
+            label="Guests"
+            required
+            error={
+              form.guests === "" || Number(form.guests) < 1
+                ? "At least 1 guest is required."
+                : Number(form.guests) > 20
+                  ? "Maximum 20 guests are allowed."
+                  : undefined
+            }
+          >
+            <Input
+              type="number"
+              min="1"
+              max="20"
+              value={form.guests}
+              onChange={set("guests")}
+              required
+            />
           </Field>
+
           <Field label="Room type">
-            <Select value={form.room_type} onChange={set("room_type")}>
+            <Select
+              value={form.room_type}
+              onChange={set("room_type")}
+              menuPlacement={appliedFilters === null ? "top" : "bottom"}
+            >
               <option value="">Any type</option>
               <option>Standard</option>
               <option>Deluxe</option>
@@ -1253,75 +2150,260 @@ function Availability() {
           </Field>
         </div>
 
-        <div className="flex justify-end">
-          <Button onClick={search} disabled={busy || !valid}>
+        {/* Search action */}
+        <div
+          className="
+          flex flex-col-reverse gap-3
+          border-t border-(--border)/70
+          pt-4 sm:flex-row sm:items-center sm:justify-between
+        "
+        >
+          <p className="text-xs text-(--text-muted)">
+            <span className="font-semibold text-(--text-secondary)">
+              Quick tip:
+            </span>{" "}
+            Choose your dates to check live room availability.
+          </p>
+
+          <Button
+            type="submit"
+            disabled={!valid || results.loading}
+            className="min-h-11 w-full justify-center px-6 sm:w-auto"
+          >
             <Search size={16} />
-            {busy ? "Searching..." : "Search availability"}
+            {results.loading ? "Searching..." : "Search availability"}
           </Button>
         </div>
       </form>
 
-      {results !== null && (
+      {appliedFilters !== null && (
         <div className="mt-6 border-t border-(--border) pt-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          {/* Results heading */}
+          <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <Grid2X2 size={17} className="text-brand-600" />
+                <Grid2X2 size={19} className="text-brand-600 mt-1" />
 
                 <h3 className="text-base font-bold text-(--text-primary)">
                   Available rooms
                 </h3>
               </div>
 
-              <p className="mt-1.5 text-xs text-(--text-secondary)">
-                {date(form.check_in)} → {date(form.check_out)}
+              <p className="mt-1.5 pl-6 text-xs text-(--text-secondary)">
+                {date(appliedFilters.check_in)}
+                {" → "}
+                {date(appliedFilters.check_out)}
               </p>
             </div>
 
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              {/* Server-side room search */}
+              <div className="relative w-full sm:w-72">
+                <Search
+                  size={16}
+                  className="
+                    pointer-events-none absolute left-3 top-1/2
+                    -translate-y-1/2 text-(--text-muted)
+                  "
+                />
+
+                <input
+                  type="search"
+                  value={roomSearch}
+                  onChange={(e) => changeRoomSearch(e.target.value)}
+                  placeholder="Search room, type, floor..."
+                  aria-label="Search available rooms"
+                  maxLength={100}
+                  className="
+                    h-10 w-full rounded-xl
+                    border border-(--border)
+                    bg-(--surface-raised)
+                    pl-9 pr-3 text-xs
+                    text-(--text-primary)
+                    outline-none transition-all
+                    placeholder:text-(--text-muted)
+                    focus:border-(--hotel-primary)
+                    focus:ring-2 focus:ring-(--hotel-primary)/15
+                  "
+                />
+              </div>
+
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={refresh}
+                disabled={results.loading}
+                title="Refresh availability"
+                className="h-10 shrink-0"
+              >
+                <RefreshCw size={15} />
+                Refresh
+              </Button>
+            </div>
+          </div>
+
+          {/* Result summary */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="
+                rounded-lg border border-(--border)
+                bg-(--surface-muted) px-3 py-2
+                text-xs font-semibold text-(--text-secondary)
+              "
+              >
+                {totalRooms} available rooms
+              </span>
+
+              <span
+                className="
+                rounded-lg border border-(--border)
+                bg-(--surface-muted) px-3 py-2
+                text-xs font-semibold text-(--text-secondary)
+              "
+              >
+                {results.data.length} shown on this page
+              </span>
+            </div>
+
             <span
-              className="rounded-xl border px-3 py-2 text-xs font-bold"
-              style={{
-                borderColor: "color-mix(in srgb, var(--hotel-primary) 25%, var(--border))",
-                backgroundColor: "color-mix(in srgb, var(--hotel-primary) 10%, var(--surface))",
-                color: "var(--hotel-primary)",
-              }}
+              className="
+              text-xs font-medium text-(--text-secondary)
+            "
             >
-              {results.length} available
+              Capacity: {appliedFilters.guests} guest(s)
             </span>
           </div>
 
-          <Table
-            columns={[
-              {
-                key: "room_number", header: "Room", nowrap: true,
-                render: (r) => (
-                  <span className="font-semibold text-(--text-primary)">
-                    {r.room_number}
-                  </span>
-                )
-              },
-              { key: "room_type", header: "Type" },
-              { key: "floor", header: "Floor", align: "right" },
-              { key: "capacity", header: "Sleeps", align: "right" },
-              {
-                key: "price_per_night", header: "Per night", align: "right",
-                render: (r) => (
-                  <span className="font-semibold text-(--text-primary)">
-                    {money(r.price_per_night)}
-                  </span>
-                )
-              },
-              { key: "status", header: "Now", render: (r) => <Badge status={r.status} /> },
-            ]}
-            rows={results}
-            keyOf={(r) => r.room_id}
-            empty="No rooms are free for those dates. Try a different range or room type."
-          />
+          <ErrorBanner message={results.error} onRetry={refresh} />
 
-          {results.length > 0 && (
+          {results.loading && results.data.length === 0 ? (
+            <Spinner label="Searching available rooms..." />
+          ) : results.data.length === 0 ? (
+            <EmptyState
+              message={
+                roomSearch.trim()
+                  ? "No available rooms match your search."
+                  : "No rooms are free for those dates. Try a different date range or room type."
+              }
+            />
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <Table
+                  columns={[
+                    {
+                      key: "room_number",
+                      header: "Room",
+                      nowrap: true,
+                      render: (room) => (
+                        <span className="font-semibold text-(--text-primary)">
+                          {room.room_number}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: "room_type",
+                      header: "Type",
+                    },
+                    {
+                      key: "floor",
+                      header: "Floor",
+                      align: "right",
+                    },
+                    {
+                      key: "capacity",
+                      header: "Sleeps",
+                      align: "right",
+                    },
+                    {
+                      key: "price_per_night",
+                      header: "Per night",
+                      align: "right",
+                      render: (room) => (
+                        <span className="font-semibold text-(--text-primary)">
+                          {money(room.price_per_night)}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: "status",
+                      header: "Now",
+                      render: (room) => <Badge status={room.status} />,
+                    },
+                  ]}
+                  rows={results.data}
+                  keyOf={(room) => room.room_id}
+                  empty="No rooms match your search."
+                />
+              </div>
+
+              {/* Pagination */}
+              <div
+                className="
+                mt-4 flex flex-col gap-3
+                border-t border-(--border) pt-4
+                sm:flex-row sm:items-center sm:justify-between
+              "
+              >
+                <div className="text-xs text-(--text-secondary)">
+                  Showing{" "}
+                  <span className="font-bold text-(--text-primary)">
+                    {(page - 1) * AVAILABILITY_PAGE_SIZE + 1}
+                    {"–"}
+                    {Math.min(page * AVAILABILITY_PAGE_SIZE, totalRooms)}
+                  </span>{" "}
+                  of{" "}
+                  <span className="font-bold text-(--text-primary)">
+                    {totalRooms}
+                  </span>{" "}
+                  available rooms
+                </div>
+
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                  <span className="text-xs font-semibold text-(--text-secondary)">
+                    Page {page} of {Math.max(totalPages, 1)}
+                  </span>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!results.hasPrevious || results.loading}
+                      onClick={() => setPage((value) => Math.max(1, value - 1))}
+                      className="h-9"
+                    >
+                      <ChevronLeft size={15} />
+                      Previous
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!results.hasNext || results.loading}
+                      onClick={() => setPage((value) => value + 1)}
+                      className="h-9"
+                    >
+                      Next
+                      <ChevronRight size={15} />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {results.loading && results.data.length > 0 && (
+            <p className="mt-2 text-right text-xs text-(--text-muted)">
+              Updating results...
+            </p>
+          )}
+
+          {results.data.length > 0 && (
             <p className="mt-3 text-xs text-(--text-secondary)">
-              {results.length} room{results.length === 1 ? "" : "s"} free for{" "}
-              {date(form.check_in)} → {date(form.check_out)}.
+              {totalRooms} room{totalRooms === 1 ? "" : "s"} available for{" "}
+              {date(appliedFilters.check_in)} → {date(appliedFilters.check_out)}
+              .
             </p>
           )}
         </div>

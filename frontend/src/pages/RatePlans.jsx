@@ -315,7 +315,7 @@ export default function RatePlans() {
                                 color: "var(--hotel-primary)",
                             }}
                         >
-                            <IndianRupee size={24} />
+                            <IndianRupee size={26} />
                         </div>
 
                         <div>

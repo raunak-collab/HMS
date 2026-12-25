@@ -4,7 +4,8 @@ import { date, money, nights, today } from "../lib/format";
 import { useToast } from "./common/ToastProvider";
 import { api } from "../lib/api";
 import ErrorBanner from "./ErrorBanner";
-import { BedDouble } from "lucide-react";
+import { BedDouble, BedSingle} from "lucide-react";
+
 import { Badge, Button, EmptyState, Field, Input, Select, Textarea } from "./ui";
 import { motion } from "framer-motion";
 import Spinner from "./Spinner";
@@ -1214,17 +1215,17 @@ export function BookingForm({
                             >
                                 <div className="mb-4 flex items-center justify-between">
                                     <span className="hms-form-brand-icon h-11 w-11">
-                                        <BedDouble size={21} />
+                                        <BedSingle size={21} />
                                     </span>
 
                                     {reservationMode === "single" ? (
                                         <Badge tone="green">Selected</Badge>
                                     ) : null}
                                 </div>
-                                <p className="text-sm font-bold text-(--text-primary)">
+                                <p className="text-[15px] font-bold text-(--text-primary)">
                                     Single room
                                 </p>
-                                <p className="mt-1 text-xs text-(--text-secondary)">
+                                <p className="mt-1 text-[13px] text-(--text-secondary)">
                                     Create one standard booking.
                                 </p>
                             </button>
@@ -1244,10 +1245,10 @@ export function BookingForm({
                                         <Badge tone="green">Selected</Badge>
                                     ) : null}
                                 </div>
-                                <p className="text-sm font-bold text-(--text-primary)">
+                                <p className="text-[15px] font-bold text-(--text-primary)">
                                     Multiple rooms
                                 </p>
-                                <p className="mt-1 text-xs text-(--text-secondary)">
+                                <p className="mt-1 text-[13px] text-(--text-secondary)">
                                     Create one reservation group with multiple room bookings.
                                 </p>
                             </button>
@@ -1258,16 +1259,16 @@ export function BookingForm({
                     <div className="hms-form-soft p-5 sm:p-6 rounded-2xl border border-(--border) bg-(--surface-muted)">
                         <div className="flex items-center justify-between gap-3">
                             <div>
-                                <p className="text-xs font-bold text-(--text-primary)">
+                                <p className="text-sm font-bold text-(--text-primary)">
                                     Booking details
                                 </p>
-                                <p className="mt-1 text-[11px] text-(--text-secondary)">
+                                <p className="mt-1 text-[13px] text-(--text-secondary)">
                                     Complete the details below to create a reservation.
                                 </p>
                             </div>
 
                             <span
-                                className="rounded-lg px-2.5 py-1 text-[10px] font-bold"
+                                className="rounded-lg px-2.5 py-1 text-[11px] font-bold"
                                 style={{
                                     backgroundColor: "color-mix(in srgb, var(--hotel-primary) 12%, var(--surface))",
                                     color: "var(--hotel-primary)",
@@ -1303,7 +1304,7 @@ export function BookingForm({
                                             }`}
                                     />
                                     <p
-                                        className={`text-[10px] font-semibold ${step.done
+                                        className={`text-[11px] font-semibold ${step.done
                                             ? "text-(--hotel-primary)"
                                             : "text-(--text-muted)"
                                             }`}
@@ -2547,7 +2548,7 @@ export function BookingForm({
                 </form>
             </div>
 
-            <div className="sticky bottom-0 z-20 flex flex-wrap justify-end gap-2 rounded-2xl border border-(--border) bg-(--surface) p-3 shadow-lg">
+            <div className="relative bottom-0 z-20 flex flex-wrap justify-end gap-2 rounded-2xl border border-(--border) bg-(--surface) p-3 shadow-lg">
 
                 {checkIn ? (
                     <Button
@@ -2600,11 +2601,11 @@ function StepHeading({ number, title, description }) {
             </div>
 
             <div className="min-w-0 pt-0.5">
-                <h3 className="text-sm font-bold tracking-tight text-(--text-primary)">
+                <h3 className="text-[16px] font-bold tracking-tight text-(--text-primary)">
                     {title}
                 </h3>
 
-                <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+                <p className="mt-1 text-[13px] leading-relaxed text-(--text-secondary)">
                     {description}
                 </p>
             </div>

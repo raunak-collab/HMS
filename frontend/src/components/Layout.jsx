@@ -32,6 +32,7 @@ import {
   UserCheck,
   CalendarPlus,
   Moon,
+  Menu,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth.js";
 import { navGroupsFor, navFor } from "../lib/permissions.js";
@@ -73,9 +74,11 @@ const GROUP_ICONS = {
 };
 
 function isPathActive(pathname, to) {
-  return pathname === to || (to !== "/" && to !== "/front-office" && pathname.startsWith(`${to}/`));
+  return (
+    pathname === to ||
+    (to !== "/" && to !== "/front-office" && pathname.startsWith(`${to}/`))
+  );
 }
-
 
 function SidebarLink({ item, collapsed, onNavigate }) {
   const Icon = NAV_ICONS[item.icon] || Circle;
@@ -89,7 +92,7 @@ function SidebarLink({ item, collapsed, onNavigate }) {
       className={({ isActive }) => `
         group relative flex min-h-11 items-center gap-1.5
         overflow-hidden rounded-xl border px-3.5
-        text-[13px] leading-none
+       text-[14px] leading-normal sm:text-[13px]
         transition-[background-color,border-color,color,box-shadow,transform]
         duration-300 ease-out
         ${collapsed ? "lg:justify-center lg:px-0" : ""}
@@ -138,10 +141,7 @@ function SidebarLink({ item, collapsed, onNavigate }) {
               }
             `}
           >
-            <Icon
-              size={18}
-              strokeWidth={isActive ? 2.3 : 1.9}
-            />
+            <Icon size={18} strokeWidth={isActive ? 2.3 : 1.9} />
           </motion.span>
 
           {/* Navigation label */}
@@ -150,10 +150,7 @@ function SidebarLink({ item, collapsed, onNavigate }) {
               ${collapsed ? "lg:hidden" : ""}
               min-w-0 flex-1 truncate
               transition-all duration-300
-              ${isActive
-                ? "translate-x-0.5"
-                : "group-hover:translate-x-0.5"
-              }
+              ${isActive ? "translate-x-0.5" : "group-hover:translate-x-0.5"}
             `}
           >
             {item.label}
@@ -178,10 +175,14 @@ function SidebarLink({ item, collapsed, onNavigate }) {
   );
 }
 
-
 export default function Layout() {
   const { user, logout } = useAuth();
   const location = useLocation();
+
+  useEffect(() => {
+    document.body.classList.add("hms-app-active");
+    return () => document.body.classList.remove("hms-app-active");
+  }, []);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
@@ -210,7 +211,7 @@ export default function Layout() {
       const currentIndex = textSizeLevels.indexOf(current);
       const nextIndex = Math.max(
         0,
-        Math.min(textSizeLevels.length - 1, currentIndex + direction)
+        Math.min(textSizeLevels.length - 1, currentIndex + direction),
       );
 
       return textSizeLevels[nextIndex];
@@ -218,26 +219,23 @@ export default function Layout() {
   };
 
   const [expandedGroup, setExpandedGroup] = useState("front-office");
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
-  const {
-    branding,
-    themeMode,
-    toggleTheme,
-  } = useBranding();
+  const { branding, themeMode, toggleTheme } = useBranding();
 
   const isDarkMode = themeMode === "dark";
 
   const groups = navGroupsFor(user.role);
   const dashboard = navFor(user.role).find((item) => item.to === "/");
   const activeGroup = groups.find((group) =>
-    group.items.some((item) => isPathActive(location.pathname, item.to))
+    group.items.some((item) => isPathActive(location.pathname, item.to)),
   );
 
   useEffect(() => {
     try {
       window.localStorage.setItem(
         "hms_sidebar_collapsed",
-        String(sidebarCollapsed)
+        String(sidebarCollapsed),
       );
     } catch {
       // Sidebar preference is optional.
@@ -276,7 +274,7 @@ export default function Layout() {
       .join("") || "U";
 
   return (
-    <div className="flex min-h-screen bg-(--app-bg)">
+    <div className="h-dvh min-h-0 overflow-hidden bg-(--app-bg) font-sans antialiased flex">
       <AnimatePresence>
         {menuOpen && (
           <motion.button
@@ -305,14 +303,17 @@ export default function Layout() {
       >
         {/* Brand and desktop collapse control */}
         <div
-          className={`relative flex h-18 shrink-0 items-center justify-between border-b border-(--sidebar-border) px-5 ${sidebarCollapsed ? "lg:justify-center lg:px-0" : ""}`}
+          className={`relative flex h-16 lg:h-18 shrink-0 items-center justify-between border-b border-(--sidebar-border) px-4 lg:px-5 ${sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
+            }`}
         >
+          {/* Hotel branding - mobile and desktop */}
           <div
             className={`flex min-w-0 items-center gap-3 ${sidebarCollapsed ? "lg:justify-center" : ""
               }`}
           >
-            {!sidebarCollapsed && (
-              <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-white bg-brand-50 text-lg font-bold text-brand-700 shadow-sm">
+            {/* Mobile par logo hamesha visible; desktop collapsed mode mein hidden */}
+            {(!sidebarCollapsed || menuOpen) && (
+              <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/20 bg-white/10 text-lg font-bold text-white shadow-sm">
                 {branding?.logo_url ? (
                   <img
                     src={branding.logo_url}
@@ -329,19 +330,23 @@ export default function Layout() {
               <p className="truncate text-[15px] font-bold tracking-tight text-white!">
                 {branding?.hotel_name || "HMS"}
               </p>
-              <p className="mt-0.5 text-[9px] font-semibold tracking-[0.13em] text-white!">
+
+              <p className="mt-1 text-[9px] font-semibold tracking-[0.13em] text-white/90!">
                 HOTEL MANAGEMENT
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          {/* Sidebar controls */}
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => setSidebarCollapsed((value) => !value)}
-              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={
+                sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+              }
               title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="hidden h-9 w-9 items-center justify-center rounded-lg text-white transition-colors hover:bg-(--surface-muted) hover:text-(--text-primary) lg:flex"
+              className="hidden h-9 w-9 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 lg:flex"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen size={18} />
@@ -354,7 +359,7 @@ export default function Layout() {
               type="button"
               onClick={closeMenu}
               aria-label="Close navigation menu"
-              className="rounded-lg p-2 text-(--text-secondary) hover:bg-(--surface-muted) lg:hidden"
+              className="rounded-lg p-2 text-white/80 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
             >
               <X size={19} />
             </button>
@@ -391,7 +396,7 @@ export default function Layout() {
             {groups.map((group) => {
               const GroupIcon = GROUP_ICONS[group.icon] || Circle;
               const isActive = group.items.some((item) =>
-                isPathActive(location.pathname, item.to)
+                isPathActive(location.pathname, item.to),
               );
               const isExpanded = expandedGroup === group.id;
 
@@ -405,7 +410,7 @@ export default function Layout() {
                         setExpandedGroup(group.id);
                       } else {
                         setExpandedGroup((current) =>
-                          current === group.id ? "" : group.id
+                          current === group.id ? "" : group.id,
                         );
                       }
                     }}
@@ -482,10 +487,8 @@ export default function Layout() {
               <BriefcaseBusiness size={19} className="text-white" />
             </div>
           )}
-
           <div
-            className={`${sidebarCollapsed ? "lg:hidden" : ""
-              } rounded-xl border border-white/10 bg-white/8 px-3.5 py-3`}
+            className={`${sidebarCollapsed ? "lg:hidden" : ""} hidden lg:block rounded-xl border border-white/10 bg-white/8 px-3.5 py-3`}
           >
             <p className="text-xs font-semibold text-white!">
               Hotel Management System
@@ -494,12 +497,38 @@ export default function Layout() {
               Manage your hotel operations
             </p>
           </div>
+          {/* Premium Mobile Sidebar Logout */}
+          <motion.button
+            type="button"
+            onClick={() => {
+              closeMenu();
+              setLogoutDialogOpen(true);
+            }}
+            whileTap={{ scale: 0.98 }}
+            className="
+    group flex lg:hidden
+    min-h-12 w-full items-center justify-center gap-2.5
+    rounded-xl border border-white/15 bg-white/5 px-4
+    text-sm font-semibold tracking-wide text-white/90
+    transition-colors duration-200
+    hover:border-rose-300/40 hover:bg-rose-500/15 hover:text-rose-200
+    active:border-rose-300/40 active:bg-rose-500/15 active:text-rose-200
+    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300/60
+  "
+          >
+            <LogOut
+              size={18}
+              strokeWidth={2}
+              aria-hidden="true"
+              className="transition-transform duration-200 group-hover:translate-x-0.5"
+            />
+            Sign out
+          </motion.button>
         </div>
       </aside>
 
       {/* Main application area */}
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-
+      <div className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Premium Hotel Workspace Header */}
         <motion.header
           initial={{ opacity: 0, y: -8 }}
@@ -509,16 +538,15 @@ export default function Layout() {
             ease: [0.22, 1, 0.36, 1],
           }}
           className="
-    sticky top-0 z-30 isolate
-    flex flex-row h-18 shrink-0 items-center
-    justify-between gap-3
-   border-b border-(--header-border) hms-premium-divider
-    bg-(--header-surface)/90
-    px-4
-    shadow-[var(--header-shadow)]
-    backdrop-blur-2xl
-    sm:px-6 lg:px-8
-  "
+  relative z-30 isolate
+  flex h-16 sm:h-18 shrink-0 items-center
+  justify-between gap-2 sm:gap-3
+  border-b border-(--header-border) hms-premium-divider
+  bg-(--header-surface)/90
+  px-3 sm:px-6 lg:px-8
+  shadow-(--header-shadow)
+  backdrop-blur-2xl
+"
         >
           {/* Decorative brand glow */}
           <div
@@ -553,8 +581,9 @@ export default function Layout() {
             }}
           />
 
-          {/* Left: Hotel identity */}
-          <div className="flex min-w-0 items-center gap-3 sm:gap-4 lg:hidden">
+          {/* Header left section */}
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            {/* Mobile navigation */}
             <motion.button
               type="button"
               onClick={() => setMenuOpen(true)}
@@ -562,106 +591,27 @@ export default function Layout() {
               aria-label="Open navigation menu"
               aria-expanded={menuOpen}
               className="
-        grid h-10 w-10 shrink-0 place-items-center
-        rounded-xl border border-(--border)
-        bg-(--surface) text-(--text-secondary)
-        shadow-sm transition-all duration-200
-        hover:border-(--border-accent)
-        hover:bg-(--surface-brand)
-        hover:text-(--hotel-primary)
-        lg:hidden
-      "
+      grid h-10 w-10 shrink-0 place-items-center
+      rounded-xl border border-(--border)
+      bg-(--surface) text-(--text-secondary)
+      shadow-sm transition-all duration-200
+      hover:border-(--border-accent)
+      hover:bg-(--surface-brand)
+      hover:text-(--hotel-primary)
+      lg:hidden
+    "
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <path d="M4 7h16M4 12h16M4 17h16" />
-              </svg>
+              <Menu size={20} strokeWidth={2.2} />
             </motion.button>
 
-            <motion.div
-              whileHover={{ y: -2, scale: 1.04 }}
-              transition={{ duration: 0.25, ease: "easeOut" }}
-              className="
-    relative grid h-11 w-11 shrink-0 place-items-center
-    overflow-hidden rounded-2xl
-    p-[2px]
-    shadow-[0_4px_14px_color-mix(in_srgb,var(--hotel-primary)_22%,transparent)]
-  "
-              style={{
-                background: "linear-gradient(135deg, var(--hotel-primary), var(--hotel-accent), var(--hotel-primary))",
-              }}
-            >
-              <div
-                className="
-      relative grid h-full w-full place-items-center
-      overflow-hidden rounded-[14px]
-      bg-(--surface-raised)
-      text-lg font-extrabold text-(--hotel-primary)
-    "
-              >
-                {branding?.logo_url ? (
-                  <img
-                    src={branding.logo_url}
-                    alt={`${branding.hotel_name || "Hotel"} logo`}
-                    className="h-full w-full object-contain p-1"
-                  />
-                ) : (
-                  <span
-                    className="grid h-full w-full place-items-center"
-                    style={{
-                      background: "linear-gradient(145deg, var(--surface-brand), var(--surface-raised))",
-                    }}
-                  >
-                    {branding?.hotel_name?.charAt(0)?.toUpperCase() || "H"}
-                  </span>
-                )}
-              </div>
-            </motion.div>
-
-            <div className="min-w-0">
-              <h1
-                className="
-          max-w-47.5 truncate
-          text-[14px] font-bold leading-tight
-          tracking-tight text-(--text-primary)
-          sm:max-w-65 sm:text-[16px]
-        "
-              >
-                {branding?.hotel_name || "HMS"}
-              </h1>
-
-              <div className="mt-1 flex items-center gap-2">
-                <span
-                  className="
-            h-1.5 w-1.5 shrink-0 rounded-full
-            bg-(--hotel-accent)
-            shadow-[0_0_7px_var(--header-glow-accent)]
-          "
-                />
-
-                <p
-                  className="
-            truncate text-[10px] font-semibold uppercase
-            tracking-[0.13em] text-(--text-secondary)
-            sm:text-[11px]
-          "
-                >
-                  Management workspace
-                </p>
-              </div>
+            {/* HMS AI Assistant*/}
+            <div className="flex min-w-0 shrink-0 items-center justify-center">
+              <HMSGuideAssistant role={user?.role} />
             </div>
           </div>
 
           {/* Right: Workspace controls */}
-          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-
+          <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-3">
             {/* Theme toggle */}
             <motion.button
               type="button"
@@ -700,24 +650,23 @@ export default function Layout() {
               role="group"
               aria-label="Application text size"
               className="
-        inline-flex shrink-0 items-center gap-0.5
-        rounded-xl border border-(--border)
-        bg-(--surface-muted) p-1 shadow-sm
-      "
+      hidden md:inline-flex shrink-0 items-center gap-0.5
+      rounded-xl border border-(--border)
+      bg-(--surface-muted) p-1 shadow-sm
+    "
             >
               <button
                 type="button"
                 onClick={() => changeTextSize(-1)}
                 disabled={textSize === "small"}
                 aria-label="Decrease application text size"
-                title="Decrease text size"
                 className="
-          grid h-8 w-9 place-items-center rounded-lg
-          text-sm font-bold text-(--text-secondary)
-          transition-all duration-200
-          hover:bg-(--surface) hover:text-(--hotel-primary)
-          disabled:cursor-not-allowed disabled:opacity-35
-        "
+        grid h-8 w-9 place-items-center rounded-lg
+        text-sm font-bold text-(--text-secondary)
+        transition-all hover:bg-(--surface)
+        hover:text-(--hotel-primary)
+        disabled:cursor-not-allowed disabled:opacity-35
+      "
               >
                 A−
               </button>
@@ -727,15 +676,14 @@ export default function Layout() {
                 onClick={() => setTextSize("normal")}
                 aria-label="Reset application text size"
                 aria-pressed={textSize === "normal"}
-                title="Reset text size"
                 className={`
-          grid h-8 w-9 place-items-center rounded-lg
-          text-sm font-bold transition-all duration-200
-          ${textSize === "normal"
+        grid h-8 w-9 place-items-center rounded-lg
+        text-sm font-bold transition-all
+        ${textSize === "normal"
                     ? "bg-(--surface) text-(--hotel-primary) shadow-sm"
-                    : "text-(--text-secondary) hover:bg-(--surface) hover:text-(--text-primary)"
+                    : "text-(--text-secondary) hover:bg-(--surface)"
                   }
-        `}
+      `}
               >
                 A
               </button>
@@ -745,269 +693,306 @@ export default function Layout() {
                 onClick={() => changeTextSize(1)}
                 disabled={textSize === "larger"}
                 aria-label="Increase application text size"
-                title="Increase text size"
                 className="
-          grid h-8 w-9 place-items-center rounded-lg
-          text-base font-extrabold text-(--text-secondary)
-          transition-all duration-200
-          hover:bg-(--surface) hover:text-(--hotel-primary)
-          disabled:cursor-not-allowed disabled:opacity-35
-        "
+        grid h-8 w-9 place-items-center rounded-lg
+        text-base font-extrabold text-(--text-secondary)
+        transition-all hover:bg-(--surface)
+        hover:text-(--hotel-primary)
+        disabled:cursor-not-allowed disabled:opacity-35
+      "
               >
                 A+
               </button>
             </div>
 
-            {/* HMS workflow guidance assistant */}
-            <HMSGuideAssistant role={user?.role} />
-
-            {/* User profile */}
-            <motion.div
-              whileHover={{ y: -1 }}
-              transition={{ duration: 0.2 }}
-              className="
-        flex items-center gap-2.5
-        rounded-xl border border-transparent
-        py-1.5 pl-1.5 pr-2
-        transition-all duration-200
-        hover:border-(--border)
-        hover:bg-(--surface-muted)
-        sm:gap-3 sm:pl-2.5 sm:pr-3
-      "
-            >
-              <div
+            {/* User profile dropdown */}
+            <div className="relative shrink-0">
+              <motion.button
+                type="button"
+                onClick={() => setProfileMenuOpen((value) => !value)}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.97 }}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
                 className="
-          relative grid h-10 w-10 shrink-0
-          place-items-center rounded-xl
-          border border-(--border-accent)
-          bg-(--surface-brand)
-          text-sm font-extrabold tracking-tight
-          text-(--hotel-primary)
-          shadow-sm
-        "
-                title={user.full_name}
-                aria-label={`User ${user.full_name}`}
+      flex items-center gap-2
+      rounded-xl border border-transparent
+      py-1.5 pl-1.5 pr-2
+      transition-all duration-200
+      hover:border-(--border)
+      hover:bg-(--surface-muted)
+      sm:gap-3 sm:pl-2.5 sm:pr-3
+    "
               >
-                {getInitials(user.full_name)}
-
-                <span
+                {/* Avatar */}
+                <div
                   className="
-            absolute -bottom-0.5 -right-0.5
-            h-3 w-3 rounded-full
-            border-2 border-(--surface)
-            bg-emerald-500
-          "
-                />
-              </div>
-
-              <div className="hidden min-w-0 sm:block">
-                <p
-                  className="
-            max-w-36.25 truncate text-[13px]
-            font-bold leading-tight tracking-tight
-            text-(--text-primary)
-          "
-                >
-                  {user.full_name}
-                </p>
-
-                <p
-                  className="
-            mt-1 text-[10px] font-semibold capitalize
-            tracking-[0.08em] text-(--text-secondary)
-          "
-                >
-                  {user.role}
-                </p>
-              </div>
-            </motion.div>
-
-            {/* Divider */}
-            <div className="mx-0.5 hidden h-8 w-px bg-(--border) sm:block" />
-
-            {/* Logout */}
-            <motion.button
-              type="button"
-              onClick={() => setLogoutDialogOpen(true)}
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.96 }}
-              transition={{
-                type: "spring",
-                stiffness: 400,
-                damping: 20,
-              }}
-              className="
-        group inline-flex h-10 items-center justify-center gap-2
-        rounded-xl border border-(--border)
-        bg-(--surface) px-3.5
-        text-[13px] font-bold tracking-tight
-        text-(--text-secondary)
-        shadow-sm transition-all duration-200
-        hover:border-red-300 hover:bg-red-50
-        hover:text-red-600
-        sm:px-4
+        relative grid h-10 w-10 shrink-0
+        place-items-center rounded-xl
+        border border-(--border-accent)
+        bg-(--surface-brand)
+        text-sm font-extrabold
+        text-(--hotel-primary)
+        shadow-sm
       "
-            >
-              <LogOut
-                size={16}
-                className="transition-transform duration-200 group-hover:translate-x-0.5"
-              />
-              <span className="hidden sm:inline">Sign out</span>
-            </motion.button>
+                >
+                  {getInitials(user.full_name)}
+
+                  <span
+                    className="
+          absolute -bottom-0.5 -right-0.5
+          h-3 w-3 rounded-full
+          border-2 border-(--surface)
+          bg-emerald-500
+        "
+                  />
+                </div>
+
+                {/* User details */}
+                <div className="hidden min-w-0 text-left sm:block">
+                  <p className="max-w-32 truncate text-[13px] font-bold text-(--text-primary)">
+                    {user.full_name}
+                  </p>
+
+                  <p className="mt-0.5 text-[10px] font-semibold capitalize text-(--text-secondary)">
+                    {user.role}
+                  </p>
+                </div>
+
+                <ChevronDown
+                  size={15}
+                  className={`
+        hidden text-(--text-secondary) transition-transform duration-200 sm:block
+        ${profileMenuOpen ? "rotate-180" : ""}
+      `}
+                />
+              </motion.button>
+
+              {/* Profile dropdown panel */}
+              <AnimatePresence>
+                {profileMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                    transition={{ duration: 0.18 }}
+                    role="menu"
+                    className="
+          absolute right-0 top-full z-50 mt-3
+          w-64 overflow-hidden rounded-2xl
+          border border-(--border)
+          bg-(--surface)
+          shadow-xl shadow-slate-950/12
+        "
+                  >
+                    {/* Profile information */}
+                    <div className="border-b border-(--border) p-4">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className="
+                grid h-11 w-11 shrink-0 place-items-center
+                rounded-xl border border-(--border-accent)
+                bg-(--surface-brand)
+                text-sm font-extrabold text-(--hotel-primary)
+              "
+                        >
+                          {getInitials(user.full_name)}
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-(--text-primary)">
+                            {user.full_name}
+                          </p>
+
+                          <p className="mt-1 text-xs capitalize text-(--text-secondary)">
+                            {user.role}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-2 text-[11px] font-medium text-emerald-600">
+                        <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                        Active session
+                      </div>
+                    </div>
+
+                    {/* Sign out */}
+                    <div className="p-2">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          setLogoutDialogOpen(true);
+                        }}
+                        className="
+              flex min-h-11 w-full items-center gap-3
+              rounded-xl px-3
+              text-sm font-semibold text-red-600
+              transition-colors duration-200
+              hover:bg-red-50
+              dark:hover:bg-red-500/10
+            "
+                      >
+                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-red-50 text-red-600 dark:bg-red-500/10">
+                          <LogOut size={17} />
+                        </span>
+                        Sign out
+                        <span className="ml-auto text-xs text-red-400">
+                          <icon-placeholder />
+                        </span>
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
         </motion.header>
 
-
-        {/* Page content */}
-        <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto w-full max-w-[1600px]">
-            <PageTransition>
-              <Outlet />
-            </PageTransition>
-          </div>
-        </main>
-
-        {/* Premium Common Footer */}
-        <footer
+        {/* Page content + common footer */}
+        <main
           className="
-    relative isolate mt-auto shrink-0
-    overflow-hidden
-    border-t border-(--footer-border) hms-premium-divider
-    bg-(--footer-bg)
-    px-4 py-5
-    sm:px-6 lg:px-8
+    hms-main-scroll 
+    min-h-0 min-w-0
+    flex-1
+    overflow-x-hidden overflow-y-auto
+    overscroll-y-contain
   "
         >
-          {/* Subtle branded top accent */}
-          <div
-            className="
-      pointer-events-none absolute inset-x-0 top-0 h-px
-      bg-linear-to-r
-      from-transparent
-      via-(--hotel-accent)
-      to-transparent
-      opacity-70
-    "
-          />
+          <div className="flex min-h-full w-full flex-col">
 
-          {/* Soft decorative brand glow */}
-          <div
-            className="
-      pointer-events-none absolute -top-16 left-1/2
-      h-32 w-72 -translate-x-1/2 rounded-full
-      bg-(--hotel-primary)
-      opacity-[0.07] blur-3xl
-    "
-          />
-
-          <div
-            className="
-      relative mx-auto flex w-full max-w-[1600px]
-      flex-col items-center justify-between gap-3
-      sm:flex-row
-    "
-          >
-            {/* Left: Brand identity */}
-            <div className="flex items-center gap-3">
-              <div
-                className="
-          grid h-8 w-8 shrink-0 place-items-center
-          rounded-lg border border-white/10
-          bg-white/[0.07]
-          text-(--sidebar-text)
-        "
-              >
-                <BriefcaseBusiness size={15} strokeWidth={2} />
-              </div>
-
-              <div className="flex flex-col gap-0.5">
-                <span
-                  className="
-            text-[11px] font-bold
-            tracking-[0.025em]
-            text-(--sidebar-text)
-          "
-                >
-                  Hotel Management System
-                </span>
-
-                <span
-                  className="
-            text-[10px] font-medium
-            tracking-[0.035em]
-            text-(--sidebar-muted)
-          "
-                >
-                  Hotel operations workspace
-                </span>
+            {/* Current page content */}
+            <div className="w-full flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+              <div className="mx-auto w-full max-w-[1600px]">
+                <PageTransition>
+                  <Outlet />
+                </PageTransition>
               </div>
             </div>
 
-            {/* Right: Developer credit */}
-            <div
+            {/* Premium Common Footer */}
+            <footer
               className="
-        flex flex-wrap items-center justify-center
-        gap-1.5 text-[11px]
-        sm:justify-end
+        relative isolate
+        mt-auto shrink-0
+        w-full
+        overflow-hidden
+        border-t border-(--footer-border)
+        hms-premium-divider
+        bg-(--footer-bg)
+        px-4 py-5
+        sm:px-6 lg:px-8
       "
             >
-              <span
+              {/* Subtle branded top accent */}
+              <div
                 className="
-          font-medium tracking-wide
-          text-(--sidebar-muted)
+          pointer-events-none absolute inset-x-0 top-0 h-px
+          bg-linear-to-r from-transparent
+          via-(--hotel-accent) to-transparent
+          opacity-70
+        "
+              />
+
+              {/* Soft decorative brand glow */}
+              <div
+                className="
+          pointer-events-none absolute -top-16 left-1/2
+          h-32 w-72 -translate-x-1/2 rounded-full
+          bg-(--hotel-primary)
+          opacity-[0.07] blur-3xl
+        "
+              />
+
+              <div
+                className="
+          relative mx-auto flex w-full max-w-[1600px]
+          flex-col items-center justify-between gap-3
+          sm:flex-row
         "
               >
-                Developed and maintained by
-              </span>
+                {/* Left: Brand identity */}
+                <div className="flex items-center gap-3">
+                  <div
+                    className="
+              grid h-8 w-8 shrink-0 place-items-center
+              rounded-lg border border-white/10
+              bg-white/[0.07]
+              text-(--sidebar-text)
+            "
+                  >
+                    <BriefcaseBusiness size={15} strokeWidth={2} />
+                  </div>
 
-              <motion.a
-                href="https://genmatrixo.co"
-                target="_blank"
-                rel="noopener noreferrer"
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.97 }}
-                transition={{
-                  type: "spring",
-                  stiffness: 400,
-                  damping: 24,
-                }}
-                className="
-          group inline-flex items-center gap-1.5
-          rounded-md px-1.5 py-1
-          font-bold tracking-[0.025em]
-          text-(--sidebar-text)
-          transition-all duration-300
-          hover:bg-white/[0.08]
-          hover:text-(--hotel-accent)
-        "
-              >
-                Genmatrixo.co
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-bold tracking-[0.025em] text-(--sidebar-text)">
+                      Hotel Management System
+                    </span>
 
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="
-            h-3.5 w-3.5 opacity-55
-            transition-all duration-300
-            group-hover:-translate-y-0.5
-            group-hover:translate-x-0.5
-            group-hover:opacity-100
-          "
-                  aria-hidden="true"
-                >
-                  <path d="M11 4h5v5" />
-                  <path d="M16 4 9 11" />
-                  <path d="M14 11v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" />
-                </svg>
-              </motion.a>
-            </div>
+                    <span className="text-[10px] font-medium tracking-[0.035em] text-(--sidebar-muted)">
+                      Hotel operations workspace
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right: Developer credit */}
+                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] sm:justify-end">
+                  <span className="font-medium tracking-wide text-(--sidebar-muted)">
+                    Developed and maintained by
+                  </span>
+
+                  <motion.a
+                    href="https://genmatrixo.co"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.97 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 400,
+                      damping: 24,
+                    }}
+                    className="
+              group inline-flex items-center gap-1.5
+              rounded-md px-1.5 py-1
+              font-bold tracking-[0.025em]
+              text-(--sidebar-text)
+              transition-all duration-300
+              hover:bg-white/[0.08]
+              hover:text-(--hotel-accent)
+            "
+                  >
+                    Genmatrixo.co
+
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="
+                h-3.5 w-3.5 opacity-55
+                transition-all duration-300
+                group-hover:-translate-y-0.5
+                group-hover:translate-x-0.5
+                group-hover:opacity-100
+              "
+                      aria-hidden="true"
+                    >
+                      <path d="M11 4h5v5" />
+                      <path d="M16 4 9 11" />
+                      <path d="M14 11v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" />
+                    </svg>
+                  </motion.a>
+                </div>
+              </div>
+            </footer>
+
           </div>
-        </footer>
+        </main>
       </div>
 
       {/* Logout confirmation modal */}
@@ -1114,6 +1099,6 @@ export default function Layout() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </div >
   );
 }

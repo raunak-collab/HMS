@@ -27,12 +27,14 @@ export async function available(req, res) {
         check_out: dateOnly(req.query.check_out, "check_out"),
         capacity: req.query.capacity,
         room_type: req.query.room_type,
+        search: req.query.search,
+        page: req.query.page,
+        limit: req.query.limit,
       },
       req.user.hotel_id
     )
   );
 }
-
 // room-type-wise availability summary, jisse Front Desk ko pata chalega ki kis room type mein kitne rooms available hain.
 export async function availabilitySummary(req, res) {
   requireFields(req.query, ["check_in", "check_out"]);

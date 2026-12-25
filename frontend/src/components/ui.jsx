@@ -50,12 +50,12 @@ export function PageHeader({ title, subtitle, children }) {
   return (
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-xl font-bold tracking-tight text-(--text-primary) sm:text-2xl">
+        <h1 className="text-xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
           {title}
         </h1>
 
         {subtitle && (
-          <p className="mt-1.5 text-sm leading-relaxed text-(--text-secondary)">
+          <p className="mt-1.5 text-[15px] leading-relaxed text-(--text-secondary)">
             {subtitle}
           </p>
         )}
@@ -81,11 +81,11 @@ export function Card({ title, actions, children, className = "" }) {
         group relative isolate overflow-hidden rounded-2xl
         border border-(--border)
         bg-(--surface)
-        shadow-[var(--shadow-card)]
+        shadow-(--shadow-card)
         transition-all duration-300 ease-out
         hover:-translate-y-0.5
         hover:border-(--border-accent)
-        hover:shadow-[var(--shadow-card-hover)]
+        hover:shadow-(--shadow-card-hover)
         ${className}
       `}
     >
@@ -93,7 +93,7 @@ export function Card({ title, actions, children, className = "" }) {
       <div
         className="
           pointer-events-none absolute inset-x-0 top-0
-          h-[2px] origin-left scale-x-0 opacity-0
+          h-0.5 origin-left scale-x-0 opacity-0
           transition-all duration-300
           group-hover:scale-x-100 group-hover:opacity-100
         "
@@ -113,7 +113,7 @@ export function Card({ title, actions, children, className = "" }) {
           "
         >
           {title && (
-            <h2 className="text-sm font-bold tracking-tight text-(--text-primary)">
+            <h2 className="text-[15px] font-bold tracking-tight text-(--text-primary)">
               {title}
             </h2>
           )}
@@ -287,6 +287,7 @@ export function Select({
   id,
   required = false,
   placeholder = "Select an option",
+  menuPlacement = "bottom",
   ...props
 }) {
   const generatedId = useId();
@@ -416,7 +417,7 @@ export function Select({
       currentPosition === -1
         ? 0
         : (currentPosition + direction + enabledIndexes.length) %
-        enabledIndexes.length;
+          enabledIndexes.length;
 
     setHighlightedIndex(enabledIndexes[nextPosition]);
   }
@@ -487,8 +488,9 @@ export function Select({
         {...props}
       >
         <span
-          className={`min-w-0 flex-1 truncate ${selectedOption ? "text-(--text-primary)" : "text-(--text-secondary)"
-            }`}
+          className={`min-w-0 flex-1 truncate ${
+            selectedOption ? "text-(--text-primary)" : "text-(--text-secondary)"
+          }`}
         >
           {selectedOption ? selectedOption.label : placeholder}
         </span>
@@ -511,17 +513,19 @@ export function Select({
 
       <div
         className={`
-          absolute left-0 right-0 z-50 mt-2
-          origin-top overflow-hidden rounded-xl
-          border border-(--border)
-          bg-(--surface)
-          shadow-[0_16px_40px_rgba(16,61,64,0.14)]
-          transition-all duration-200 ease-out
-          ${open
-            ? "visible translate-y-0 scale-100 opacity-100"
-            : "invisible -translate-y-1 scale-[0.98] opacity-0 pointer-events-none"
-          }
-        `}
+  absolute left-0 right-0 z-50
+  ${menuPlacement === "top" ? "bottom-full mb-2" : "top-full mt-2"}
+  origin-top overflow-hidden rounded-xl
+  border border-(--border)
+  bg-(--surface)
+  shadow-[0_16px_40px_rgba(16,61,64,0.14)]
+  transition-all duration-200 ease-out
+  ${
+    open
+      ? "visible translate-y-0 scale-100 opacity-100"
+      : "invisible -translate-y-1 scale-[0.98] opacity-0 pointer-events-none"
+  }
+`}
         aria-hidden={!open}
       >
         <div
@@ -551,12 +555,13 @@ export function Select({
                            flex min-h-10 w-full items-center justify-between
                            gap-3 rounded-lg px-3 py-2.5 text-left text-sm
                            transition-colors duration-150
-               ${selected
-                    ? "font-semibold text-(--hotel-primary)"
-                    : highlighted
-                      ? "bg-(--surface-muted) text-(--text-primary)"
-                      : "text-(--text-secondary)"
-                  }
+               ${
+                 selected
+                   ? "font-semibold text-(--hotel-primary)"
+                   : highlighted
+                     ? "bg-(--surface-muted) text-(--text-primary)"
+                     : "text-(--text-secondary)"
+               }
                 disabled:cursor-not-allowed disabled:opacity-40
               `}
               >
@@ -726,7 +731,7 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-       className={`
+        className={`
                    hms-modal-panel
                    relative z-10 my-auto
                    overflow-hidden rounded-2xl
@@ -777,9 +782,10 @@ export function Detail({ label, children, strong }) {
       <span
         className={`
           text-right text-sm tabular-nums
-          ${strong
-            ? "font-bold text-(--text-primary)"
-            : "font-medium text-(--text-secondary)"
+          ${
+            strong
+              ? "font-bold text-(--text-primary)"
+              : "font-medium text-(--text-secondary)"
           }
         `}
       >

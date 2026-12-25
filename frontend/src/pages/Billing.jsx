@@ -26,7 +26,7 @@ import {
   Select,
   Table,
 } from "../components/ui.jsx";
-import { RefreshCw } from "lucide-react";
+import { Banknote, CreditCard, FileText, HandCoins, Landmark, Receipt, RefreshCw, WalletCards } from "lucide-react";
 
 const BILLING_PAGE_SIZE = 50;
 
@@ -392,7 +392,7 @@ export default function Billing() {
 
       {/* Premium billing header */}
       <div
-        className="relative isolate overflow-hidden rounded-2xl border px-5 py-6 shadow-sm sm:px-7"
+        className="relative isolate overflow-hidden rounded-2xl border px-4 py-5 shadow-sm sm:px-6 sm:py-6 lg:px-7"
         style={{
           background:
             "linear-gradient(115deg, color-mix(in srgb, var(--hotel-primary) 11%, var(--surface)), var(--surface) 65%, color-mix(in srgb, var(--hotel-accent) 12%, var(--surface)))",
@@ -400,18 +400,20 @@ export default function Billing() {
             "color-mix(in srgb, var(--hotel-primary) 22%, var(--border))",
         }}
       >
+        {/* Decorative background */}
         <div
-          className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full blur-3xl"
+          className="pointer-events-none absolute -right-16 -top-20 h-40 w-40 rounded-full blur-3xl sm:h-56 sm:w-56 lg:h-64 lg:w-64"
           style={{
             background: "var(--hotel-accent)",
             opacity: 0.15,
           }}
         />
 
-        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 items-center gap-4">
+        <div className="relative flex flex-col gap-5 sm:gap-6 lg:flex-row lg:items-center lg:justify-between">
+          {/* Left content */}
+          <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
             <div
-              className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border shadow-sm"
+              className="grid h-11 w-11 mb-1 shrink-0 place-items-center rounded-xl border shadow-sm sm:h-14 sm:w-14 sm:rounded-2xl"
               style={{
                 backgroundColor:
                   "color-mix(in srgb, var(--hotel-primary) 12%, var(--surface))",
@@ -420,25 +422,16 @@ export default function Billing() {
                 color: "var(--hotel-primary)",
               }}
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                className="h-7 w-7"
-              >
-                <rect x="3" y="4" width="18" height="16" rx="2.5" />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M7 9h10M7 13h4m-4 3h7"
-                />
-              </svg>
+              <Landmark
+                size={24}
+                weight="duotone"
+                className="h-5 w-5 sm:h-8.5 sm:w-8.5"
+              />
             </div>
 
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p
-                className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em]"
+                className="mb-1 text-[10px] font-bold uppercase tracking-[0.16em] sm:text-[10px] sm:tracking-[0.2em]"
                 style={{ color: "var(--hotel-primary)" }}
               >
                 Finance management
@@ -449,18 +442,7 @@ export default function Billing() {
                 subtitle="Manage invoices, track payments and monitor outstanding balances."
               />
             </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-3">
-            <div className="rounded-xl border border-(--border) bg-(--surface)/80 px-4 py-3 shadow-sm">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">
-                Current section
-              </p>
-              <p className="mt-1 text-sm font-bold text-(--text-primary)">
-                {tab === "invoices" ? "Invoice directory" : "Payment records"}
-              </p>
-            </div>
-          </div>
+          </div>         
         </div>
       </div>
 
@@ -512,7 +494,7 @@ export default function Billing() {
         title={
           <div className="flex min-w-0 items-center gap-3">
             <div
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border"
               style={{
                 backgroundColor:
                   "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
@@ -522,51 +504,23 @@ export default function Billing() {
               }}
             >
               {tab === "invoices" ? (
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  className="h-5 w-5"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z"
-                  />
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M14 3.75v4h4M9 12h6m-6 3.5h6"
-                  />
-                </svg>
+                <FileText
+                  size={25}
+                  weight="duotone"
+                />
               ) : (
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  className="h-5 w-5"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M3.5 8h17m-15 0v10.5h13V8M7 12h3m-3 3h6"
-                  />
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M5.5 4.5h13a2 2 0 0 1 2 2V8h-17V6.5a2 2 0 0 1 2-2Z"
-                  />
-                </svg>
+                <CreditCard
+                  size={25}
+                  weight="duotone"
+                />
               )}
             </div>
 
             <div className="min-w-0">
-              <h2 className="text-sm font-bold tracking-tight text-(--text-primary)">
+              <h2 className="text-[16px] font-bold tracking-tight text-(--text-primary)">
                 {tab === "invoices" ? "Invoice directory" : "Payment records"}
               </h2>
-              <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+              <p className="mt-0.5 text-[13px] font-normal text-(--text-secondary)">
                 {tab === "invoices"
                   ? "Search and open generated invoices"
                   : "Search and review recorded transactions"}
@@ -576,7 +530,7 @@ export default function Billing() {
         }
         actions={
           tab === "payments" ? (
-            <div className="w-full sm:w-40">
+            <div className="w-42 sm:w-46">
               <Select
                 value={paymentFilter}
                 onChange={(e) => setPaymentFilter(e.target.value)}
