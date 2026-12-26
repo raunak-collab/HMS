@@ -472,7 +472,7 @@ export default function Housekeeping() {
           <span className="font-semibold text-(--text-primary)">
             {t.room_number}
           </span>
-          <span className="mt-0.5 block text-xs text-(--text-secondary)">
+          <span className="mt-0.5 block text-[13px] text-(--text-secondary)">
             Floor {t.floor}
           </span>
         </span>
@@ -577,7 +577,7 @@ export default function Housekeeping() {
                 Housekeeping
               </h1>
 
-              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+              <p className="mt-1 max-w-xl text-sm sm:text-[15px] leading-6 text-(--text-secondary)">
                 Manage cleaning tasks, staff assignments and room readiness.
               </p>
             </div>
@@ -588,7 +588,7 @@ export default function Housekeeping() {
               onClick={() => setCreating(true)}
               className="w-full sm:w-auto"
             >
-              <span className="flex items-center justify-center gap-2">
+              <span className="flex items-center text-white justify-center gap-2">
                 <Plus size={16} />
                 New task
               </span>
@@ -597,38 +597,52 @@ export default function Housekeeping() {
         </div>
       </div>
 
-
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           {
             label: "Tasks in current view",
             value: tasks.meta.total,
             note: "Matching the active filters",
-            icon: <ClipboardList size={18} />,
+            icon: <ClipboardList size={22} strokeWidth={1.9} />,
           },
           {
             label: "Pending on this page",
             value: tasks.data.filter((task) => task.status === "Pending").length,
             note: "Awaiting staff action",
-            icon: <Sparkles size={18} />,
+            icon: <Sparkles size={22} strokeWidth={1.9} />,
           },
           {
             label: "In progress on this page",
             value: tasks.data.filter((task) => task.status === "InProgress").length,
             note: "Currently being handled",
-            icon: <RefreshCw size={18} />,
+            icon: <RefreshCw size={22} strokeWidth={1.9} />,
           },
         ].map((metric) => (
           <div
             key={metric.label}
-            className="hms-card hms-interactive flex items-center justify-between gap-3 rounded-2xl p-4"
+            className="
+        hms-card hms-interactive
+        flex items-start justify-between gap-3
+        rounded-2xl p-4 sm:p-5
+        transition-all duration-200
+        hover:-translate-y-0.5 hover:shadow-md
+      "
           >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-(--text-secondary)">{metric.label}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-(--text-primary)">{metric.value}</p>
-              <p className="mt-1 text-[11px] text-(--text-muted)">{metric.note}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-(--text-secondary)">
+                {metric.label}
+              </p>
+
+              <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
+                {metric.value}
+              </p>
+
+              <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
+                {metric.note}
+              </p>
             </div>
-            <div className="hms-form-brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+
+            <div className="hms-form-brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
               {metric.icon}
             </div>
           </div>

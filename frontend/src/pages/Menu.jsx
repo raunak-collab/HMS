@@ -36,6 +36,8 @@ import {
   Utensils,
   FolderOpen,
   Info,
+  ArrowDown,
+  Plus,
 } from "lucide-react";
 
 export default function Menu() {
@@ -65,7 +67,7 @@ export default function Menu() {
                   "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
               }}
             >
-              <UtensilsCrossed size={22} strokeWidth={1.8} />
+              <UtensilsCrossed size={24} strokeWidth={1.8} />
             </div>
 
             <div className="min-w-0">
@@ -77,7 +79,7 @@ export default function Menu() {
                 Menu Management
               </h1>
 
-              <p className="mt-1 text-sm leading-6 text-(--text-secondary)">
+              <p className="mt-1 text-sm sm:text-[15px] leading-6 text-(--text-secondary)">
                 Organize your restaurant menu, manage categories and update item pricing.
               </p>
             </div>
@@ -533,7 +535,7 @@ function MenuLoadMore({ list, label }) {
             {list.loadingMore ? (
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
             ) : (
-              <span aria-hidden>↓</span>
+              <ArrowDown size={17}/>
             )}
 
             {list.loadingMore
@@ -547,7 +549,7 @@ function MenuLoadMore({ list, label }) {
         </p>
       )}
 
-      <p className="text-xs text-(--text-secondary)">
+      <p className="text-[13px] text-(--text-secondary)">
         Showing {list.data.length} of {list.meta.total} records
       </p>
     </div>
@@ -699,31 +701,46 @@ function Categories() {
             label: "Categories",
             value: categories.meta.total,
             note: "Matching current filters",
-            icon: <FolderOpen size={18} />,
+            icon: <FolderOpen size={22} strokeWidth={1.9} />,
           },
           {
             label: "Active on this page",
             value: categories.data.filter((category) => category.is_active).length,
             note: "Visible to guests",
-            icon: <Utensils size={18} />,
+            icon: <Utensils size={22} strokeWidth={1.9} />,
           },
           {
             label: "Inactive on this page",
             value: categories.data.filter((category) => !category.is_active).length,
             note: "Retained for records",
-            icon: <Info size={18} />,
+            icon: <Info size={22} strokeWidth={1.9} />,
           },
         ].map((metric) => (
           <div
             key={metric.label}
-            className="hms-card hms-interactive flex items-center justify-between gap-3 rounded-2xl p-4"
+            className="
+        hms-card hms-interactive
+        flex items-start justify-between gap-3
+        rounded-2xl p-4 sm:p-5
+        transition-all duration-200
+        hover:-translate-y-0.5 hover:shadow-md
+      "
           >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-(--text-secondary)">{metric.label}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-(--text-primary)">{metric.value}</p>
-              <p className="mt-1 text-[11px] text-(--text-muted)">{metric.note}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-(--text-secondary)">
+                {metric.label}
+              </p>
+
+              <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
+                {metric.value}
+              </p>
+
+              <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
+                {metric.note}
+              </p>
             </div>
-            <div className="hms-form-brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+
+            <div className="hms-form-brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
               {metric.icon}
             </div>
           </div>
@@ -1109,42 +1126,61 @@ function Items() {
         />
       )}
 
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           {
             label: "Menu items",
             value: items.meta.total,
             note: "Matching current filters",
-            icon: <Utensils size={18} />,
+            icon: <Utensils size={22} strokeWidth={1.9} />,
           },
           {
             label: "Active on this page",
             value: items.data.filter((item) => item.is_active).length,
             note: "Published menu entries",
-            icon: <FolderOpen size={18} />,
+            icon: <FolderOpen size={22} strokeWidth={1.9} />,
           },
           {
             label: "Available now",
-            value: items.data.filter((item) => item.is_active && item.is_available).length,
+            value: items.data.filter(
+              (item) => item.is_active && item.is_available
+            ).length,
             note: "Ready to be ordered",
-            icon: <Info size={18} />,
+            icon: <Info size={22} strokeWidth={1.9} />,
           },
         ].map((metric) => (
           <div
             key={metric.label}
-            className="hms-card hms-interactive flex items-center justify-between gap-3 rounded-2xl p-4"
+            className="
+        hms-card hms-interactive
+        flex items-start justify-between gap-3
+        rounded-2xl p-4 sm:p-5
+        transition-all duration-200
+        hover:-translate-y-0.5 hover:shadow-md
+      "
           >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-(--text-secondary)">{metric.label}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-(--text-primary)">{metric.value}</p>
-              <p className="mt-1 text-[11px] text-(--text-muted)">{metric.note}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-(--text-secondary)">
+                {metric.label}
+              </p>
+
+              <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
+                {metric.value}
+              </p>
+
+              <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
+                {metric.note}
+              </p>
             </div>
-            <div className="hms-form-brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+
+            <div className="hms-form-brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
               {metric.icon}
             </div>
           </div>
         ))}
       </div>
+
 
       <Card
         title="Menu Items"
@@ -1153,10 +1189,10 @@ function Items() {
             onClick={() => setEditing({})}
             disabled={activeCategories.length === 0}
           >
-            <span className="flex items-center gap-2">
-              <span className="text-base">+</span>
-              Add item
-            </span>
+               <span className="inline-flex text-white items-center gap-2">
+                  <Plus size={18} />
+                  Add item
+                </span>
           </Button>
         }
       >
@@ -1219,7 +1255,7 @@ function Items() {
             </Button>
           </div>
 
-          <p className="text-xs text-(--text-muted)">
+          <p className="text-[13px] text-(--text-muted)">
             {items.meta.total} menu items found
           </p>
         </div>

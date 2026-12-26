@@ -144,7 +144,7 @@ export default function Users() {
                 borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
               }}
             >
-              <ShieldCheck className="h-6 w-6" />
+              <ShieldCheck className="h-7 w-7" />
             </div>
 
             <div className="min-w-0">
@@ -156,7 +156,7 @@ export default function Users() {
                 User accounts
               </h1>
 
-              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+              <p className="mt-1 max-w-xl text-sm sm:text-[15px] leading-6 text-(--text-secondary)">
                 Manage who can sign in and what they are allowed to do.
               </p>
             </div>
@@ -164,7 +164,7 @@ export default function Users() {
 
           {isAdmin && (
             <Button onClick={() => setCreating(true)}>
-              <span className="flex items-center gap-2">
+              <span className="flex items-center text-white gap-2">
                 <Plus className="h-4 w-4" />
                 Add account
               </span>
@@ -378,10 +378,10 @@ function CreateForm({ onClose, onSaved }) {
             backgroundColor: "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
           }}
         >
-          <p className="text-sm font-semibold text-(--hotel-primary)">
+          <p className="text-[15px] font-semibold text-(--hotel-primary)">
             New user details
           </p>
-          <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
+          <p className="mt-1 text-[13px] leading-5 text-(--text-secondary)">
             Create login credentials and assign the appropriate access role.
           </p>
         </div>
@@ -598,16 +598,16 @@ function EditForm({ account, isSelf, onClose, onSaved }) {
         </Field>
 
         {/* Account access warning - original yellow colors preserved */}
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-400/25 dark:bg-amber-400/10">
           <div className="flex items-start gap-2.5">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
 
             <div>
-              <p className="text-sm font-semibold text-amber-900">
+              <p className="text-[15px] font-semibold text-amber-900 dark:text-amber-300">
                 Account access
               </p>
 
-              <p className="mt-1 text-xs leading-5 text-amber-800">
+              <p className="mt-1 text-[13px] leading-5 text-amber-800 dark:text-amber-200">
                 Disabling takes effect immediately - any token that account is
                 already holding stops working on its next request.
               </p>

@@ -40,6 +40,27 @@ import {
   UserRound,
   RefreshCw,
   Plus,
+  CheckCircle2,
+  CalendarCheck,
+  Clock3,
+  Wrench,
+  Layers3,
+  ArrowUpRight,
+  Filter,
+  BrushCleaning,
+  Broom,
+  Bubbles,
+  Mop,
+  RobotVacuum,
+  Toothbrush,
+  Trash,
+  Sparkle,
+  WashingMachine,
+  Bookmark,
+  BookmarkCheck,
+  KeyRound,
+  Info,
+  AlertCircle,
 } from "lucide-react";
 import { BookingForm } from "../components/BookingForm.jsx";
 import BookingDetail from "../components/BookingDetail.jsx";
@@ -505,7 +526,7 @@ export default function Rooms() {
               <RefreshCw size={15} /> Refresh
             </Button>
             {canManage && (
-              <Button onClick={() => setEditing({})}>
+              <Button className="text-white" onClick={() => setEditing({})}>
                 <Plus size={16} /> Add room
               </Button>
             )}
@@ -563,16 +584,35 @@ export default function Rooms() {
         onRetry={refresh}
       />
 
+
       <Card
-        className="relative z-30 overflow-visible"
+        className="relative z-10"
         title={
-          <div className="flex items-center gap-2">
-            <CalendarDays size={17} className="text-(--text-secondary)" />
-            <span>Stay-date availability</span>
+          <div className="flex items-center gap-2.5">
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-xl border"
+              style={{
+                background:
+                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-primary) 15%, transparent)",
+                color: "var(--hotel-primary)",
+              }}
+            >
+              <CalendarDays size={19} strokeWidth={1.8} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-base font-semibold tracking-tight text-(--text-primary)">
+                Stay-date availability
+              </h3>
+              <p className="mt-0.5 text-[13px] font-normal text-(--text-secondary)">
+                Choose your stay dates and find available rooms
+              </p>
+            </div>
           </div>
         }
       >
-        <div className="relative z-20 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_0.8fr] lg:items-end">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_0.8fr] lg:items-end">
           <Field label="Check-in date">
             <Input
               type="date"
@@ -583,6 +623,7 @@ export default function Rooms() {
               }
             />
           </Field>
+
           <Field label="Check-out date">
             <Input
               type="date"
@@ -593,22 +634,25 @@ export default function Rooms() {
               }
             />
           </Field>
+
           <Field label="Find a room">
             <div className="relative">
               <Search
-                size={16}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)"
+                size={18}
+                strokeWidth={1.8}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-(--text-muted)"
               />
               <Input
-                className="pl-9"
+                className="pl-10"
                 placeholder="Room number or type..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
           </Field>
+
           <Field label="Floor">
-            <div className="relative z-50 min-w-0">
+            <div className="min-w-0">
               <Select
                 value={floorFilter}
                 onChange={(e) => setFloorFilter(e.target.value)}
@@ -623,17 +667,38 @@ export default function Rooms() {
             </div>
           </Field>
         </div>
+
         {!stayValid && (
-          <p className="mt-2 text-xs text-rose-600">
-            Check-out must be after check-in.
-          </p>
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200/70 bg-rose-50/70 px-3.5 py-3 text-sm text-rose-700">
+            <AlertCircle size={17} className="shrink-0" />
+            <span className="font-medium">
+              Check-out date must be after check-in date.
+            </span>
+          </div>
         )}
-        <p className="mt-3 text-[11px] text-(--text-muted)">
-          Availability is verified by the server for the selected dates. A room
-          may be occupied today but available after the current guest checks
-          out.
-        </p>
+
+        <div
+          className="mt-4 flex items-start gap-2.5 rounded-xl border px-3.5 py-3"
+          style={{
+            background:
+              "color-mix(in srgb, var(--hotel-accent) 5%, var(--surface))",
+            borderColor:
+              "color-mix(in srgb, var(--hotel-primary) 12%, var(--border))",
+          }}
+        >
+          <Info
+            size={18}
+            strokeWidth={1.8}
+            className="mt-0.5 shrink-0 text-(--hotel-primary)"
+          />
+          <p className="text-[13px] leading-relaxed text-(--text-secondary)">
+            Availability is verified by the server for your selected dates.
+            A room may be occupied today but available after the current
+            guest checks out.
+          </p>
+        </div>
       </Card>
+
 
       <Card
         title={
@@ -759,15 +824,15 @@ export default function Rooms() {
                   </div>
                   <div className="mt-4 flex items-end justify-between gap-3">
                     <div>
-                      <p className="text-lg font-bold tabular-nums text-(--text-primary)">
+                      <p className="text-[19px] font-bold tabular-nums text-(--text-primary)">
                         {money(room.price_per_night)}
                       </p>
-                      <p className="text-[10px] text-(--text-muted)">
+                      <p className="text-xs text-(--text-muted)">
                         per night · Sleeps {room.capacity}
                       </p>
                     </div>
                     <span
-                      className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold ${isActionable ? "bg-brand-50 text-brand-700" : "bg-(--surface-muted) text-(--text-secondary)"}`}
+                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${isActionable ? "bg-brand-50 text-brand-700" : "bg-(--surface-muted) text-(--text-secondary)"}`}
                     >
                       {isActionable
                         ? "＋ New reservation"
@@ -802,7 +867,7 @@ export default function Rooms() {
                       <button
                         type="button"
                         onClick={() => setStatusFor(room)}
-                        className="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-(--text-secondary) transition hover:bg-(--surface-muted) hover:text-(--text-primary)"
+                        className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold! text-(--text-secondary) transition hover:bg-(--surface-muted) hover:text-(--text-primary)"
                       >
                         Update room status
                       </button>
@@ -897,111 +962,138 @@ export default function Rooms() {
   );
 }
 
+
 function StatTile({ label, value, tone = "slate", active, onClick }) {
   const tones = {
     green: {
-      dot: "bg-emerald-500",
-      iconBg: "bg-emerald-50",
-      iconText: "text-emerald-600",
-      ring: "ring-emerald-500/10",
+      icon: CheckCircle2,
+      background: "color-mix(in srgb, #16a34a 10%, var(--surface))",
+      color: "#16a34a",
+      border: "color-mix(in srgb, #16a34a 22%, var(--border))",
     },
     amber: {
-      dot: "bg-amber-500",
-      iconBg: "bg-amber-50",
-      iconText: "text-amber-600",
-      ring: "ring-amber-500/10",
+      icon: KeyRound,
+      background: "color-mix(in srgb, #d97706 10%, var(--surface))",
+      color: "#d97706",
+      border: "color-mix(in srgb, #d97706 22%, var(--border))",
     },
     blue: {
-      dot: "bg-blue-500",
-      iconBg: "bg-blue-50",
-      iconText: "text-blue-600",
-      ring: "ring-blue-500/10",
+      icon: CalendarCheck,
+      background: "color-mix(in srgb, #2563eb 10%, var(--surface))",
+      color: "#2563eb",
+      border: "color-mix(in srgb, #2563eb 22%, var(--border))",
     },
     violet: {
-      dot: "bg-violet-500",
-      iconBg: "bg-violet-50",
-      iconText: "text-violet-600",
-      ring: "ring-violet-500/10",
+      icon: Broom,
+      background: "color-mix(in srgb, #7c3aed 10%, var(--surface))",
+      color: "#7c3aed",
+      border: "color-mix(in srgb, #7c3aed 22%, var(--border))",
     },
     red: {
-      dot: "bg-red-500",
-      iconBg: "bg-red-50",
-      iconText: "text-red-600",
-      ring: "ring-red-500/10",
+      icon: Wrench,
+      background: "color-mix(in srgb, #dc2626 10%, var(--surface))",
+      color: "#dc2626",
+      border: "color-mix(in srgb, #dc2626 22%, var(--border))",
     },
     slate: {
-      dot: "bg-accent-500",
-      iconBg: "bg-accent-50",
-      iconText: "text-accent-700",
-      ring: "ring-accent-500/15",
+      icon: Layers3,
+      background: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+      color: "var(--hotel-primary)",
+      border: "color-mix(in srgb, var(--hotel-primary) 20%, var(--border))",
     },
   };
 
   const style = tones[tone] || tones.slate;
+  const Icon = style.icon;
 
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-pressed={active}
+      aria-pressed={!!active}
       className={`
-        group relative w-full min-w-0 overflow-hidden
+        group relative flex w-full min-w-0 flex-col overflow-hidden
         rounded-2xl border bg-(--surface)
-        p-4 text-left
+        p-4 sm:p-5 text-left
         transition-all duration-300 ease-out
-        hover:-translate-y-1 hover:shadow-lg
+        hover:-translate-y-0.5 hover:shadow-lg
         focus-visible:outline-none focus-visible:ring-2
-        focus-visible:ring-brand-400 focus-visible:ring-offset-2
+        focus-visible:ring-(--hotel-primary) focus-visible:ring-offset-2
         ${active
-          ? "border-accent-300 shadow-md ring-2 ring-accent-500/15"
-          : "border-(--border) shadow-sm hover:border-accent-200"
+          ? "shadow-md"
+          : "border-(--border) shadow-sm hover:border-(--hotel-primary)/30"
         }
       `}
+      style={
+        active
+          ? {
+            borderColor: "var(--hotel-primary)",
+            boxShadow: "0 0 0 3px color-mix(in srgb, var(--hotel-primary) 12%, transparent), 0 8px 24px -14px var(--hotel-primary)",
+          }
+          : undefined
+      }
     >
+      {/* Top section */}
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-semibold tracking-wide text-(--text-secondary)">
+        <p className="min-w-0 truncate text-sm font-semibold text-(--text-secondary)">
           {label}
-        </span>
+        </p>
 
-        <span
-          className={`
-            grid h-9 w-9 shrink-0 place-items-center
-            rounded-xl ${style.iconBg} ${style.iconText}
-            ring-1 ${style.ring}
-            transition-transform duration-300
-            group-hover:scale-105
-          `}
+        <div
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-transform duration-300 group-hover:scale-105"
+          style={{
+            backgroundColor: style.background,
+            borderColor: style.border,
+            color: style.color,
+          }}
         >
-          <span className={`h-2.5 w-2.5 rounded-full ${style.dot}`} />
-        </span>
+          <Icon size={21} strokeWidth={1.8} />
+        </div>
       </div>
 
-      <div className="mt-4 flex items-end justify-between gap-2">
-        <p className="text-[28px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary)">
+      {/* Value */}
+      <div className="mt-5 flex items-end justify-between gap-2">
+        <p className="text-[30px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary)">
           {value ?? 0}
         </p>
 
-        <span
+        <div
           className={`
-            mb-0.5 text-[10px] font-bold uppercase tracking-wider
-            ${active ? "text-accent-700" : "text-(--text-muted)"}
+            mb-0.5 flex shrink-0 items-center gap-1
+            text-[11px] font-semibold transition-colors
+            ${active ? "text-(--hotel-primary)" : "text-(--text-muted)"}
           `}
         >
-          {active ? "Active filter" : "View rooms"}
-        </span>
+          {active ? (
+            <>
+              <Filter size={13} strokeWidth={2} />
+              Selected
+            </>
+          ) : (
+            <>
+              View details
+              <ArrowUpRight
+                size={13}
+                strokeWidth={1.9}
+                className="transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+              />
+            </>
+          )}
+        </div>
       </div>
 
+      {/* Bottom accent */}
       <div
-        className={`
-  absolute inset-x-0 bottom-0 h-0.75
-  origin-left bg-accent-500
-  transition-transform duration-300
-  ${active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100"}
-`}
+        className="absolute inset-x-0 bottom-0 h-[3px] origin-left transition-transform duration-300"
+        style={{
+          backgroundColor: "var(--hotel-primary)",
+          transform: active ? "scaleX(1)" : "scaleX(0)",
+        }}
       />
     </button>
   );
 }
+
 
 function RoomForm({ room, onClose, onSaved }) {
   const isNew = !room.room_id;

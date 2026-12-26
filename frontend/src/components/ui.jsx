@@ -9,6 +9,8 @@
 import { Children, useEffect, useId, useMemo, useRef, useState } from "react";
 import { STATUS_TONE } from "../lib/format.js";
 import { createPortal } from "react-dom";
+import { useLayoutEffect } from "react";
+
 
 /* ---------------------------------------
    1. Status badges
@@ -227,7 +229,7 @@ export function Field({ label, hint, error, children, required }) {
       {children}
 
       {hint && !error && (
-        <span className="mt-1.5 block text-xs leading-relaxed text-(--text-secondary)">
+        <span className="mt-1.5 block text-[13px] leading-relaxed text-(--text-secondary)">
           {hint}
         </span>
       )}
@@ -276,6 +278,7 @@ export function Input({ className = "", ...props }) {
  * Existing event.target.value contract is preserved.
  */
 
+
 export function Select({
   className = "",
   children,
@@ -295,6 +298,7 @@ export function Select({
 
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
+  const menuRef = useRef(null);
 
   const isControlled = value !== undefined;
 
@@ -306,6 +310,7 @@ export function Select({
 
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [dropdownPosition, setDropdownPosition] = useState(null);
 
   function getOptionValue(option) {
     if (option.props.value !== undefined) {
@@ -355,19 +360,133 @@ export function Select({
     .map((option, index) => (option.disabled ? -1 : index))
     .filter((index) => index !== -1);
 
+  // Calculate dropdown position relative to the viewport.
+  function updateDropdownPosition() {
+    const trigger = triggerRef.current;
+
+    if (!trigger) return;
+
+    const rect = trigger.getBoundingClientRect();
+
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+    const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
+
+    const gap = 8;
+    const viewportPadding = 8;
+
+    const availableBelow = Math.max(
+      0,
+      viewportHeight - rect.bottom - gap - viewportPadding,
+    );
+
+    const availableAbove = Math.max(
+      0,
+      rect.top - gap - viewportPadding,
+    );
+
+    // Respect requested placement, but fall back if there is insufficient room.
+    const placement =
+      menuPlacement === "top"
+        ? availableAbove >= Math.min(240, availableBelow) || availableAbove > availableBelow
+          ? "top"
+          : "bottom"
+        : availableBelow >= Math.min(240, availableAbove) || availableBelow >= availableAbove
+          ? "bottom"
+          : "top";
+
+    const maxHeight = Math.max(
+      80,
+      Math.min(240, placement === "top" ? availableAbove : availableBelow),
+    );
+
+    const width = Math.min(rect.width, viewportWidth - viewportPadding * 2);
+
+    const left = Math.max(
+      viewportPadding,
+      Math.min(rect.left, viewportWidth - width - viewportPadding),
+    );
+
+    setDropdownPosition({
+      left,
+      width,
+      placement,
+      maxHeight,
+      top:
+        placement === "bottom"
+          ? rect.bottom + gap
+          : undefined,
+      bottom:
+        placement === "top"
+          ? viewportHeight - rect.top + gap
+          : undefined,
+    });
+  }
+
+  // Keep dropdown attached to the trigger during page/container scrolling.
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    updateDropdownPosition();
+
+    function handleViewportChange() {
+      updateDropdownPosition();
+    }
+
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
+
+    window.visualViewport?.addEventListener(
+      "resize",
+      handleViewportChange,
+    );
+
+    window.visualViewport?.addEventListener(
+      "scroll",
+      handleViewportChange,
+    );
+
+    return () => {
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange, true);
+
+      window.visualViewport?.removeEventListener(
+        "resize",
+        handleViewportChange,
+      );
+
+      window.visualViewport?.removeEventListener(
+        "scroll",
+        handleViewportChange,
+      );
+    };
+  }, [open, menuPlacement]);
+
+  // Close when clicking outside both trigger and portaled menu.
   useEffect(() => {
     if (!open) return;
 
     function handleOutsideClick(event) {
-      if (!rootRef.current?.contains(event.target)) {
+      const clickedTrigger = rootRef.current?.contains(event.target);
+      const clickedMenu = menuRef.current?.contains(event.target);
+
+      if (!clickedTrigger && !clickedMenu) {
         setOpen(false);
       }
     }
 
+    function handleEscape(event) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+
     document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
       document.removeEventListener("pointerdown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, [open]);
 
@@ -381,6 +500,9 @@ export function Select({
     setHighlightedIndex(
       selectedIndex >= 0 ? selectedIndex : (enabledIndexes[0] ?? 0),
     );
+
+    // Calculate exact position BEFORE opening the dropdown.
+    updateDropdownPosition();
 
     setOpen(true);
   }
@@ -417,7 +539,7 @@ export function Select({
       currentPosition === -1
         ? 0
         : (currentPosition + direction + enabledIndexes.length) %
-          enabledIndexes.length;
+        enabledIndexes.length;
 
     setHighlightedIndex(enabledIndexes[nextPosition]);
   }
@@ -441,20 +563,123 @@ export function Select({
       return;
     }
 
-    if (event.key === "Escape" && open) {
-      event.preventDefault();
-      closeDropdown();
-    }
-
     if (event.key === "Enter" && open) {
       event.preventDefault();
       selectOption(options[highlightedIndex]);
     }
   }
 
+  const dropdown = (
+    <div
+      ref={menuRef}
+      className={`
+  fixed z-999
+  origin-top overflow-hidden rounded-xl
+  border border-(--border)
+  bg-(--surface)
+  shadow-[0_16px_40px_rgba(16,61,64,0.14)]
+
+  transition-[opacity,transform,visibility]
+  duration-200 ease-out
+  will-change-[opacity,transform]
+
+  ${open
+          ? "visible translate-y-0 scale-100 opacity-100"
+          : "invisible -translate-y-1 scale-[0.98] opacity-0 pointer-events-none"
+        }
+`}
+      style={{
+        position: "fixed",
+        left: dropdownPosition?.left ?? 0,
+        top:
+          dropdownPosition?.placement === "bottom"
+            ? dropdownPosition.top
+            : "auto",
+        bottom:
+          dropdownPosition?.placement === "top"
+            ? dropdownPosition.bottom
+            : "auto",
+        width: dropdownPosition?.width ?? 0,
+        transformOrigin:
+          dropdownPosition?.placement === "top" ? "bottom" : "top",
+      }}
+      aria-hidden={!open}
+    >
+      <div
+        id={listboxId}
+        role="listbox"
+        aria-label={props["aria-label"] || "Options"}
+        aria-activedescendant={`${listboxId}-option-${highlightedIndex}`}
+        className="overflow-y-auto overscroll-contain p-1.5"
+        style={{
+          maxHeight: dropdownPosition?.maxHeight ?? 240,
+        }}
+      >
+        {options.map((option, index) => {
+          const selected = option.value === selectedValue;
+          const highlighted = index === highlightedIndex;
+
+          return (
+            <button
+              key={`${option.value}-${index}`}
+              id={`${listboxId}-option-${index}`}
+              type="button"
+              role="option"
+              aria-selected={selected}
+              disabled={option.disabled}
+              onMouseEnter={() => setHighlightedIndex(index)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => selectOption(option)}
+              className={`
+                hms-select-option
+                flex min-h-10 w-full items-center justify-between
+                gap-3 rounded-lg px-3 py-2.5 text-left text-sm
+                transition-colors duration-150
+                ${selected
+                  ? "font-semibold text-(--hotel-primary)"
+                  : highlighted
+                    ? "bg-(--surface-muted) text-(--text-primary)"
+                    : "text-(--text-secondary)"
+                }
+                disabled:cursor-not-allowed disabled:opacity-40
+              `}
+            >
+              <span className="min-w-0 flex-1 wrap-break-word">
+                {option.label}
+              </span>
+
+              {selected && (
+                <svg
+                  className="h-4 w-4 shrink-0 text-(--hotel-primary)"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="m4 10 4 4 8-8"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   return (
     <div ref={rootRef} className="relative w-full min-w-0">
-      {name && <input type="hidden" name={name} value={selectedValue} />}
+      {name && (
+        <input
+          type="hidden"
+          name={name}
+          value={selectedValue}
+        />
+      )}
 
       <button
         ref={triggerRef}
@@ -488,15 +713,17 @@ export function Select({
         {...props}
       >
         <span
-          className={`min-w-0 flex-1 truncate ${
-            selectedOption ? "text-(--text-primary)" : "text-(--text-secondary)"
-          }`}
+          className={`min-w-0 flex-1 truncate ${selectedOption
+            ? "text-(--text-primary)"
+            : "text-(--text-secondary)"
+            }`}
         >
           {selectedOption ? selectedOption.label : placeholder}
         </span>
 
         <svg
-          className={`h-4 w-4 shrink-0 text-(--text-secondary) transition-transform duration-200 ${open ? "rotate-180 text-(--hotel-primary)" : ""}`}
+          className={`h-4 w-4 shrink-0 text-(--text-secondary) transition-transform duration-200 ${open ? "rotate-180 text-(--hotel-primary)" : ""
+            }`}
           viewBox="0 0 20 20"
           fill="none"
           aria-hidden="true"
@@ -511,88 +738,12 @@ export function Select({
         </svg>
       </button>
 
-      <div
-        className={`
-  absolute left-0 right-0 z-50
-  ${menuPlacement === "top" ? "bottom-full mb-2" : "top-full mt-2"}
-  origin-top overflow-hidden rounded-xl
-  border border-(--border)
-  bg-(--surface)
-  shadow-[0_16px_40px_rgba(16,61,64,0.14)]
-  transition-all duration-200 ease-out
-  ${
-    open
-      ? "visible translate-y-0 scale-100 opacity-100"
-      : "invisible -translate-y-1 scale-[0.98] opacity-0 pointer-events-none"
-  }
-`}
-        aria-hidden={!open}
-      >
-        <div
-          id={listboxId}
-          role="listbox"
-          aria-label={props["aria-label"] || "Options"}
-          aria-activedescendant={`${listboxId}-option-${highlightedIndex}`}
-          className="max-h-60 overflow-y-auto overscroll-contain p-1.5"
-        >
-          {options.map((option, index) => {
-            const selected = option.value === selectedValue;
-            const highlighted = index === highlightedIndex;
-
-            return (
-              <button
-                key={`${option.value}-${index}`}
-                id={`${listboxId}-option-${index}`}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                disabled={option.disabled}
-                onMouseEnter={() => setHighlightedIndex(index)}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => selectOption(option)}
-                className={`
-                           hms-select-option
-                           flex min-h-10 w-full items-center justify-between
-                           gap-3 rounded-lg px-3 py-2.5 text-left text-sm
-                           transition-colors duration-150
-               ${
-                 selected
-                   ? "font-semibold text-(--hotel-primary)"
-                   : highlighted
-                     ? "bg-(--surface-muted) text-(--text-primary)"
-                     : "text-(--text-secondary)"
-               }
-                disabled:cursor-not-allowed disabled:opacity-40
-              `}
-              >
-                <span className="min-w-0 flex-1 wrap-break-word">
-                  {option.label}
-                </span>
-
-                {selected && (
-                  <svg
-                    className="h-4 w-4 shrink-0 text-(--hotel-primary)"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="m4 10 4 4 8-8"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {typeof document !== "undefined" &&
+        createPortal(dropdown, document.body)}
     </div>
   );
 }
+
 
 export function Textarea({ className = "", ...props }) {
   return (
@@ -782,10 +933,9 @@ export function Detail({ label, children, strong }) {
       <span
         className={`
           text-right text-sm tabular-nums
-          ${
-            strong
-              ? "font-bold text-(--text-primary)"
-              : "font-medium text-(--text-secondary)"
+          ${strong
+            ? "font-bold text-(--text-primary)"
+            : "font-medium text-(--text-secondary)"
           }
         `}
       >

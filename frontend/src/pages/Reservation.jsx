@@ -26,10 +26,21 @@ import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 
 import {
+  CalendarCheck,
+  BadgeCheck,
+  LogIn,
+  LogOut,
+  Clock3,
+  CalendarX,
   BedDouble,
+  BedSingle,
+  Wallet,
+  Users,
   Plus,
   Search,
-  X
+  X,
+  TicketCheck,
+  CircleCheck,
 } from "lucide-react";
 
 const STATUSES = ["", "Confirmed", "CheckedIn", "CheckedOut", "Cancelled"];
@@ -347,7 +358,7 @@ export default function Reservation() {
           <span className="block font-semibold text-(--text-primary)">
             {b.guest_name}
           </span>
-          <span className="mt-0.5 block text-xs text-(--text-muted)">
+          <span className="mt-0.5 block text-[13px] text-(--text-muted)">
             {b.guest_phone || "No phone number"}
           </span>
         </div>
@@ -416,28 +427,28 @@ export default function Reservation() {
       label: "Matching bookings",
       value: meta.total,
       description: "Total records matching filters",
-      icon: BedDouble,
+      icon: CalendarCheck,
       color: "primary",
     },
     {
       label: "Confirmed loaded",
       value: confirmedCount,
       description: "Confirmed in loaded records",
-      icon: Plus,
+      icon: CircleCheck,
       color: "accent",
     },
     {
       label: "Currently staying",
       value: checkedInCount,
       description: "Checked-in in loaded records",
-      icon: Search,
+      icon: LogIn,
       color: "success",
     },
     {
       label: "Completed loaded",
       value: checkedOutCount,
       description: "Checked-out in loaded records",
-      icon: X,
+      icon: LogOut,
       color: "neutral",
     },
   ];
@@ -515,11 +526,11 @@ export default function Reservation() {
               </span>
             </div>
 
-            <h1 className="text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-(--text-primary) sm:text-[32px]">
               Bookings & Reservations
             </h1>
 
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-(--text-secondary)">
+            <p className="mt-2 max-w-xl text-sm sm:text-[15px] leading-relaxed text-(--text-secondary)">
               Manage guest reservations, room allocation, arrivals and
               departures from one place.
             </p>
@@ -533,7 +544,7 @@ export default function Reservation() {
             >
               <Button
                 onClick={() => navigate("/front-office/reservation-guest")}
-                className="shadow-md"
+                className="shadow-md text-white"
               >
                 <Plus size={17} strokeWidth={2.4} />
                 New reservation
@@ -550,6 +561,7 @@ export default function Reservation() {
         transition={{ duration: 0.4, delay: 0.06 }}
         className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
+
         {summaryCards.map((item, index) => {
           const Icon = item.icon;
           const tone = toneStyles[item.color];
@@ -557,44 +569,66 @@ export default function Reservation() {
           return (
             <motion.div
               key={item.label}
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.08 + index * 0.05 }}
+              transition={{
+                delay: 0.08 + index * 0.05,
+                duration: 0.35,
+                ease: "easeOut",
+              }}
               className="
-                group rounded-2xl border border-(--border)
-                bg-(--surface-raised) p-4 shadow-sm
-                transition-all duration-200
-                hover:-translate-y-0.5 hover:shadow-md
-              "
+        group relative overflow-hidden
+        rounded-2xl border border-(--border)
+        bg-(--surface-raised)
+        p-4 sm:p-5
+        shadow-sm
+        transition-all duration-300
+        hover:-translate-y-1
+        hover:shadow-lg
+      "
             >
+              {/* Subtle top accent */}
+              <div
+                className="absolute inset-x-0 top-0 h-0.5 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                style={{ background: tone.color }}
+              />
+
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-(--text-secondary)">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold tracking-wide text-(--text-secondary)">
                     {item.label}
                   </p>
 
-                  <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-(--text-primary)">
+                  <p className="mt-2.5 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
                     {bookingsLoading ? "—" : item.value}
                   </p>
 
-                  <p className="mt-1 text-[11px] text-(--text-muted)">
+                  <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
                     {item.description}
                   </p>
                 </div>
 
+                {/* Icon */}
                 <div
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-transform duration-200 group-hover:scale-105"
+                  className="
+            grid h-11 w-11 shrink-0 place-items-center
+            rounded-xl border
+            transition-all duration-300
+            group-hover:scale-105 group-hover:rotate-3
+          "
                   style={{
                     background: tone.background,
                     color: tone.color,
+                    borderColor: `color-mix(in srgb, ${tone.color} 16%, transparent)`,
                   }}
                 >
-                  <Icon size={19} strokeWidth={2} />
+                  <Icon size={24} strokeWidth={1.9} />
                 </div>
               </div>
             </motion.div>
           );
         })}
+
       </motion.section>
 
       {/* Main bookings table */}
@@ -673,22 +707,22 @@ export default function Reservation() {
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <div
-                    className="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-lg"
                     style={{
                       background:
                         "color-mix(in srgb, var(--hotel-primary) 12%, var(--surface-raised))",
                       color: "var(--hotel-primary)",
                     }}
                   >
-                    <BedDouble size={16} />
+                    <BedDouble size={23} />
                   </div>
 
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-(--text-primary)">
+                    <p className="text-sm font-semibold text-(--text-primary)">
                       Reservation records
                     </p>
 
-                    <p className="text-[11px] text-(--text-muted)">
+                    <p className="text-xs text-(--text-muted)">
                       {isUpdating
                         ? "Updating reservation results..."
                         : search.trim()
@@ -721,7 +755,7 @@ export default function Reservation() {
                     className="
                       rounded-lg border border-(--border)
                       bg-(--surface-raised) px-2.5 py-1
-                      text-[10px] font-semibold text-(--text-secondary)
+                      text-[11px] font-semibold text-(--text-secondary)
                     "
                   >
                     {status || "All statuses"}
@@ -748,6 +782,7 @@ export default function Reservation() {
                 <div className="mt-5 flex flex-col items-center gap-2 border-t border-(--border) pt-5">
                   <Button
                     variant="outline"
+                    className="text-white"
                     onClick={loadMoreBookings}
                     disabled={loadingMore || bookingsLoading}
                   >
@@ -757,14 +792,14 @@ export default function Reservation() {
                       <>
                         <Plus size={16} />
                         Load more bookings
-                        <span className="ml-1 text-(--text-muted)">
+                        <span className="ml-1">
                           (+{Math.min(30, meta.total - displayedBookings.length)})
                         </span>
                       </>
                     )}
                   </Button>
 
-                  <p className="text-[11px] text-(--text-muted)">
+                  <p className="text-xs text-(--text-muted)">
                     Showing {displayedBookings.length} of {meta.total} bookings
                   </p>
                 </div>

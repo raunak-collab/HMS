@@ -80,7 +80,7 @@ function StatusBadge({ status }) {
     };
 
     return (
-        <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold tracking-wide ${styles[status] || "border-(--border) bg-(--surface-muted) text-(--text-secondary)"}`}>
+        <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold tracking-wide ${styles[status] || "border-(--border) bg-(--surface-muted) text-(--text-secondary)"}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${status === "CheckedIn" ? "bg-emerald-500" :
                 status === "Confirmed" ? "bg-amber-500" :
                     status === "Cancelled" ? "bg-red-500" :
@@ -101,15 +101,15 @@ function StatCard({ icon: Icon, label, value, description }) {
 
             <div className="relative flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <p className="text-xs font-semibold tracking-wide text-(--text-secondary)">
+                    <p className="text-sm font-semibold text-(--text-secondary)">
                         {label}
                     </p>
 
-                    <p className="mt-3 text-3xl font-bold tracking-tight text-(--text-primary)">
+                    <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-(--text-primary)">
                         {value}
                     </p>
 
-                    <p className="mt-2 text-[11px] text-(--text-muted)">
+                    <p className="mt-1 text-xs text-(--text-muted)">
                         {description}
                     </p>
                 </div>
@@ -122,7 +122,7 @@ function StatCard({ icon: Icon, label, value, description }) {
                         borderColor: "color-mix(in srgb, var(--hotel-primary) 18%, var(--border))",
                     }}
                 >
-                    <Icon size={21} strokeWidth={1.8} />
+                    <Icon size={22} strokeWidth={1.8} />
                 </div>
             </div>
 
@@ -200,11 +200,11 @@ function EmptyState({ title, description }) {
                 <CalendarCheck size={27} strokeWidth={1.7} />
             </div>
 
-            <p className="mt-4 text-sm font-bold text-(--text-primary)">
+            <p className="mt-4 text-[15px] font-bold text-(--text-primary)">
                 {title}
             </p>
 
-            <p className="mt-1 max-w-sm text-xs leading-relaxed text-(--text-secondary)">
+            <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-(--text-secondary)">
                 {description}
             </p>
         </div>
@@ -235,7 +235,7 @@ function BookingRow({ booking, onSelect, overdue = false }) {
                         {getGuestName(booking)}
                     </p>
 
-                    <p className="mt-1 truncate text-[11px] text-(--text-muted)">
+                    <p className="mt-1 truncate text-xs text-(--text-muted)">
                         {getBookingNumber(booking)}
                         {booking.guest_phone ? ` · ${booking.guest_phone}` : ""}
                     </p>
@@ -261,12 +261,12 @@ function BookingRow({ booking, onSelect, overdue = false }) {
             </div>
 
             <div className="flex items-center justify-between sm:justify-start">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-(--text-muted) sm:hidden">
+                <span className="text-xs font-semibold uppercase tracking-wider text-(--text-muted) sm:hidden">
                     Status
                 </span>
 
                 {overdue ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-[10px] font-bold text-red-600! dark:text-red-300">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-[11px] font-bold text-red-600! dark:text-red-300">
                         <Clock3 size={12} />
                         Overdue
                     </span>
@@ -277,14 +277,10 @@ function BookingRow({ booking, onSelect, overdue = false }) {
 
             <div className="flex items-center justify-end gap-2">
                 <span
-                    className="text-[11px] font-bold transition-colors"
+                    className="text-xs font-bold transition-colors"
                     style={{ color: "var(--hotel-primary)" }}
                 >
                     View stay
-                </span>
-
-                <span className="grid h-7 w-7 place-items-center rounded-lg border border-(--border) text-xs text-(--text-muted) transition-all group-hover:border-(--hotel-primary) group-hover:text-(--hotel-primary)">
-                    →
                 </span>
             </div>
         </button>
@@ -361,7 +357,7 @@ function AutoCheckoutResult({ result, bookings = [], onClose }) {
                         {processed.map((item) => (
                             <span
                                 key={item.booking_id}
-                                className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+                                className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"
                             >
                                 #{item.booking_id} · Room {item.room_id}
                             </span>
@@ -403,7 +399,7 @@ function ResultCount({ label, value, success, warning, danger }) {
             />
 
             <div className="relative">
-                <p className="text-[11px] font-semibold text-(--text-secondary)">
+                <p className="text-xs font-semibold text-(--text-secondary)">
                     {label}
                 </p>
 
@@ -468,7 +464,7 @@ function ResultList({
                             {title}
                         </h3>
 
-                        <p className="mt-0.5 text-[11px] text-(--text-muted)">
+                        <p className="mt-0.5 text-xs text-(--text-muted)">
                             {isError
                                 ? "Bookings that could not be processed"
                                 : "Bookings requiring attention"}
@@ -488,7 +484,7 @@ function ResultList({
                 </div>
 
                 {expandable && items.length > INITIAL_COUNT && (
-                    <span className="text-[11px] font-medium text-(--text-muted)">
+                    <span className="text-xs font-medium text-(--text-muted)">
                         Showing {visibleItems.length} of {items.length}
                     </span>
                 )}
@@ -532,7 +528,7 @@ function ResultList({
                         >
                             {/* Subtle accent */}
                             <div
-                                className="absolute inset-y-0 left-0 w-[3px]"
+                                className="absolute inset-y-0 left-0 w-0.75"
                                 style={{ background: accent }}
                             />
 
@@ -560,7 +556,7 @@ function ResultList({
                                             {guestName}
                                         </p>
 
-                                        <p className="mt-1 truncate text-[11px] text-(--text-muted)">
+                                        <p className="mt-1 truncate text-xs text-(--text-muted)">
                                             Booking #{bookingNumber}
                                         </p>
                                     </div>
@@ -1176,11 +1172,11 @@ export default function CheckOut() {
                             </div>
 
                             <div className="min-w-0">
-                                <h1 className="text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
+                                <h1 className="text-2xl font-bold tracking-tight text-(--text-primary) sm:text-[32px]">
                                     Check-out Management
                                 </h1>
 
-                                <p className="mt-1 text-xs text-(--text-secondary) sm:text-sm">
+                                <p className="mt-1 text-sm text-(--text-secondary) sm:text-[15px]">
                                     Manage departures, active stays and overdue check-outs.
                                 </p>
                             </div>
@@ -1278,11 +1274,11 @@ export default function CheckOut() {
                     <div className="border-b border-(--border) p-4 sm:p-5">
                         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
                             <div>
-                                <h2 className="text-base font-bold text-(--text-primary)">
+                                <h2 className="text-[17px] font-bold text-(--text-primary)">
                                     Guest movements
                                 </h2>
 
-                                <p className="mt-1 text-xs text-(--text-secondary)">
+                                <p className="mt-1 text-[13px] text-(--text-secondary)">
                                     Select a stay to view its details and available checkout action.
                                 </p>
                             </div>
@@ -1429,7 +1425,7 @@ export default function CheckOut() {
                     </div>
 
                     {!listResource.loading && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border) px-4 py-3 text-[11px] text-(--text-muted)">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border) px-4 py-3 text-xs text-(--text-muted)">
                             <span>
                                 Showing {visibleRows.length} bookings
                                 {activeTab === "inhouse" && ` of ${inHouseResource.meta.total}`}

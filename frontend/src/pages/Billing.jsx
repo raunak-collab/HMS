@@ -617,7 +617,7 @@ export default function Billing() {
               className="h-2 w-2 rounded-full"
               style={{ backgroundColor: "var(--hotel-primary)" }}
             />
-            <span>
+            <span className="text-[13px]">
               Showing{" "}
               <strong className="text-(--text-primary)">
                 {active.data.length}
@@ -631,7 +631,7 @@ export default function Billing() {
           </div>
 
           {active.isUpdating && active.data.length > 0 && (
-            <span className="text-xs text-(--text-muted)">
+            <span className="text-[13px] text-(--text-muted)">
               Updating results...
             </span>
           )}
@@ -676,7 +676,7 @@ export default function Billing() {
         {/* Load more */}
         {active.hasMore && (
           <div className="mt-5 flex flex-col items-center gap-2 border-t border-(--border) pt-5">
-            <p className="text-xs text-(--text-muted)">
+            <p className="text-[13px] text-(--text-muted)">
               {active.data.length} of {active.meta.total} records loaded
             </p>
 

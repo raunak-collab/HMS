@@ -645,7 +645,7 @@ export default function Restaurant() {
                 Restaurant
               </h1>
 
-              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+              <p className="mt-1 max-w-2xl text-sm sm:text-[15px] leading-6 text-(--text-secondary)">
                 Manage guest orders, follow kitchen progress and post menu-priced charges to active stays.
               </p>
             </div>
@@ -668,7 +668,7 @@ export default function Restaurant() {
 
             {canOrder && (
               <Button onClick={() => setCreating(true)}>
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex text-white items-center gap-2">
                   <Plus size={17} />
                   New order
                 </span>
@@ -680,82 +680,94 @@ export default function Restaurant() {
 
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="hms-card hms-interactive rounded-2xl p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-(--text-secondary)">
+        {/* Orders loaded */}
+        <div className="hms-card hms-interactive rounded-2xl p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-(--text-secondary)">
                 Orders loaded
               </p>
-              <p className="mt-1.5 text-2xl font-bold tabular-nums text-(--text-primary)">
+
+              <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
                 {orderStats.total}
               </p>
-              <p className="mt-1 text-[11px] text-(--text-muted)">
+
+              <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
                 Current list and filters
               </p>
             </div>
 
-            <div className="hms-form-brand-icon h-11 w-11 rounded-xl">
-              <ClipboardList size={20} />
+            <div className="hms-form-brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <ClipboardList size={22} strokeWidth={1.9} />
             </div>
           </div>
         </div>
 
-        <div className="hms-card hms-interactive rounded-2xl p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-(--text-secondary)">
+        {/* Pending */}
+        <div className="hms-card hms-interactive rounded-2xl p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-(--text-secondary)">
                 Pending
               </p>
-              <p className="mt-1.5 text-2xl font-bold tabular-nums text-(--text-primary)">
+
+              <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
                 {orderStats.pending}
               </p>
-              <p className="mt-1 text-[11px] text-(--text-muted)">
+
+              <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
                 Awaiting kitchen action
               </p>
             </div>
 
-            <div className="hms-form-brand-icon h-11 w-11 rounded-xl">
-              <Clock3 size={20} />
+            <div className="hms-form-brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <Clock3 size={22} strokeWidth={1.9} />
             </div>
           </div>
         </div>
 
-        <div className="hms-card hms-interactive rounded-2xl p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-(--text-secondary)">
+        {/* Preparing */}
+        <div className="hms-card hms-interactive rounded-2xl p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-(--text-secondary)">
                 Preparing
               </p>
-              <p className="mt-1.5 text-2xl font-bold tabular-nums text-(--text-primary)">
+
+              <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
                 {orderStats.preparing}
               </p>
-              <p className="mt-1 text-[11px] text-(--text-muted)">
+
+              <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
                 Being prepared now
               </p>
             </div>
 
-            <div className="hms-form-brand-icon h-11 w-11 rounded-xl">
-              <CookingPot size={20} />
+            <div className="hms-form-brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <CookingPot size={22} strokeWidth={1.9} />
             </div>
           </div>
         </div>
 
-        <div className="hms-card hms-interactive rounded-2xl p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-(--text-secondary)">
+        {/* Served */}
+        <div className="hms-card hms-interactive rounded-2xl p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-(--text-secondary)">
                 Served
               </p>
-              <p className="mt-1.5 text-2xl font-bold tabular-nums text-(--text-primary)">
+
+              <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
                 {orderStats.served}
               </p>
-              <p className="mt-1 text-[11px] text-(--text-muted)">
+
+              <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
                 Completed in this view
               </p>
             </div>
 
-            <div className="hms-form-brand-icon h-11 w-11 rounded-xl">
-              <CheckCircle2 size={20} />
+            <div className="hms-form-brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <CheckCircle2 size={22} strokeWidth={1.9} />
             </div>
           </div>
         </div>
@@ -773,14 +785,14 @@ export default function Restaurant() {
         title={
           <div className="flex items-center gap-3">
             <div className="hms-form-brand-icon grid h-10 w-10 shrink-0 rounded-xl">
-              <ClipboardList size={20} />
+              <ClipboardList size={23} />
             </div>
 
             <div>
               <h2 className="text-base font-semibold text-(--text-primary)">
                 Room-service orders
               </h2>
-              <p className="mt-0.5 text-xs font-normal text-(--text-secondary)">
+              <p className="mt-0.5 text-[13px] font-normal text-(--text-secondary)">
                 Track every order from kitchen queue to guest delivery
               </p>
             </div>
@@ -890,7 +902,7 @@ export default function Restaurant() {
                     </span>
                   </Button>
 
-                  <p className="text-xs text-(--text-muted)">
+                  <p className="text-[13px] text-(--text-muted)">
                     Showing {visibleOrders.length} of {orders.meta.total} orders
                   </p>
                 </div>

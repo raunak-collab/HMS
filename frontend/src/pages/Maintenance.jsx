@@ -675,7 +675,7 @@ export default function Maintenance() {
                 Maintenance
               </h1>
 
-              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+              <p className="mt-1 max-w-xl text-sm sm:text-[15px] leading-6 text-(--text-secondary)">
                 Report faults, track repairs and monitor their impact on room availability.
               </p>
             </div>
@@ -685,7 +685,7 @@ export default function Maintenance() {
             onClick={() => setReporting(true)}
             className="w-full sm:w-auto"
           >
-            <span className="flex items-center justify-center gap-2">
+            <span className="flex items-center text-white justify-center gap-2">
               <Plus size={16} />
               Report a fault
             </span>
@@ -693,43 +693,58 @@ export default function Maintenance() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           {
             label: "Total tickets",
             value: total,
             note: "Matching current filters",
-            icon: <ClipboardList size={18} />,
+            icon: <ClipboardList size={22} strokeWidth={1.9} />,
           },
           {
             label: "Open on this page",
             value: tickets.data.filter((ticket) => ticket.status === "Open").length,
             note: "Awaiting attention",
-            icon: <Wrench size={18} />,
+            icon: <Wrench size={22} strokeWidth={1.9} />,
           },
           {
             label: "In progress",
             value: tickets.data.filter((ticket) => ticket.status === "InProgress").length,
             note: "Repairs underway",
-            icon: <RefreshCw size={18} />,
+            icon: <RefreshCw size={22} strokeWidth={1.9} />,
           },
           {
             label: "Resolved on this page",
             value: tickets.data.filter((ticket) => ticket.status === "Resolved").length,
             note: "Completed tickets",
-            icon: <Check size={18} />,
+            icon: <Check size={22} strokeWidth={1.9} />,
           },
         ].map((metric) => (
           <div
             key={metric.label}
-            className="hms-card hms-interactive flex items-center justify-between gap-3 rounded-2xl p-4"
+            className="
+        hms-card hms-interactive
+        flex items-start justify-between gap-3
+        rounded-2xl p-4 sm:p-5
+        transition-all duration-200
+        hover:-translate-y-0.5 hover:shadow-md
+      "
           >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-(--text-secondary)">{metric.label}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-(--text-primary)">{metric.value}</p>
-              <p className="mt-1 text-[11px] text-(--text-muted)">{metric.note}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-(--text-secondary)">
+                {metric.label}
+              </p>
+
+              <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
+                {metric.value}
+              </p>
+
+              <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
+                {metric.note}
+              </p>
             </div>
-            <div className="hms-form-brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+
+            <div className="hms-form-brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
               {metric.icon}
             </div>
           </div>
@@ -1105,9 +1120,9 @@ function ReportForm({ onClose, onSaved }) {
           }}
         >
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
               <svg
-                className="h-5 w-5"
+                className="h-7 w-7"
                 viewBox="0 0 20 20"
                 fill="none"
                 aria-hidden="true"
@@ -1123,10 +1138,10 @@ function ReportForm({ onClose, onSaved }) {
             </div>
 
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-(--text-primary)">
+              <p className="text-[15px] font-semibold text-(--text-primary)">
                 Report a room issue
               </p>
-              <p className="mt-1 text-xs leading-5 text-(--text-secondary)">
+              <p className="mt-1 text-[13px] leading-5 text-(--text-secondary)">
                 Select the affected room and describe the problem clearly so
                 the maintenance team can investigate it.
               </p>
@@ -1185,7 +1200,7 @@ function ReportForm({ onClose, onSaved }) {
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5">
           <div className="flex items-start gap-2.5">
             <svg
-              className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+              className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
               viewBox="0 0 20 20"
               fill="none"
               aria-hidden="true"
@@ -1199,7 +1214,7 @@ function ReportForm({ onClose, onSaved }) {
               />
             </svg>
 
-            <p className="text-xs leading-5 text-amber-800">
+            <p className="text-[13px] leading-5 text-amber-800">
               Reporting a fault takes the room out of service straight away
               - unless a guest is currently in it, in which case it is held
               until they leave.

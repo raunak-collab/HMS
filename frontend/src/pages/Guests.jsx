@@ -87,7 +87,7 @@ export default function Guests() {
             <span className="block truncate text-sm font-semibold text-(--text-primary)">
               {g.full_name}
             </span>
-            <span className="mt-0.5 block text-[11px] text-(--text-muted)">
+            <span className="mt-0.5 block text-xs text-(--text-muted)">
               Guest profile
             </span>
           </span>
@@ -119,8 +119,8 @@ export default function Guests() {
       key: "id_number",
       header: "Identification",
       render: (g) => (
-        <span className="inline-flex items-center gap-2 text-xs font-medium text-(--text-secondary)">
-          <IdCard size={13} className="shrink-0 text-(--text-muted)" />
+        <span className="inline-flex items-center gap-2 text-[13px] font-medium text-(--text-secondary)">
+          <IdCard size={18} className="shrink-0 text-(--text-muted)" />
           {g.id_number ? `${g.id_type ?? "ID"} · ${g.id_number}` : "—"}
         </span>
       ),
@@ -130,8 +130,8 @@ export default function Guests() {
       header: "Added",
       nowrap: true,
       render: (g) => (
-        <span className="inline-flex items-center gap-2 text-xs text-(--text-muted)">
-          <CalendarDays size={13} />
+        <span className="inline-flex items-center gap-2 text-[13px] text-(--text-muted)">
+          <CalendarDays size={16} />
           {dateTime(g.created_at)}
         </span>
       ),
@@ -157,7 +157,7 @@ export default function Guests() {
         <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="flex min-w-0 items-start gap-4">
             <span className="hms-form-brand-icon h-12 w-12 shrink-0 rounded-2xl">
-              <UsersRound size={23} />
+              <UsersRound size={25} />
             </span>
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-(--hotel-primary)!">
@@ -166,7 +166,7 @@ export default function Guests() {
               <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
                 Guest Directory
               </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-(--text-secondary)">
+              <p className="mt-2 max-w-2xl text-sm sm:text-[15px] leading-6 text-(--text-secondary)">
                 One profile for every guest. Find returning visitors, review
                 their details and keep their booking history connected.
               </p>
@@ -196,52 +196,77 @@ export default function Guests() {
             )}
           </div>
         </div>
-        <div className="relative mt-6 grid gap-3 sm:grid-cols-3">
-          <div className="hms-glass rounded-xl p-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-(--text-secondary)">
-                Matching guest records
-              </span>
-              <UsersRound size={16} className="text-(--hotel-primary)" />
-            </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-(--text-primary)">
-              {guests.loading && !guests.data
-                ? "—"
-                : totalGuests.toLocaleString("en-IN")}
-            </p>
-            <p className="mt-1 text-[11px] text-(--text-muted)">
-              In the current directory view
-            </p>
-          </div>
-          <div className="hms-glass rounded-xl p-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-(--text-secondary)">
-                Currently displayed
-              </span>
-              <UserRound size={16} className="text-(--hotel-primary)" />
-            </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-(--text-primary)">
-              {guestRows.length}
-            </p>
-            <p className="mt-1 text-[11px] text-(--text-muted)">
-              Up to 50 records per search
-            </p>
-          </div>
-          <div className="hms-glass rounded-xl p-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-(--text-secondary)">
-                Directory status
-              </span>
-              <ShieldCheck size={16} className="text-(--hotel-primary)" />
-            </div>
-            <p className="mt-2 text-base font-bold text-(--text-primary)">
-              {query ? "Search active" : "All guests"}
-            </p>
-            <p className="mt-1 text-[11px] text-(--text-muted)">
-              {query ? `Results for “${query}”` : "Search by name or phone"}
-            </p>
-          </div>
-        </div>
+       
+<div className="relative mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+  {/* Matching guest records */}
+  <div className="hms-glass rounded-2xl border border-(--border) p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm font-semibold text-(--text-secondary)">
+        Matching guest records
+      </span>
+      <UsersRound
+        size={24}
+        strokeWidth={1.9}
+        className="shrink-0 text-(--hotel-primary)"
+      />
+    </div>
+
+    <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
+      {guests.loading && !guests.data
+        ? "—"
+        : totalGuests.toLocaleString("en-IN")}
+    </p>
+
+    <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
+      In the current directory view
+    </p>
+  </div>
+
+  {/* Currently displayed */}
+  <div className="hms-glass rounded-2xl border border-(--border) p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm font-semibold text-(--text-secondary)">
+        Currently displayed
+      </span>
+      <UserRound
+        size={24}
+        strokeWidth={1.9}
+        className="shrink-0 text-(--hotel-primary)"
+      />
+    </div>
+
+    <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
+      {guestRows.length}
+    </p>
+
+    <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
+      Up to 50 records per search
+    </p>
+  </div>
+
+  {/* Directory status */}
+  <div className="hms-glass rounded-2xl border border-(--border) p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm font-semibold text-(--text-secondary)">
+        Directory status
+      </span>
+      <ShieldCheck
+        size={24}
+        strokeWidth={1.9}
+        className="shrink-0 text-(--hotel-primary)"
+      />
+    </div>
+
+    <p className="mt-3 text-xl font-bold leading-tight tracking-tight text-(--text-primary) sm:text-2xl">
+      {query ? "Search active" : "All guests"}
+    </p>
+
+    <p className="mt-2.5 break-words text-[13px] leading-relaxed text-(--text-muted)">
+      {query ? `Results for “${query}”` : "Search by name or phone"}
+    </p>
+  </div>
+</div>
+
       </section>
 
       <ErrorBanner message={guests.error} onRetry={guests.reload} />
@@ -259,13 +284,13 @@ export default function Guests() {
         <div className="mb-5 flex flex-col gap-4 border-b border-(--border) pb-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             <span className="hms-form-brand-icon h-10 w-10 shrink-0 rounded-xl">
-              <Search size={18} />
+              <Search size={21} />
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold tracking-tight text-(--text-primary)">
+              <h3 className="text-[15px] font-bold tracking-tight text-(--text-primary)">
                 Find a guest
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-(--text-secondary)">
+              <p className="mt-1 text-[13px] leading-relaxed text-(--text-secondary)">
                 Search by guest name or phone number. Results update as you
                 type.
               </p>
@@ -309,7 +334,7 @@ export default function Guests() {
               empty={query ? `Nobody matches "${query}".` : "No guests yet."}
             />
             <div className="mt-4 flex flex-col gap-2 border-t border-(--border) pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-(--text-muted)">
+              <p className="text-[13px] text-(--text-muted)">
                 Showing{" "}
                 <span className="font-semibold text-(--text-primary)">
                   {guestRows.length}
@@ -320,8 +345,8 @@ export default function Guests() {
                 </span>{" "}
                 guests
               </p>
-              <p className="inline-flex items-center gap-1.5 text-[11px] text-(--text-muted)">
-                <ArrowUpRight size={13} />
+              <p className="inline-flex items-center gap-1.5 text-xs text-(--text-muted)">
+                <ArrowUpRight size={16} />
                 Select a guest row to open their profile and booking history
               </p>
             </div>

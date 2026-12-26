@@ -2552,6 +2552,7 @@ export function BookingForm({
 
                 {checkIn ? (
                     <Button
+                    className="text-white"
                         onClick={() => submit(null, "checkin")}
                         disabled={
                             busy ||
@@ -2565,6 +2566,7 @@ export function BookingForm({
                 ) : (
                     <>
                         <Button
+                        className="text-white"
                             onClick={() => submit(null, "reserve")}
                             disabled={busy || !ready}
                         >

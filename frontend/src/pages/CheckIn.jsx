@@ -326,11 +326,11 @@ function StatCard({ icon: Icon, label, value, description }) {
     return (
         <div className="
             hms-checkin-panel hms-checkin-hover group
-            rounded-2xl p-4 sm:p-5
+            rounded-2xl p-4 sm:p-5.5
         ">
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <p className="text-xs font-semibold text-(--text-secondary)">
+                    <p className="text-sm font-semibold text-(--text-secondary)">
                         {label}
                     </p>
 
@@ -338,7 +338,7 @@ function StatCard({ icon: Icon, label, value, description }) {
                         {value}
                     </p>
 
-                    <p className="mt-1 text-[11px] text-(--text-muted)">
+                    <p className="mt-1 text-xs text-(--text-muted)">
                         {description}
                     </p>
                 </div>
@@ -349,7 +349,7 @@ function StatCard({ icon: Icon, label, value, description }) {
                     transition-transform duration-200
                     group-hover:scale-105
                 ">
-                    <Icon size={19} strokeWidth={2} />
+                    <Icon size={23} strokeWidth={2} />
                 </div>
             </div>
         </div>
@@ -449,7 +449,7 @@ function BookingRow({ booking, selected, onSelect, canCheckIn }) {
                     {getGuestName(booking)}
                 </p>
 
-                <p className="mt-1 text-[11px] text-(--text-secondary)">
+                <p className="mt-1 text-xs text-(--text-secondary)">
                     <span className="font-semibold text-(--hotel-primary)">
                         {getBookingNumber(booking)}
                     </span>
@@ -639,11 +639,11 @@ export default function CheckIn() {
                         <span className="text-(--hotel-primary)">Check-in</span>
                     </div>
 
-                    <h1 className="mt-2 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-3xl">
+                    <h1 className="mt-2 text-2xl font-bold tracking-tight text-(--text-primary) sm:text-[32px]">
                         Check-in Management
                     </h1>
 
-                    <p className="mt-1 text-sm text-(--text-secondary)">
+                    <p className="mt-1 text-sm sm:text-[15px] text-(--text-secondary)">
                         Manage today's arrivals, pending check-ins and in-house guests.
                     </p>
                 </div>
@@ -723,10 +723,10 @@ export default function CheckIn() {
                     <div className="border-b border-(--border) p-4 sm:p-5">
                         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
                             <div>
-                                <h2 className="text-base font-bold text-(--text-primary)">
+                                <h2 className="text-[17px] font-bold text-(--text-primary)">
                                     Guest movements
                                 </h2>
-                                <p className="mt-1 text-xs text-(--text-secondary)">
+                                <p className="mt-1 text-[13px] text-(--text-secondary)">
                                     Select a booking to view its details and available action.
                                 </p>
                             </div>
@@ -885,7 +885,7 @@ export default function CheckIn() {
                     </div>
 
                     {!listResource.loading && !listResource.error && (
-                        <div className="border-t border-(--border) px-4 py-3 text-[11px] text-(--text-muted)">
+                        <div className="border-t border-(--border) px-4 py-3 text-xs text-(--text-muted)">
                             Showing {visibleRows.length} of {currentTab.count} bookings
                         </div>
                     )}

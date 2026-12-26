@@ -347,7 +347,7 @@ export default function Settings() {
     "mt-2 w-full rounded-xl border border-(--border) bg-(--surface) px-4 py-3 text-sm text-(--text-primary) outline-hidden transition-[border-color,box-shadow] duration-200 placeholder:text-(--text-muted) focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 motion-reduce:transition-none";
 
   const labelClass =
-    "text-sm font-semibold text-(--text-primary)";
+    "text-[15px] font-semibold text-(--text-primary)";
 
   const previewLogo = logoPreview || branding.logo_url;
   const previewName = form.hotel_name.trim() || "Your Hotel";
@@ -369,14 +369,14 @@ export default function Settings() {
         <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="flex items-start gap-4">
             <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border"
               style={{
                 backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
                 color: "var(--hotel-primary)",
                 borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
               }}
             >
-              <Building2 className="h-6 w-6" />
+              <Building2 className="h-8 w-8" />
             </div>
 
             <div>
@@ -385,7 +385,7 @@ export default function Settings() {
                   Workspace configuration
                 </p>
                 <span className="h-1 w-1 rounded-full bg-(--hotel-primary)" />
-                <span className="text-xs text-(--text-muted)">
+                <span className="text-[13px] text-(--text-muted)">
                   Branding
                 </span>
               </div>
@@ -394,7 +394,7 @@ export default function Settings() {
                 Hotel Settings
               </h1>
 
-              <p className="mt-2 max-w-xl text-sm leading-6 text-(--text-secondary)">
+              <p className="mt-2 max-w-xl text-sm sm:text-[15px] leading-6 text-(--text-secondary)">
                 Shape your hotel's identity. Customize its name, logo and
                 visual appearance across your management workspace.
               </p>
@@ -420,15 +420,15 @@ export default function Settings() {
             <section className="group overflow-hidden rounded-2xl border border-(--border) bg-(--surface) shadow-(--shadow-card) transition-[border-color,box-shadow] duration-300 hover:border-brand-500/30 motion-reduce:transition-none">
               <div className="border-b border-(--border) px-5 py-5 sm:px-6">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-(--hotel-primary)/10 dark:text-brand-400">
-                    <Building2 className="h-5 w-5" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-(--hotel-primary)/10 dark:text-brand-400">
+                    <Building2 className="h-7 w-7" />
                   </div>
 
                   <div>
                     <h2 className="text-base font-bold text-(--text-primary)">
                       Hotel identity
                     </h2>
-                    <p className="mt-0.5 text-xs text-(--text-secondary)">
+                    <p className="mt-0.5 text-[13px] text-(--text-secondary)">
                       Your hotel's name and visual identity
                     </p>
                   </div>
@@ -453,7 +453,7 @@ export default function Settings() {
                     required
                   />
 
-                  <p className="mt-1.5 text-xs text-(--text-muted)">
+                  <p className="mt-1.5 text-[13px] text-(--text-muted)">
                     This name will represent your hotel throughout the workspace.
                   </p>
                 </div>
@@ -462,10 +462,10 @@ export default function Settings() {
                 <div>
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-semibold text-(--text-primary)">
+                      <p className="text-[15px] font-semibold text-(--text-primary)">
                         Hotel logo
                       </p>
-                      <p className="mt-0.5 text-xs text-(--text-secondary)">
+                      <p className="mt-0.5 text-[13px] text-(--text-secondary)">
                         Upload a logo for your hotel identity.
                       </p>
                     </div>
@@ -574,14 +574,14 @@ export default function Settings() {
             <section className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface) shadow-(--shadow-card) transition-[border-color,box-shadow] duration-300 hover:border-brand-500/30 motion-reduce:transition-none">
               <div className="border-b border-(--border) px-5 py-5 sm:px-6">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-(--hotel-primary)/10 dark:text-brand-400">
-                    <Building2 className="h-5 w-5" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-(--hotel-primary)/10 dark:text-brand-400">
+                    <Building2 className="h-8 w-8" />
                   </div>
                   <div>
-                    <h2 className="text-base font-bold text-(--text-primary)">
+                    <h2 className="text-base sm:text-[17px] font-bold text-(--text-primary)">
                       Business & tax information
                     </h2>
-                    <p className="mt-0.5 text-xs text-(--text-secondary)">
+                    <p className="mt-0.5 text-[13px] text-(--text-secondary)">
                       Official hotel details displayed on newly generated invoices
                     </p>
                   </div>
@@ -603,7 +603,7 @@ export default function Settings() {
                     maxLength={500}
                     rows={3}
                   />
-                  <p className="mt-1.5 text-xs text-(--text-muted)">
+                  <p className="mt-1.5 text-[13px] text-(--text-muted)">
                     Maximum 500 characters.
                   </p>
                 </div>
@@ -623,7 +623,7 @@ export default function Settings() {
                     maxLength={30}
                     autoComplete="tel"
                   />
-                  <p className="mt-1.5 text-xs text-(--text-muted)">
+                  <p className="mt-1.5 text-[13px] text-(--text-muted)">
                     Enter 7 to 15 digits.
                   </p>
                 </div>
@@ -659,7 +659,7 @@ export default function Settings() {
                     autoCapitalize="characters"
                     spellCheck={false}
                   />
-                  <p className="mt-1.5 text-xs text-(--text-muted)">
+                  <p className="mt-1.5 text-[13px] text-(--text-muted)">
                     GSTIN is validated by the server when you save.
                     Leave blank if your hotel is not registered.
                   </p>
@@ -695,7 +695,7 @@ export default function Settings() {
                     Theme preset
                   </label>
 
-                  <p className="mt-1 text-xs text-(--text-secondary)">
+                  <p className="mt-1 text-[13px] text-(--text-secondary)">
                     Choose a starting palette for your hotel's branding.
                   </p>
 
@@ -716,7 +716,7 @@ export default function Settings() {
 
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-(--text-secondary)">
+                    <span className="text-[13px] text-(--text-secondary)">
                       Selected palette:
                     </span>
 
@@ -748,7 +748,7 @@ export default function Settings() {
                       Primary color
                     </label>
 
-                    <p className="mt-1 text-xs text-(--text-secondary)">
+                    <p className="mt-1 text-[13px] text-(--text-secondary)">
                       Main brand identity
                     </p>
 
@@ -766,7 +766,7 @@ export default function Settings() {
                         <p className="text-sm font-semibold uppercase text-(--text-primary)">
                           {form.primary_color}
                         </p>
-                        <p className="mt-0.5 text-xs text-(--text-muted)">
+                        <p className="mt-0.5 text-[13px] text-(--text-muted)">
                           Primary palette
                         </p>
                       </div>
@@ -778,7 +778,7 @@ export default function Settings() {
                       Accent color
                     </label>
 
-                    <p className="mt-1 text-xs text-(--text-secondary)">
+                    <p className="mt-1 text-[13px] text-(--text-secondary)">
                       Supporting brand color
                     </p>
 
@@ -796,7 +796,7 @@ export default function Settings() {
                         <p className="text-sm font-semibold uppercase text-(--text-primary)">
                           {form.accent_color}
                         </p>
-                        <p className="mt-0.5 text-xs text-(--text-muted)">
+                        <p className="mt-0.5 text-[13px] text-(--text-muted)">
                           Accent palette
                         </p>
                       </div>
@@ -849,7 +849,7 @@ export default function Settings() {
 
             {/* Save action */}
             <div className="flex flex-col-reverse gap-3 border-t border-(--border) pt-5 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-(--text-muted)">
+              <p className="text-[13px] text-(--text-muted)">
                 Your branding changes apply across this hotel workspace.
               </p>
 
@@ -859,8 +859,8 @@ export default function Settings() {
                 style={{ backgroundColor: "var(--hotel-primary)" }}
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white shadow-sm transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transform-none motion-reduce:transition-none"
               >
-                <Save className="h-4 w-4" />
-                {saving ? "Saving changes..." : "Save changes"}
+                <Save className="h-6 w-6" />
+               <span className="text-[15px]">{saving ? "Saving changes..." : "Save changes"}</span>
               </button>
             </div>
           </div>
@@ -873,7 +873,7 @@ export default function Settings() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Eye className="h-4 w-4 text-(--hotel-primary)" />
-                    <h2 className="text-sm font-bold text-(--text-primary)">
+                    <h2 className="text-[15px] font-bold text-(--text-primary)">
                       Live preview
                     </h2>
                   </div>
@@ -883,7 +883,7 @@ export default function Settings() {
                   </span>
                 </div>
 
-                <p className="mt-1 text-xs text-(--text-secondary)">
+                <p className="mt-1 text-[13px] text-(--text-secondary)">
                   See your branding as you customize it.
                 </p>
               </div>
@@ -918,17 +918,17 @@ export default function Settings() {
                       </div>
 
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-(--text-primary)">
+                        <p className="truncate text-[15px] font-bold text-(--text-primary)">
                           {previewName}
                         </p>
-                        <p className="text-[11px] text-(--text-secondary)">
+                        <p className="text-[13px] text-(--text-secondary)">
                           Hotel workspace
                         </p>
                       </div>
                     </div>
 
                     <div className="space-y-2">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-(--text-muted)">
                         Brand elements
                       </p>
 
@@ -945,20 +945,20 @@ export default function Settings() {
                     </div>
 
                     <div className="space-y-2 border-t border-(--border) pt-4">
-                      <p className="text-xs font-semibold text-(--text-primary)">
+                      <p className="text-[13px] font-semibold text-(--text-primary)">
                         Interface preview
                       </p>
 
                       <div className="flex items-center gap-2">
                         <div
-                          className="flex h-8 flex-1 items-center justify-center rounded-lg text-[10px] font-semibold text-white transition-colors duration-300"
+                          className="flex h-8 flex-1 items-center justify-center rounded-lg text-[11px] font-semibold text-white transition-colors duration-300"
                           style={{ backgroundColor: form.primary_color }}
                         >
                           Primary action
                         </div>
 
                         <div
-                          className="flex h-8 flex-1 items-center justify-center rounded-lg text-[10px] font-semibold text-white transition-colors duration-300"
+                          className="flex h-8 flex-1 items-center justify-center rounded-lg text-[11px] font-semibold text-white transition-colors duration-300"
                           style={{ backgroundColor: form.accent_color }}
                         >
                           Accent
@@ -981,28 +981,28 @@ export default function Settings() {
 
               <div className="mt-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-(--text-secondary)">
+                  <span className="text-[13px] text-(--text-secondary)">
                     Hotel name
                   </span>
-                  <span className="max-w-37.5 truncate text-xs font-semibold text-(--text-primary)">
+                  <span className="max-w-37.5 truncate text-[13px] font-semibold text-(--text-primary)">
                     {previewName}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-(--text-secondary)">
+                  <span className="text-[13px] text-(--text-secondary)">
                     Theme preset
                   </span>
-                  <span className="text-xs font-semibold capitalize text-(--text-primary)">
+                  <span className="text-[13px] font-semibold capitalize text-(--text-primary)">
                     {form.theme_preset}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-(--text-secondary)">
+                  <span className="text-[13px] text-(--text-secondary)">
                     Logo
                   </span>
-                  <span className="text-xs font-semibold text-(--text-primary)">
+                  <span className="text-[13px] font-semibold text-(--text-primary)">
                     {previewLogo ? "Available" : "Not uploaded"}
                   </span>
                 </div>
@@ -1011,9 +1011,9 @@ export default function Settings() {
 
             <div className="rounded-2xl border border-brand-200/60 bg-brand-50/60 p-4 dark:border-brand-400/20 dark:bg-(--hotel-primary)/5">
               <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-(--hotel-primary)" />
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-(--hotel-primary)" />
 
-                <p className="text-xs leading-5 text-(--text-secondary)">
+                <p className="text-[13px] leading-5 text-(--text-secondary)">
                   Your preview shows draft changes. Save your settings to
                   apply the updated branding to your hotel workspace.
                 </p>

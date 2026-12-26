@@ -1,13 +1,17 @@
 import * as employees from "../services/employee.service.js";
 import { idParam } from "../validators/common.js";
+
 import {
+  validateListEmployees,
   validateCreateEmployee,
   validateUpdateEmployee,
 } from "../validators/employee.validator.js";
 
 export async function list(req, res) {
+  const query = validateListEmployees(req.query);
+
   res.json(
-    await employees.listEmployees(req.query, req.user.hotel_id)
+    await employees.listEmployees(query, req.user.hotel_id)
   );
 }
 
@@ -21,12 +25,15 @@ export async function getOne(req, res) {
 }
 
 export async function create(req, res) {
-  const e = await employees.createEmployee(
+  const employee = await employees.createEmployee(
     validateCreateEmployee(req.body),
     req.user.hotel_id
   );
 
-  res.status(201).location(`/api/employees/${e.employee_id}`).json(e);
+  res
+    .status(201)
+    .location(`/api/employees/${employee.employee_id}`)
+    .json(employee);
 }
 
 export async function update(req, res) {

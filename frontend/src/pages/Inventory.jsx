@@ -484,7 +484,7 @@ export default function Inventory() {
                 borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
               }}
             >
-              <Boxes size={22} strokeWidth={1.8} />
+              <Boxes size={24} strokeWidth={1.8} />
             </div>
 
             <div className="min-w-0">
@@ -496,7 +496,7 @@ export default function Inventory() {
                 Inventory
               </h1>
 
-              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+              <p className="mt-1 max-w-xl text-sm sm:text-[15px] leading-6 text-(--text-secondary)">
                 Track stock levels, manage supplies and review every stock movement.
               </p>
             </div>
@@ -507,7 +507,7 @@ export default function Inventory() {
               onClick={() => setEditing({})}
               className="w-full sm:w-auto"
             >
-              <span className="flex items-center justify-center gap-2">
+              <span className="flex items-center text-white justify-center gap-2">
                 <Plus size={16} />
                 Add item
               </span>
@@ -515,44 +515,59 @@ export default function Inventory() {
           )}
         </div>
       </div>
+    
+<div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+  {[
+    {
+      label: "Inventory records",
+      value: items.meta.total,
+      note: "Matching the current filters",
+      icon: <Package size={22} strokeWidth={1.9} />,
+    },
+    {
+      label: "Low stock on this page",
+      value: lowCount,
+      note: "Based on server reorder flags",
+      icon: <AlertTriangle size={22} strokeWidth={1.9} />,
+    },
+    {
+      label: "Within stock level",
+      value: Math.max(0, items.data.length - lowCount),
+      note: "Loaded items above reorder level",
+      icon: <ShieldCheck size={22} strokeWidth={1.9} />,
+    },
+  ].map((metric) => (
+    <div
+      key={metric.label}
+      className="
+        hms-card hms-interactive
+        flex items-start justify-between gap-3
+        rounded-2xl p-4 sm:p-5
+        transition-all duration-200
+        hover:-translate-y-0.5 hover:shadow-md
+      "
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-(--text-secondary)">
+          {metric.label}
+        </p>
 
+        <p className="mt-3 text-[26px] font-bold leading-none tracking-tight tabular-nums text-(--text-primary) sm:text-[30px]">
+          {metric.value}
+        </p>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {[
-          {
-            label: "Inventory records",
-            value: items.meta.total,
-            note: "Matching the current filters",
-            icon: <Package size={18} />,
-          },
-          {
-            label: "Low stock on this page",
-            value: lowCount,
-            note: "Based on server reorder flags",
-            icon: <AlertTriangle size={18} />,
-          },
-          {
-            label: "Within stock level",
-            value: Math.max(0, items.data.length - lowCount),
-            note: "Loaded items above reorder level",
-            icon: <ShieldCheck size={18} />,
-          },
-        ].map((metric) => (
-          <div
-            key={metric.label}
-            className="hms-card hms-interactive flex items-center justify-between gap-3 rounded-2xl p-4"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-(--text-secondary)">{metric.label}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-(--text-primary)">{metric.value}</p>
-              <p className="mt-1 text-[11px] text-(--text-muted)">{metric.note}</p>
-            </div>
-            <div className="hms-form-brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-              {metric.icon}
-            </div>
-          </div>
-        ))}
+        <p className="mt-2.5 text-[13px] leading-relaxed text-(--text-muted)">
+          {metric.note}
+        </p>
       </div>
+
+      <div className="hms-form-brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+        {metric.icon}
+      </div>
+    </div>
+  ))}
+</div>
+
 
       {/* Display the result of a successful stock adjustment. */}
       {notice && (

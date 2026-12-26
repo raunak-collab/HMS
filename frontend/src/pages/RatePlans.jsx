@@ -336,7 +336,7 @@ export default function RatePlans() {
 
                     <Button
                         onClick={() => setEditing({})}
-                        className="w-full sm:w-auto"
+                        className="w-full text-white sm:w-auto"
                     >
                         <Plus size={17} />
                         Create rate plan
@@ -619,14 +619,14 @@ function SummaryCard({
                 </div>
 
                 <span
-                    className="flex h-10 w-10 items-center justify-center rounded-xl"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl"
                     style={colors[tone]}
                 >
-                    <Icon size={19} />
+                    <Icon size={23} />
                 </span>
             </div>
 
-            <p className="mt-3 text-xs text-(--text-muted)">
+            <p className="mt-3 text-[13px] text-(--text-muted)">
                 {description}
             </p>
         </div>
@@ -649,7 +649,7 @@ function RatePlanCard({ plan, onEdit, onToggle, onSeasonal }) {
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-lg bg-(--surface-muted) px-2 py-1 text-[10px] font-bold tracking-wider text-(--text-secondary)">
+                            <span className="rounded-lg bg-(--surface-muted) px-2 py-1 text-xs font-bold tracking-wider text-(--text-secondary)">
                                 {plan.code}
                             </span>
 
@@ -689,7 +689,7 @@ function RatePlanCard({ plan, onEdit, onToggle, onSeasonal }) {
                         {money(plan.base_rate)}
                     </p>
 
-                    <p className="mt-1 text-[11px] text-(--text-muted)">
+                    <p className="mt-1 text-xs text-(--text-muted)">
                         Before applicable taxes and additional charges
                     </p>
                 </div>
@@ -775,7 +775,7 @@ function InfoItem({ icon: Icon, label, value }) {
             <div className="flex items-center gap-1.5 text-(--text-muted)">
                 <Icon size={12} />
 
-                <span className="text-[10px] font-semibold uppercase tracking-wide">
+                <span className="text-[11px] font-semibold uppercase tracking-wide">
                     {label}
                 </span>
             </div>
@@ -1018,7 +1018,7 @@ function RatePlanForm({ plan, onClose, onSaved }) {
                     />
                 </Field>
 
-                <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3 text-xs leading-5 text-(--text-secondary)">
+                <div className="rounded-xl border border-(--border) bg-(--surface-muted) p-3 text-[13px] leading-5 text-(--text-secondary)">
                     <Sparkles
                         size={14}
                         className="mb-1 inline text-(--hotel-primary)"

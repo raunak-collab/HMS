@@ -49,6 +49,7 @@ import {
   FileSpreadsheet,
   RefreshCw,
   DownloadIcon,
+  Info,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -206,7 +207,7 @@ function AvailabilityCell({ value, type, disabled, onClick, title }) {
     return (
       <div
         title={title}
-        className="w-full rounded-lg border px-2 py-2 text-xs font-bold tabular-nums"
+        className="w-full rounded-lg border px-2 py-2 text-sm font-bold tabular-nums"
         style={style}
       >
         {value}
@@ -222,7 +223,7 @@ function AvailabilityCell({ value, type, disabled, onClick, title }) {
       title={title}
       className="
         w-full rounded-lg border px-2 py-2
-        text-xs font-bold tabular-nums
+        text-[15px] font-bold tabular-nums
         transition-all duration-200
         hover:-translate-y-0.5 hover:shadow-sm
         disabled:cursor-not-allowed disabled:opacity-50
@@ -726,7 +727,7 @@ function RoomMatrix() {
 
           {/* Period Selector */}
           <div className="flex items-center gap-2">
-            <span className="text-[13px] font-semibold text-(--text-secondary)">
+            <span className="text-sm font-semibold text-(--text-secondary)">
               Period
             </span>
 
@@ -776,7 +777,7 @@ function RoomMatrix() {
                 boxShadow: "var(--shadow-card)",
               }}
             >
-              <p className="text-xs font-medium text-(--text-secondary)">
+              <p className="text-[13px] font-medium text-(--text-secondary)">
                 {item.label}
               </p>
               <p
@@ -790,35 +791,66 @@ function RoomMatrix() {
         </div>
 
         {/* Legend */}
+
         <div
-          className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border p-3"
+          className="
+    mb-4 flex flex-col gap-3
+    rounded-xl border p-3 sm:p-4
+    lg:flex-row lg:items-center lg:justify-between
+  "
           style={{
             background: "var(--surface-muted)",
             borderColor: "var(--border)",
           }}
         >
-          {[
-            { label: "Available", color: "#16a34a" },
-            { label: "Booked", color: "#d97706" },
-            { label: "Blocked", color: "#64748b" },
-          ].map((item) => (
-            <span key={item.label} className="inline-flex items-center gap-2">
+          {/* Status legend */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+            {[
+              { label: "Available", color: "#16a34a" },
+              { label: "Booked", color: "#d97706" },
+              { label: "Blocked", color: "#64748b" },
+            ].map((item) => (
               <span
-                className="h-2.5 w-2.5 rounded-full"
-                style={{ background: item.color }}
-              />
-              <span className="text-xs font-semibold text-(--text-secondary)">
-                {item.label}
-              </span>
-            </span>
-          ))}
+                key={item.label}
+                className="inline-flex items-center gap-2"
+              >
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-offset-2 ring-offset-(--surface-muted)"
+                  style={{
+                    background: item.color,
+                    "--tw-ring-color": `color-mix(in srgb, ${item.color} 25%, transparent)`,
+                  }}
+                />
 
-          <span className="ml-auto text-xs text-(--text-muted)">
-            {frontDesk
-              ? "Select available rooms to create a reservation."
-              : "Select booked rooms to view reservations."}
-          </span>
+                <span className="text-[13px] font-semibold text-(--text-secondary)">
+                  {item.label}
+                </span>
+              </span>
+            ))}
+          </div>
+
+          {/* Instruction */}
+          <div
+            className="
+      flex items-start gap-2
+      border-t border-(--border) pt-3
+      lg:max-w-[48%] lg:justify-end
+      lg:border-t-0 lg:pt-0
+    "
+          >
+            <Info
+              size={16}
+              className="mt-0.5 shrink-0 text-(--text-muted)"
+            />
+
+            <p className="text-[13px] leading-relaxed text-(--text-muted) lg:text-right">
+              {frontDesk
+                ? "Select available rooms to create a reservation."
+                : "Select booked rooms to view reservations."}
+            </p>
+          </div>
         </div>
+
 
         <ErrorBanner
           message={rooms.error || calendar.error}
@@ -844,7 +876,7 @@ function RoomMatrix() {
                     className="
                 sticky left-0 z-30 min-w-44
                 border-b border-r px-4 py-4
-                text-left text-[10px] font-bold
+                text-left text-xs font-bold
                 uppercase tracking-wider
               "
                     style={{
@@ -870,7 +902,7 @@ function RoomMatrix() {
                           borderColor: "var(--border)",
                         }}
                       >
-                        <span className="block text-[10px] font-medium text-(--text-secondary)">
+                        <span className="block text-[13px] font-medium text-(--text-secondary)">
                           {new Date(`${day}T00:00:00Z`).toLocaleDateString(
                             "en",
                             {
@@ -900,7 +932,7 @@ function RoomMatrix() {
 
                         {isToday && (
                           <span
-                            className="mt-1 inline-block rounded-full px-2 py-0.5 text-[9px] font-bold"
+                            className="mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold"
                             style={{
                               background: "var(--hotel-primary)",
                               color: "#fff",
@@ -925,10 +957,10 @@ function RoomMatrix() {
                         borderColor: "var(--border)",
                       }}
                     >
-                      <p className="font-bold text-(--text-primary)">
+                      <p className="font-bold text-sm sm:text-[15px] text-(--text-primary)">
                         {category.type}
                       </p>
-                      <p className="mt-1 text-xs text-(--text-secondary)">
+                      <p className="mt-1 text-[13px] text-(--text-secondary)">
                         {category.total} rooms
                       </p>
                     </td>
@@ -1014,7 +1046,7 @@ function RoomMatrix() {
                         {item.available}
                       </span>
 
-                      <span className="mt-1 block text-[10px] text-(--text-secondary)">
+                      <span className="mt-1 block text-[11px] text-(--text-secondary)">
                         {item.booked} booked · {item.blocked} blocked
                       </span>
                     </td>
@@ -1372,20 +1404,37 @@ function Timeline() {
       >
         {/* Timeline heading and search */}
         <div className="mb-5 flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
-          <div>
-            <div className="flex items-center gap-2">
-              <CalendarDays size={25} className="text-brand-600 pt-1" />
 
-              <p className="text-sm font-bold text-(--text-primary)">
-                {date(start)}
-                <span className="px-2 text-(--text-muted)">—</span>
-                {date(addDays(start, days - 1))}
-              </p>
+          <div className="min-w-0">
+            <div className="flex items-start gap-3">
+              <div
+                className="
+        flex h-10 w-10 shrink-0 items-center justify-center
+        rounded-xl border
+      "
+                style={{
+                  background:
+                    "color-mix(in srgb, var(--hotel-primary) 10%, var(--surface))",
+                  borderColor:
+                    "color-mix(in srgb, var(--hotel-primary) 18%, transparent)",
+                  color: "var(--hotel-primary)",
+                }}
+              >
+                <CalendarDays size={23} strokeWidth={1.9} />
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] font-semibold leading-relaxed tracking-tight text-(--text-primary) sm:text-[15px]">
+                  <span>{date(start)}</span>
+                  <span className="text-(--text-muted)">—</span>
+                  <span>{date(addDays(start, days - 1))}</span>
+                </p>
+
+                <p className="mt-1 text-[13px] leading-relaxed text-(--text-secondary)">
+                  {days}-day reservation overview
+                </p>
+              </div>
             </div>
-
-            <p className="mt-1 pl-8 text-xs text-(--text-secondary)">
-              {days}-day reservation overview
-            </p>
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -1565,12 +1614,12 @@ function Timeline() {
                             {room.room_number}
                           </span>
 
-                          <span className="mt-0.5 text-xs text-(--text-secondary)">
+                          <span className="mt-0.5 text-[13px] text-(--text-secondary)">
                             {room.room_type}
                           </span>
 
                           {room.floor !== undefined && room.floor !== null && (
-                            <span className="mt-0.5 text-[10px] text-(--text-muted)">
+                            <span className="mt-0.5 text-xs text-(--text-muted)">
                               Floor {room.floor}
                             </span>
                           )}
@@ -1670,7 +1719,7 @@ function Timeline() {
               sm:flex-row sm:items-center sm:justify-between
             "
             >
-              <div className="text-xs text-(--text-secondary)">
+              <div className="text-[13px] text-(--text-secondary)">
                 Showing{" "}
                 <span className="font-bold text-(--text-primary)">
                   {totalRooms === 0 ? 0 : (page - 1) * TIMELINE_PAGE_SIZE + 1}
@@ -1685,7 +1734,7 @@ function Timeline() {
               </div>
 
               <div className="flex items-center justify-between gap-3 sm:justify-end">
-                <span className="text-xs font-semibold text-(--text-secondary)">
+                <span className="text-[13px] font-semibold text-(--text-secondary)">
                   Page {page} of {Math.max(totalPages, 1)}
                 </span>
 
@@ -1723,7 +1772,7 @@ function Timeline() {
           <Legend tone="bg-blue-500" label="Checked in" />
           <Legend tone="bg-slate-400" label="Checked out" />
 
-          <span className="text-(--text-muted)">
+          <span className="text-[13px] text-(--text-muted)">
             Checkout day is a turnover day — bars end where the next stay can
             begin.
           </span>

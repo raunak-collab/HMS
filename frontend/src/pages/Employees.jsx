@@ -1,16 +1,44 @@
-
 /**
- * §26  Employees. Management only - these rows carry salaries.
+ * §26 Employees.
  *
- * Staff are DEACTIVATED, not deleted: their housekeeping work stays
- * attributable, so "who cleaned room 101 on the 3rd" remains answerable a year
- * later. The server refuses the delete; the UI leads with the correct action.
+ * Management-only staff directory.
+ * Salaries remain protected by the existing backend permissions.
+ *
+ * Listing:
+ * - 20 employees per page
+ * - Server-side department and search filters
+ * - Cached pages and next-page prefetch
+ * - Debounced search
+ * - Stale-response protection
+ *
+ * Staff are deactivated, not deleted, when housekeeping history exists.
  */
-import { useState } from "react";
-import { useResource, useMutation } from "../hooks/useResource.js";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import {
+  Users,
+  Plus,
+  Search,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+  LoaderCircle,
+} from "lucide-react";
+
+import { useMutation } from "../hooks/useResource.js";
 import { date, money, today } from "../lib/format.js";
+import { api, errorMessage } from "../lib/api.js";
+
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
+
 import {
   Badge,
   Button,
@@ -22,8 +50,6 @@ import {
   Table,
 } from "../components/ui.jsx";
 
-import { Users, Plus } from "lucide-react";
-
 const DEPARTMENTS = [
   "Housekeeping",
   "Reception",
@@ -33,224 +59,672 @@ const DEPARTMENTS = [
   "Management",
 ];
 
-export default function Employees() {
-  const [department, setDepartment] = useState("");
-  const staff = useResource(
-    `/employees${department ? `?department=${department}` : ""}`,
+const EMPLOYEE_PAGE_SIZE = 20;
+
+/**
+ * Employee pagination and cache.
+ *
+ * Cache key includes:
+ * - Refresh version
+ * - Department
+ * - Search
+ * - Page
+ *
+ * Requests are deduplicated and stale responses are ignored.
+ */
+function usePagedEmployees(department, search = "") {
+  const [data, setData] = useState([]);
+
+  const [meta, setMeta] = useState({
+    page: 1,
+    limit: EMPLOYEE_PAGE_SIZE,
+    total: 0,
+    pages: 0,
+  });
+
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const requestId = useRef(0);
+  const hasLoaded = useRef(false);
+
+  const pageCache = useRef(new Map());
+
+  const normalizedSearch = search.trim();
+
+  const queryKey = `${refreshKey}::${department}::${normalizedSearch}`;
+
+  const makeParams = useCallback(
+    (targetPage) => {
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: String(EMPLOYEE_PAGE_SIZE),
+      });
+
+      if (department) {
+        params.set("department", department);
+      }
+
+      if (normalizedSearch) {
+        params.set("search", normalizedSearch);
+      }
+
+      return params;
+    },
+    [department, normalizedSearch],
   );
 
+  // Reset pagination whenever the active filters change.
+  useEffect(() => {
+    setPage(1);
+  }, [queryKey]);
+
+  // Load the currently selected page.
+  useEffect(() => {
+    let cancelled = false;
+
+    const currentRequest = ++requestId.current;
+    const cacheKey = `${queryKey}:${page}`;
+
+    setError("");
+    setLoading(!hasLoaded.current);
+    setLoadingMore(false);
+    setIsUpdating(true);
+
+    const cached = pageCache.current.get(cacheKey);
+
+    if (cached && typeof cached.then !== "function") {
+      setData(cached.data);
+      setMeta(cached.meta);
+
+      hasLoaded.current = true;
+      setLoading(false);
+      setIsUpdating(false);
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        let request = pageCache.current.get(cacheKey);
+
+        if (!request || typeof request.then !== "function") {
+          request = api
+            .get(`/employees?${makeParams(page)}`)
+            .then((response) => {
+              const result = {
+                data: response.data?.data ?? [],
+                meta: response.data?.meta ?? {
+                  page,
+                  limit: EMPLOYEE_PAGE_SIZE,
+                  total: 0,
+                  pages: 0,
+                },
+              };
+
+              pageCache.current.set(cacheKey, result);
+
+              return result;
+            });
+
+          pageCache.current.set(cacheKey, request);
+        }
+
+        const result = await request;
+
+        if (cancelled || currentRequest !== requestId.current) {
+          return;
+        }
+
+        setData(result.data);
+        setMeta(result.meta);
+        hasLoaded.current = true;
+      } catch (err) {
+        pageCache.current.delete(cacheKey);
+
+        if (!cancelled && currentRequest === requestId.current) {
+          setError(errorMessage(err));
+        }
+      } finally {
+        if (!cancelled && currentRequest === requestId.current) {
+          setLoading(false);
+          setIsUpdating(false);
+        }
+      }
+    }, normalizedSearch ? 350 : 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [queryKey, page, makeParams, normalizedSearch]);
+
+  // Prefetch the next page silently.
+  useEffect(() => {
+    if (
+      !hasLoaded.current ||
+      loading ||
+      page >= meta.pages
+    ) {
+      return;
+    }
+
+    const nextPage = page + 1;
+    const cacheKey = `${queryKey}:${nextPage}`;
+
+    if (pageCache.current.has(cacheKey)) {
+      return;
+    }
+
+    const currentRequest = requestId.current;
+
+    const request = api
+      .get(`/employees?${makeParams(nextPage)}`)
+      .then((response) => {
+        if (currentRequest !== requestId.current) {
+          return null;
+        }
+
+        const result = {
+          data: response.data?.data ?? [],
+          meta: response.data?.meta ?? {
+            page: nextPage,
+            limit: EMPLOYEE_PAGE_SIZE,
+            total: 0,
+            pages: 0,
+          },
+        };
+
+        pageCache.current.set(cacheKey, result);
+
+        return result;
+      })
+      .catch(() => {
+        pageCache.current.delete(cacheKey);
+        return null;
+      });
+
+    pageCache.current.set(cacheKey, request);
+  }, [
+    queryKey,
+    page,
+    meta.pages,
+    loading,
+    makeParams,
+  ]);
+
+  const goToPage = useCallback(
+    (nextPage) => {
+      if (
+        nextPage < 1 ||
+        nextPage > meta.pages ||
+        nextPage === page
+      ) {
+        return;
+      }
+
+      setPage(nextPage);
+    },
+    [page, meta.pages],
+  );
+
+  const reload = useCallback(() => {
+    setRefreshKey((value) => value + 1);
+  }, []);
+
+  return {
+    data,
+    meta,
+    page,
+    loading,
+    loadingMore,
+    isUpdating,
+    error,
+    goToPage,
+    reload,
+    hasMore: page < meta.pages,
+  };
+}
+
+export default function Employees() {
+  const [department, setDepartment] = useState("");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
   const [editing, setEditing] = useState(null);
 
-  const columns = [
-    {
-      key: "full_name",
-      header: "Employee",
-      nowrap: true,
-      render: (e) => (
-        <div className="flex items-center gap-3">
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-semibold"
-            style={{
-              backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
-              color: "var(--hotel-primary)",
-              borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
-            }}
+  // Debounce search requests.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const staff = usePagedEmployees(
+    department,
+    debouncedSearch,
+  );
+
+  const columns = useMemo(
+    () => [
+      {
+        key: "full_name",
+        header: "Employee",
+        nowrap: true,
+        render: (employee) => (
+          <div className="flex items-center gap-3">
+            <div
+              className="
+                flex h-10 w-10 shrink-0 items-center
+                justify-center rounded-xl border
+                text-sm font-bold
+              "
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+              }}
+            >
+              {employee.full_name?.trim()?.charAt(0)?.toUpperCase() || "—"}
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-(--text-primary)">
+                {employee.full_name}
+              </p>
+
+              <p className="mt-0.5 text-xs text-(--text-secondary)">
+                EMP-{String(employee.display_employee_number).padStart(3, "0")}
+              </p>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "department",
+        header: "Department",
+        render: (employee) => (
+          <span className="text-sm font-medium text-(--text-primary)">
+            {employee.department}
+          </span>
+        ),
+      },
+      {
+        key: "role",
+        header: "Role",
+        render: (employee) => (
+          <span className="text-sm text-(--text-secondary)">
+            {employee.role}
+          </span>
+        ),
+      },
+      {
+        key: "phone",
+        header: "Phone",
+        nowrap: true,
+        render: (employee) => (
+          <span className="text-sm text-(--text-secondary)">
+            {employee.phone || "—"}
+          </span>
+        ),
+      },
+      {
+        key: "joining_date",
+        header: "Joined",
+        nowrap: true,
+        render: (employee) => (
+          <span className="text-sm text-(--text-secondary)">
+            {date(employee.joining_date)}
+          </span>
+        ),
+      },
+      {
+        key: "salary",
+        header: "Salary",
+        align: "right",
+        nowrap: true,
+        render: (employee) => (
+          <span className="text-sm font-semibold tabular-nums text-(--text-primary)">
+            {money(employee.salary)}
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        header: "Status",
+        nowrap: true,
+        render: (employee) => (
+          <Badge status={employee.status} />
+        ),
+      },
+      {
+        key: "actions",
+        header: "",
+        align: "right",
+        nowrap: true,
+        render: (employee) => (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setEditing(employee)}
           >
-            {e.full_name?.trim()?.charAt(0)?.toUpperCase() || "—"}
-          </div>
-          <div className="min-w-0">
-            <p className="font-semibold text-(--text-primary)">
-              {e.full_name}
-            </p>
-            <p className="text-xs text-(--text-secondary)">
-              EMP-{String(e.display_employee_number).padStart(3, "0")}
-            </p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "department",
-      header: "Department",
-      render: (e) => (
-        <span className="text-sm font-medium text-(--text-primary)">
-          {e.department}
-        </span>
-      ),
-    },
-    {
-      key: "role",
-      header: "Role",
-      render: (e) => (
-        <span className="text-sm text-(--text-secondary)">
-          {e.role}
-        </span>
-      ),
-    },
-    {
-      key: "phone",
-      header: "Phone",
-      nowrap: true,
-      render: (e) => (
-        <span className="text-sm text-(--text-secondary)">
-          {e.phone || "—"}
-        </span>
-      ),
-    },
-    {
-      key: "joining_date",
-      header: "Joined",
-      nowrap: true,
-      render: (e) => (
-        <span className="text-sm text-(--text-secondary)">
-          {date(e.joining_date)}
-        </span>
-      ),
-    },
-    {
-      key: "salary",
-      header: "Salary",
-      align: "right",
-      nowrap: true,
-      render: (e) => (
-        <span className="font-semibold tabular-nums text-(--text-primary)">
-          {money(e.salary)}
-        </span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      nowrap: true,
-      render: (e) => <Badge status={e.status} />,
-    },
-    {
-      key: "actions",
-      header: "",
-      align: "right",
-      nowrap: true,
-      render: (e) => (
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => setEditing(e)}
-        >
-          Edit
-        </Button>
-      ),
-    },
-  ];
+            Edit
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const total = staff.meta.total;
+  const start =
+    total === 0 ? 0 : (staff.page - 1) * staff.meta.limit + 1;
+  const end = Math.min(staff.page * staff.meta.limit, total);
 
   return (
     <div className="space-y-6">
-
-      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
+      {/* Page heading */}
+      <div className="
+        relative overflow-hidden rounded-2xl
+        border border-(--border) bg-(--surface)
+        p-5 shadow-(--shadow-card) sm:p-6
+      ">
         <div
-          className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full blur-3xl"
+          className="
+            pointer-events-none absolute -right-12 -top-16
+            h-48 w-48 rounded-full blur-3xl
+          "
           style={{
             background: "var(--hotel-accent)",
             opacity: 0.16,
           }}
         />
 
-        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-4">
+        <div className="
+          relative flex flex-col justify-between
+          gap-5 sm:flex-row sm:items-center
+        ">
+          <div className="flex min-w-0 items-start gap-4">
             <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border"
+              className="
+                flex h-12 w-12 shrink-0 items-center
+                justify-center rounded-2xl border
+              "
               style={{
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
                 color: "var(--hotel-primary)",
-                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
               }}
             >
-              <Users size={23} strokeWidth={1.8} />
+              <Users size={24} strokeWidth={1.8} />
             </div>
 
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-(--hotel-primary)">
+              <p className="
+                text-xs font-semibold uppercase
+                tracking-[0.16em] text-(--hotel-primary)
+              ">
                 Team & Workforce
               </p>
 
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">
+              <h1 className="
+                mt-1 text-2xl font-bold tracking-tight
+                text-(--text-primary) sm:text-[30px]
+              ">
                 Employees
               </h1>
 
-              <p className="mt-1 max-w-xl text-sm leading-6 text-(--text-secondary)">
+              <p className="
+                mt-1 max-w-xl text-[15px] leading-relaxed
+                text-(--text-secondary) sm:text-sm
+              ">
                 Manage your staff, departments, roles, and employment details.
               </p>
             </div>
           </div>
 
           <Button onClick={() => setEditing({})}>
-            <span className="flex items-center gap-2">
-              <Plus className="h-4 w-4" />
+            <span className="flex text-white items-center gap-2">
+              <Plus size={18} strokeWidth={2} />
               Add employee
             </span>
           </Button>
         </div>
       </div>
 
-
+      {/* Staff directory */}
       <Card
         title="Staff directory"
         actions={
           <div className="w-full sm:w-52">
             <Select
               value={department}
-              onChange={(e) => setDepartment(e.target.value)}
+              onChange={(event) => setDepartment(event.target.value)}
               className="w-full"
               aria-label="Filter employees by department"
             >
               <option value="">Every department</option>
-              {DEPARTMENTS.map((d) => (
-                <option key={d}>{d}</option>
+
+              {DEPARTMENTS.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
               ))}
             </Select>
           </div>
         }
       >
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-(--text-secondary)">
-              {department
-                ? `Employees in ${department}`
-                : "All employees across departments"}
-            </p>
+          {/* Search and filter information */}
+          <div className="
+            flex flex-col gap-3
+            sm:flex-row sm:items-center sm:justify-between
+          ">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-(--text-secondary)">
+                {department
+                  ? `Employees in ${department}`
+                  : "All employees across departments"}
+              </p>
 
-            {department && (
-              <button
-                type="button"
-                onClick={() => setDepartment("")}
-                className="text-xs font-semibold text-(--hotel-primary) transition-opacity hover:opacity-75"
-              >
-                Clear filter
-              </button>
-            )}
+              <p className="mt-1 text-xs text-(--text-muted)">
+                {total.toLocaleString("en-IN")} matching employee records
+              </p>
+            </div>
+
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0">
+              <div className="flex w-full items-center gap-2">
+                <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+                  <Search
+                    size={18}
+                    strokeWidth={1.9}
+                    className="
+                      absolute left-3 top-1/2
+                      -translate-y-1/2 text-(--text-muted)
+                    "
+                  />
+
+                  <Input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search name, phone or role..."
+                    aria-label="Search employees"
+                    className="w-full pl-10"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={staff.reload}
+                  disabled={staff.isUpdating}
+                  title="Refresh employee records"
+                  aria-label="Refresh employee records"
+                  className="
+                    inline-flex h-10 w-10 shrink-0 items-center
+                    justify-center rounded-xl border border-(--border)
+                    bg-(--surface-raised) text-(--text-secondary)
+                    transition-all hover:border-(--hotel-primary)
+                    hover:bg-(--surface-muted) hover:text-(--hotel-primary)
+                    disabled:cursor-not-allowed disabled:opacity-50
+                  "
+                >
+                  <RefreshCw
+                    size={19}
+                    strokeWidth={1.9}
+                    className={staff.isUpdating ? "animate-spin" : ""}
+                  />
+                </button>
+              </div>
+
+              {(department || search) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDepartment("");
+                    setSearch("");
+                    setDebouncedSearch("");
+                  }}
+                  className="
+                    self-start text-xs font-semibold
+                    text-(--hotel-primary)
+                    transition-opacity hover:opacity-75
+                  "
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
           </div>
+
+          {staff.isUpdating && !staff.loading && (
+            <div className="
+              flex items-center gap-2 rounded-lg
+              bg-(--surface-muted) px-3 py-2
+              text-xs text-(--text-secondary)
+            ">
+              <LoaderCircle
+                size={15}
+                className="animate-spin text-(--hotel-primary)"
+              />
+              Updating employee records...
+            </div>
+          )}
 
           <ErrorBanner
             message={staff.error}
             onRetry={staff.reload}
           />
 
-          {staff.loading ? (
+          {staff.loading && staff.data.length === 0 ? (
             <Spinner label="Loading employees..." />
-          ) : (
-            <Table
-              columns={columns}
-              rows={staff.data ?? []}
-              keyOf={(e) => e.employee_id}
-              empty={
-                department
-                  ? `Nobody in ${department}.`
-                  : "No employees yet."
-              }
-            />
+          ) : staff.error && staff.data.length === 0 ? null : (
+            <>
+              <Table
+                columns={columns}
+                rows={staff.data}
+                keyOf={(employee) => employee.employee_id}
+                empty={
+                  search
+                    ? "No employees match your search."
+                    : department
+                      ? `Nobody in ${department}.`
+                      : "No employees yet."
+                }
+              />
+
+              {/* Pagination */}
+              {total > 0 && (
+                <div className="
+                  flex flex-col gap-3
+                  border-t border-(--border)
+                  pt-4 sm:flex-row sm:items-center
+                  sm:justify-between
+                ">
+                  <p className="
+                    text-[13px] leading-relaxed
+                    text-(--text-secondary)
+                  ">
+                    Showing{" "}
+                    <span className="font-semibold tabular-nums text-(--text-primary)">
+                      {start}–{end}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-semibold tabular-nums text-(--text-primary)">
+                      {total.toLocaleString("en-IN")}
+                    </span>{" "}
+                    employees
+                  </p>
+
+                  <div className="flex items-center justify-between gap-3 sm:justify-end">
+                    <span className="
+                      text-xs font-medium
+                      text-(--text-muted)
+                    ">
+                      Page {staff.page} of {staff.meta.pages}
+                    </span>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => staff.goToPage(staff.page - 1)}
+                        disabled={staff.page <= 1 || staff.isUpdating}
+                        className="
+                          inline-flex h-9 items-center justify-center
+                          gap-1.5 rounded-xl border border-(--border)
+                          bg-(--surface-raised) px-3
+                          text-xs font-semibold text-(--text-secondary)
+                          transition-all hover:border-(--hotel-primary)
+                          hover:text-(--hotel-primary)
+                          disabled:cursor-not-allowed disabled:opacity-40
+                        "
+                      >
+                        <ChevronLeft size={16} />
+                        Previous
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => staff.goToPage(staff.page + 1)}
+                        disabled={
+                          staff.page >= staff.meta.pages ||
+                          staff.isUpdating
+                        }
+                        className="
+                          inline-flex h-9 items-center justify-center
+                          gap-1.5 rounded-xl border border-(--border)
+                          bg-(--surface-raised) px-3
+                          text-xs font-semibold text-(--text-secondary)
+                          transition-all hover:border-(--hotel-primary)
+                          hover:text-(--hotel-primary)
+                          disabled:cursor-not-allowed disabled:opacity-40
+                        "
+                      >
+                        Next
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
           )}
+
         </div>
       </Card>
 
+      {/* Employee form */}
       {editing && (
         <EmployeeForm
           employee={editing}
@@ -279,22 +753,30 @@ function EmployeeForm({ employee, onClose, onSaved }) {
     status: employee.status ?? "Active",
   });
 
-  const set = (key) => (e) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key) => (event) =>
+    setForm((current) => ({
+      ...current,
+      [key]: event.target.value,
+    }));
 
   async function submit(event) {
     event?.preventDefault();
 
     const body = { ...form };
-    if (body.salary === "") delete body.salary;
 
-    const result = await run((api) =>
+    if (body.salary === "") {
+      delete body.salary;
+    }
+
+    const result = await run((client) =>
       isNew
-        ? api.post("/employees", body)
-        : api.put(`/employees/${employee.employee_id}`, body),
+        ? client.post("/employees", body)
+        : client.put(`/employees/${employee.employee_id}`, body),
     );
 
-    if (result.ok) onSaved();
+    if (result.ok) {
+      onSaved();
+    }
   }
 
   return (
@@ -319,35 +801,32 @@ function EmployeeForm({ employee, onClose, onSaved }) {
 
         {/* Employee details */}
         <div
-  className="rounded-xl border p-4"
-  style={{
-    borderColor: "var(--border)",
-    backgroundColor: "var(--surface-muted)",
-  }}
->
+          className="rounded-xl border p-4"
+          style={{
+            borderColor: "var(--border)",
+            backgroundColor: "var(--surface-muted)",
+          }}
+        >
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
-              <svg
-                className="h-5 w-5"
-                viewBox="0 0 20 20"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M10 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM4 17a6 6 0 0 1 12 0"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+            <div
+              className="flex h-11 w-11 items-center justify-center rounded-xl border"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-primary) 18%, var(--border))",
+              }}
+            >
+              <Users size={22} strokeWidth={1.9} />
             </div>
 
             <div>
               <p className="text-sm font-semibold text-(--text-primary)">
                 Employee information
               </p>
-              <p className="mt-0.5 text-xs text-(--text-secondary)">
+
+              <p className="mt-0.5 text-[13px] text-(--text-secondary)">
                 Basic details and department assignment
               </p>
             </div>
@@ -380,8 +859,10 @@ function EmployeeForm({ employee, onClose, onSaved }) {
               onChange={set("department")}
               required
             >
-              {DEPARTMENTS.map((d) => (
-                <option key={d}>{d}</option>
+              {DEPARTMENTS.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
               ))}
             </Select>
           </Field>
@@ -427,14 +908,14 @@ function EmployeeForm({ employee, onClose, onSaved }) {
             <div className="sm:col-span-2">
               <Field
                 label="Employment status"
-                hint="Staff who leave are set Inactive, never deleted - their work stays attributable."
+                hint="Staff who leave are set Inactive, never deleted. Their work history remains available."
               >
                 <Select
                   value={form.status}
                   onChange={set("status")}
                 >
-                  <option>Active</option>
-                  <option>Inactive</option>
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
                 </Select>
               </Field>
             </div>
@@ -443,24 +924,19 @@ function EmployeeForm({ employee, onClose, onSaved }) {
 
         {/* Deactivation information */}
         {!isNew && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5">
+          <div className="
+    rounded-xl border border-amber-200 bg-amber-50 p-4
+    dark:border-amber-400/25 dark:bg-amber-400/10
+  ">
             <div className="flex items-start gap-2.5">
-              <svg
-                className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
-                viewBox="0 0 20 20"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M10 6v4m0 3h.01M8.3 3.8 2.7 14a1.5 1.5 0 0 0 1.3 2.2h12a1.5 1.5 0 0 0 1.3-2.2L11.7 3.8a2 2 0 0 0-3.4 0Z"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <div className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400">
+                <RefreshCw size={19} />
+              </div>
 
-              <p className="text-xs leading-5 text-amber-800">
+              <p className="
+        text-[13px] leading-relaxed
+        text-amber-800 dark:text-amber-200
+      ">
                 Employees should not be deleted. Set their status to
                 Inactive when they leave. Their previous work records
                 will remain available.
@@ -472,7 +948,7 @@ function EmployeeForm({ employee, onClose, onSaved }) {
         <button
           type="submit"
           className="hidden"
-          aria-hidden
+          aria-hidden="true"
         />
       </form>
     </Modal>
