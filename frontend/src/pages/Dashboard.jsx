@@ -243,7 +243,7 @@ export default function Dashboard() {
   const firstName =
     user?.full_name?.trim()?.split(/\s+/)[0] || "there";
 
-    const capitalizedName = firstName[0].toUpperCase() + firstName.slice(1)
+  const capitalizedName = firstName[0].toUpperCase() + firstName.slice(1)
 
   // Existing occupancy calculation — unchanged.
   const occupancy = stats.data?.total
@@ -336,7 +336,7 @@ export default function Dashboard() {
                 {currentTime}
               </p>
 
-              <p className="mt-1.5 text-[10px] font-medium text-(--text-muted)">
+              <p className="mt-1.5 text-[11px] font-medium text-(--text-muted)">
                 Live clock
               </p>
             </div>
@@ -358,7 +358,7 @@ export default function Dashboard() {
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-50" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                 </span>
-                Dashboard active
+                <span className="text-[11px]">Dashboard active</span>
               </div>
             </div>
           </div>

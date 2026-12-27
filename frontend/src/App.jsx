@@ -18,7 +18,7 @@ import Housekeeping from "./pages/Housekeeping.jsx";
 import Inventory from "./pages/Inventory.jsx";
 import Maintenance from "./pages/Maintenance.jsx";
 import Employees from "./pages/Employees.jsx";
-import Users from "./pages/Users.jsx";
+import UsersScreen from "./pages/Users.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import GuestRoute from "./components/GuestRoute.jsx";
 import Settings from "./pages/Settings.jsx";
@@ -63,7 +63,7 @@ const PAGES = [
   ["/inventory", Inventory],
   ["/maintenance", Maintenance],
   ["/employees", Employees],
-  ["/users", Users],
+  ["/users", UsersScreen],
   ["/settings", Settings],
 ];
 

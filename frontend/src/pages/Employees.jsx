@@ -292,11 +292,11 @@ function usePagedEmployees(department, search = "") {
   };
 }
 
+
 export default function Employees() {
   const [department, setDepartment] = useState("");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-
   const [editing, setEditing] = useState(null);
 
   // Debounce search requests.
@@ -308,10 +308,7 @@ export default function Employees() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const staff = usePagedEmployees(
-    department,
-    debouncedSearch,
-  );
+  const staff = usePagedEmployees(department, debouncedSearch);
 
   const columns = useMemo(
     () => [
@@ -320,30 +317,25 @@ export default function Employees() {
         header: "Employee",
         nowrap: true,
         render: (employee) => (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3.5 py-1">
             <div
-              className="
-                flex h-10 w-10 shrink-0 items-center
-                justify-center rounded-xl border
-                text-sm font-bold
-              "
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-base font-bold"
               style={{
                 backgroundColor:
-                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                  "color-mix(in srgb, var(--hotel-accent) 13%, var(--surface))",
                 color: "var(--hotel-primary)",
                 borderColor:
-                  "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+                  "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
               }}
             >
               {employee.full_name?.trim()?.charAt(0)?.toUpperCase() || "—"}
             </div>
 
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-(--text-primary)">
+              <p className="text-[14px] font-semibold text-(--text-primary)">
                 {employee.full_name}
               </p>
-
-              <p className="mt-0.5 text-xs text-(--text-secondary)">
+              <p className="mt-1 text-[12px] font-medium tracking-wide text-(--text-muted)">
                 EMP-{String(employee.display_employee_number).padStart(3, "0")}
               </p>
             </div>
@@ -354,7 +346,7 @@ export default function Employees() {
         key: "department",
         header: "Department",
         render: (employee) => (
-          <span className="text-sm font-medium text-(--text-primary)">
+          <span className="text-[13px] font-medium text-(--text-primary)">
             {employee.department}
           </span>
         ),
@@ -363,7 +355,7 @@ export default function Employees() {
         key: "role",
         header: "Role",
         render: (employee) => (
-          <span className="text-sm text-(--text-secondary)">
+          <span className="text-[13px] text-(--text-secondary)">
             {employee.role}
           </span>
         ),
@@ -373,7 +365,7 @@ export default function Employees() {
         header: "Phone",
         nowrap: true,
         render: (employee) => (
-          <span className="text-sm text-(--text-secondary)">
+          <span className="text-[13px] text-(--text-secondary)">
             {employee.phone || "—"}
           </span>
         ),
@@ -383,7 +375,7 @@ export default function Employees() {
         header: "Joined",
         nowrap: true,
         render: (employee) => (
-          <span className="text-sm text-(--text-secondary)">
+          <span className="text-[13px] text-(--text-secondary)">
             {date(employee.joining_date)}
           </span>
         ),
@@ -394,7 +386,7 @@ export default function Employees() {
         align: "right",
         nowrap: true,
         render: (employee) => (
-          <span className="text-sm font-semibold tabular-nums text-(--text-primary)">
+          <span className="text-[13px] font-semibold tabular-nums text-(--text-primary)">
             {money(employee.salary)}
           </span>
         ),
@@ -403,9 +395,7 @@ export default function Employees() {
         key: "status",
         header: "Status",
         nowrap: true,
-        render: (employee) => (
-          <Badge status={employee.status} />
-        ),
+        render: (employee) => <Badge status={employee.status} />,
       },
       {
         key: "actions",
@@ -427,88 +417,137 @@ export default function Employees() {
   );
 
   const total = staff.meta.total;
-  const start =
-    total === 0 ? 0 : (staff.page - 1) * staff.meta.limit + 1;
+  const start = total === 0 ? 0 : (staff.page - 1) * staff.meta.limit + 1;
   const end = Math.min(staff.page * staff.meta.limit, total);
 
   return (
-    <div className="space-y-6">
-      {/* Page heading */}
-      <div className="
-        relative overflow-hidden rounded-2xl
+    <div className="employees-page min-w-0 space-y-6 pb-6">
+
+      {/* Premium page heading */}
+      <section className="
+        relative isolate overflow-hidden rounded-2xl
         border border-(--border) bg-(--surface)
-        p-5 shadow-(--shadow-card) sm:p-6
+        p-5 shadow-(--shadow-card)
+        sm:p-6 lg:p-7
       ">
         <div
-          className="
-            pointer-events-none absolute -right-12 -top-16
-            h-48 w-48 rounded-full blur-3xl
-          "
+          className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full blur-3xl"
           style={{
             background: "var(--hotel-accent)",
-            opacity: 0.16,
+            opacity: 0.13,
           }}
         />
 
-        <div className="
-          relative flex flex-col justify-between
-          gap-5 sm:flex-row sm:items-center
-        ">
+        <div
+          className="pointer-events-none absolute -bottom-24 right-1/4 h-44 w-44 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-primary)",
+            opacity: 0.07,
+          }}
+        />
+
+        <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
           <div className="flex min-w-0 items-start gap-4">
             <div
-              className="
-                flex h-12 w-12 shrink-0 items-center
-                justify-center rounded-2xl border
-              "
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border shadow-sm"
               style={{
-                backgroundColor:
-                  "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
+                background:
+                  "linear-gradient(145deg, color-mix(in srgb, var(--hotel-accent) 17%, var(--surface)), color-mix(in srgb, var(--hotel-primary) 7%, var(--surface)))",
                 color: "var(--hotel-primary)",
                 borderColor:
-                  "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+                  "color-mix(in srgb, var(--hotel-primary) 20%, var(--border))",
               }}
             >
-              <Users size={24} strokeWidth={1.8} />
+              <Users size={27} strokeWidth={1.8} />
             </div>
 
             <div className="min-w-0">
-              <p className="
-                text-xs font-semibold uppercase
-                tracking-[0.16em] text-(--hotel-primary)
-              ">
-                Team & Workforce
-              </p>
+              <div className="mb-2 flex items-center gap-2">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ background: "var(--hotel-primary)" }}
+                />
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-(--hotel-primary)">
+                  Team & Workforce
+                </p>
+              </div>
 
-              <h1 className="
-                mt-1 text-2xl font-bold tracking-tight
-                text-(--text-primary) sm:text-[30px]
-              ">
+              <h1 className="text-2xl font-bold tracking-tight text-(--text-primary) sm:text-[30px]">
                 Employees
               </h1>
 
-              <p className="
-                mt-1 max-w-xl text-[15px] leading-relaxed
-                text-(--text-secondary) sm:text-sm
-              ">
-                Manage your staff, departments, roles, and employment details.
+              <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-(--text-secondary) sm:text-[15px]">
+                Manage your staff, departments, roles and employment details
+                from one place.
               </p>
             </div>
           </div>
 
-          <Button onClick={() => setEditing({})}>
-            <span className="flex text-white items-center gap-2">
-              <Plus size={18} strokeWidth={2} />
-              Add employee
-            </span>
-          </Button>
+          <div className="flex shrink-0 items-center">
+            <Button onClick={() => setEditing({})}>
+              <span className="flex items-center gap-2 text-white">
+                <Plus size={19} strokeWidth={2.2} />
+                Add employee
+              </span>
+            </Button>
+          </div>
         </div>
-      </div>
+
+        {/* Directory summary */}
+        <div className="relative mt-6 grid grid-cols-2 gap-3 border-t border-(--border) pt-5 sm:max-w-md">
+          <div className="rounded-xl border border-(--border) bg-(--surface-muted) px-4 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-(--text-muted)">
+              Total records
+            </p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-(--text-primary)">
+              {total.toLocaleString("en-IN")}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-(--border) bg-(--surface-muted) px-4 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-(--text-muted)">
+              Current page
+            </p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-(--text-primary)">
+              {staff.page}
+              <span className="ml-1 text-sm font-medium text-(--text-muted)">
+                / {staff.meta.pages}
+              </span>
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* Staff directory */}
-      <Card
-        title="Staff directory"
-        actions={
-          <div className="w-full sm:w-52">
+      <section className="hms-card min-w-0 overflow-hidden">
+
+        {/* Directory header */}
+        <div className="flex flex-col gap-4 border-b border-(--border) p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                color: "var(--hotel-primary)",
+                borderColor:
+                  "color-mix(in srgb, var(--hotel-primary) 17%, var(--border))",
+              }}
+            >
+              <Users size={21} strokeWidth={1.8} />
+            </div>
+
+            <div>
+              <h2 className="text-[16px] font-bold text-(--text-primary)">
+                Staff directory
+              </h2>
+              <p className="mt-0.5 text-[12px] text-(--text-muted)">
+                View and manage your hotel workforce
+              </p>
+            </div>
+          </div>
+
+          <div className="w-full sm:w-56">
             <Select
               value={department}
               onChange={(event) => setDepartment(event.target.value)}
@@ -516,7 +555,6 @@ export default function Employees() {
               aria-label="Filter employees by department"
             >
               <option value="">Every department</option>
-
               {DEPARTMENTS.map((item) => (
                 <option key={item} value={item}>
                   {item}
@@ -524,36 +562,30 @@ export default function Employees() {
               ))}
             </Select>
           </div>
-        }
-      >
-        <div className="space-y-4">
-          {/* Search and filter information */}
-          <div className="
-            flex flex-col gap-3
-            sm:flex-row sm:items-center sm:justify-between
-          ">
+        </div>
+
+        <div className="space-y-4 p-4 sm:p-5">
+
+          {/* Search and controls */}
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-(--text-secondary)">
+              <p className="text-[14px] font-semibold text-(--text-primary)">
                 {department
                   ? `Employees in ${department}`
                   : "All employees across departments"}
               </p>
-
-              <p className="mt-1 text-xs text-(--text-muted)">
+              <p className="mt-1 text-[12px] text-(--text-muted)">
                 {total.toLocaleString("en-IN")} matching employee records
               </p>
             </div>
 
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0">
               <div className="flex w-full items-center gap-2">
-                <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+                <div className="relative min-w-0 flex-1 sm:w-80 sm:flex-none">
                   <Search
                     size={18}
                     strokeWidth={1.9}
-                    className="
-                      absolute left-3 top-1/2
-                      -translate-y-1/2 text-(--text-muted)
-                    "
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-(--text-muted)"
                   />
 
                   <Input
@@ -572,18 +604,19 @@ export default function Employees() {
                   title="Refresh employee records"
                   aria-label="Refresh employee records"
                   className="
-                    inline-flex h-10 w-10 shrink-0 items-center
-                    justify-center rounded-xl border border-(--border)
-                    bg-(--surface-raised) text-(--text-secondary)
-                    transition-all hover:border-(--hotel-primary)
-                    hover:bg-(--surface-muted) hover:text-(--hotel-primary)
+                    h-10 w-10 shrink-0 rounded-xl border
+                    border-(--border) bg-(--surface-raised)
+                    text-(--text-secondary) transition-all
+                    hover:border-(--hotel-primary)
+                    hover:bg-(--surface-muted)
+                    hover:text-(--hotel-primary)
                     disabled:cursor-not-allowed disabled:opacity-50
                   "
                 >
                   <RefreshCw
-                    size={19}
+                    size={18}
                     strokeWidth={1.9}
-                    className={staff.isUpdating ? "animate-spin" : ""}
+                    className={staff.isUpdating ? "mx-auto animate-spin" : "mx-auto"}
                   />
                 </button>
               </div>
@@ -596,11 +629,7 @@ export default function Employees() {
                     setSearch("");
                     setDebouncedSearch("");
                   }}
-                  className="
-                    self-start text-xs font-semibold
-                    text-(--hotel-primary)
-                    transition-opacity hover:opacity-75
-                  "
+                  className="self-start text-[12px] font-semibold text-(--hotel-primary) transition-opacity hover:opacity-70"
                 >
                   Clear filters
                 </button>
@@ -608,14 +637,11 @@ export default function Employees() {
             </div>
           </div>
 
+          {/* Updating indicator */}
           {staff.isUpdating && !staff.loading && (
-            <div className="
-              flex items-center gap-2 rounded-lg
-              bg-(--surface-muted) px-3 py-2
-              text-xs text-(--text-secondary)
-            ">
+            <div className="flex items-center gap-2 rounded-xl border border-(--border) bg-(--surface-muted) px-3.5 py-2.5 text-[12px] text-(--text-secondary)">
               <LoaderCircle
-                size={15}
+                size={16}
                 className="animate-spin text-(--hotel-primary)"
               />
               Updating employee records...
@@ -627,51 +653,45 @@ export default function Employees() {
             onRetry={staff.reload}
           />
 
+          {/* Employee table */}
           {staff.loading && staff.data.length === 0 ? (
-            <Spinner label="Loading employees..." />
+            <div className="flex min-h-52 items-center justify-center rounded-xl border border-(--border) bg-(--surface-muted)">
+              <Spinner label="Loading employees..." />
+            </div>
           ) : staff.error && staff.data.length === 0 ? null : (
             <>
-              <Table
-                columns={columns}
-                rows={staff.data}
-                keyOf={(employee) => employee.employee_id}
-                empty={
-                  search
-                    ? "No employees match your search."
-                    : department
-                      ? `Nobody in ${department}.`
-                      : "No employees yet."
-                }
-              />
+              <div className="min-w-0 overflow-hidden rounded-xl border border-(--border)">
+                <Table
+                  columns={columns}
+                  rows={staff.data}
+                  keyOf={(employee) => employee.employee_id}
+                  empty={
+                    search
+                      ? "No employees match your search."
+                      : department
+                        ? `Nobody in ${department}.`
+                        : "No employees yet."
+                  }
+                />
+              </div>
 
               {/* Pagination */}
               {total > 0 && (
-                <div className="
-                  flex flex-col gap-3
-                  border-t border-(--border)
-                  pt-4 sm:flex-row sm:items-center
-                  sm:justify-between
-                ">
-                  <p className="
-                    text-[13px] leading-relaxed
-                    text-(--text-secondary)
-                  ">
+                <div className="flex flex-col gap-3 border-t border-(--border) pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-[13px] text-(--text-secondary)">
                     Showing{" "}
-                    <span className="font-semibold tabular-nums text-(--text-primary)">
+                    <span className="font-bold tabular-nums text-(--text-primary)">
                       {start}–{end}
                     </span>{" "}
                     of{" "}
-                    <span className="font-semibold tabular-nums text-(--text-primary)">
+                    <span className="font-bold tabular-nums text-(--text-primary)">
                       {total.toLocaleString("en-IN")}
                     </span>{" "}
                     employees
                   </p>
 
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
-                    <span className="
-                      text-xs font-medium
-                      text-(--text-muted)
-                    ">
+                    <span className="text-[12px] font-medium text-(--text-muted)">
                       Page {staff.page} of {staff.meta.pages}
                     </span>
 
@@ -682,9 +702,9 @@ export default function Employees() {
                         disabled={staff.page <= 1 || staff.isUpdating}
                         className="
                           inline-flex h-9 items-center justify-center
-                          gap-1.5 rounded-xl border border-(--border)
+                          gap-1.5 rounded-lg border border-(--border)
                           bg-(--surface-raised) px-3
-                          text-xs font-semibold text-(--text-secondary)
+                          text-[12px] font-semibold text-(--text-secondary)
                           transition-all hover:border-(--hotel-primary)
                           hover:text-(--hotel-primary)
                           disabled:cursor-not-allowed disabled:opacity-40
@@ -703,9 +723,9 @@ export default function Employees() {
                         }
                         className="
                           inline-flex h-9 items-center justify-center
-                          gap-1.5 rounded-xl border border-(--border)
+                          gap-1.5 rounded-lg border border-(--border)
                           bg-(--surface-raised) px-3
-                          text-xs font-semibold text-(--text-secondary)
+                          text-[12px] font-semibold text-(--text-secondary)
                           transition-all hover:border-(--hotel-primary)
                           hover:text-(--hotel-primary)
                           disabled:cursor-not-allowed disabled:opacity-40
@@ -720,9 +740,8 @@ export default function Employees() {
               )}
             </>
           )}
-
         </div>
-      </Card>
+      </section>
 
       {/* Employee form */}
       {editing && (
@@ -789,7 +808,6 @@ function EmployeeForm({ employee, onClose, onSaved }) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-
           <Button onClick={submit} disabled={busy}>
             {busy ? "Saving..." : "Save employee"}
           </Button>
@@ -797,159 +815,169 @@ function EmployeeForm({ employee, onClose, onSaved }) {
       }
     >
       <form onSubmit={submit} className="space-y-5">
+
         <ErrorBanner message={error} />
 
-        {/* Employee details */}
+        {/* Form introduction */}
         <div
-          className="rounded-xl border p-4"
+          className="relative overflow-hidden rounded-xl border p-4"
           style={{
-            borderColor: "var(--border)",
-            backgroundColor: "var(--surface-muted)",
+            borderColor:
+              "color-mix(in srgb, var(--hotel-primary) 20%, var(--border))",
+            background:
+              "linear-gradient(120deg, color-mix(in srgb, var(--hotel-primary) 9%, var(--surface)), color-mix(in srgb, var(--hotel-accent) 5%, var(--surface)))",
           }}
         >
           <div className="flex items-center gap-3">
             <div
-              className="flex h-11 w-11 items-center justify-center rounded-xl border"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border"
               style={{
-                backgroundColor:
-                  "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+                backgroundColor: "var(--surface-raised)",
                 color: "var(--hotel-primary)",
-                borderColor:
-                  "color-mix(in srgb, var(--hotel-primary) 18%, var(--border))",
+                borderColor: "var(--border)",
               }}
             >
               <Users size={22} strokeWidth={1.9} />
             </div>
 
-            <div>
-              <p className="text-sm font-semibold text-(--text-primary)">
-                Employee information
+            <div className="min-w-0">
+              <p className="text-[14px] font-bold text-(--text-primary)">
+                {isNew ? "New employee details" : "Employee information"}
               </p>
-
-              <p className="mt-0.5 text-[13px] text-(--text-secondary)">
-                Basic details and department assignment
+              <p className="mt-0.5 text-[12px] text-(--text-secondary)">
+                {isNew
+                  ? "Add a new member to your hotel workforce."
+                  : "Update employee details and employment status."}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Full name" required>
-            <Input
-              value={form.full_name}
-              onChange={set("full_name")}
-              required
-              maxLength={100}
-              placeholder="Enter full name"
+        {/* Employee fields */}
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <span
+              className="h-5 w-1 rounded-full"
+              style={{ background: "var(--hotel-primary)" }}
             />
-          </Field>
+            <h3 className="text-[14px] font-bold text-(--text-primary)">
+              Personal & employment details
+            </h3>
+          </div>
 
-          <Field label="Phone" required>
-            <Input
-              value={form.phone}
-              onChange={set("phone")}
-              required
-              placeholder="Enter phone number"
-            />
-          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Full name" required>
+              <Input
+                value={form.full_name}
+                onChange={set("full_name")}
+                required
+                maxLength={100}
+                placeholder="Enter full name"
+              />
+            </Field>
 
-          <Field label="Department" required>
-            <Select
-              value={form.department}
-              onChange={set("department")}
-              required
-            >
-              {DEPARTMENTS.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </Select>
-          </Field>
+            <Field label="Phone" required>
+              <Input
+                value={form.phone}
+                onChange={set("phone")}
+                required
+                placeholder="Enter phone number"
+              />
+            </Field>
 
-          <Field
-            label="Role"
-            required
-            hint="Cleaner, Front Desk, Chef..."
-          >
-            <Input
-              value={form.role}
-              onChange={set("role")}
-              required
-              maxLength={50}
-              placeholder="Enter job role"
-            />
-          </Field>
-
-          <Field label="Joining date" required>
-            <Input
-              type="date"
-              value={form.joining_date}
-              onChange={set("joining_date")}
-              required
-            />
-          </Field>
-
-          <Field
-            label="Salary"
-            hint="Leave blank if not applicable."
-          >
-            <Input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.salary}
-              onChange={set("salary")}
-              placeholder="Enter salary"
-            />
-          </Field>
-
-          {!isNew && (
-            <div className="sm:col-span-2">
-              <Field
-                label="Employment status"
-                hint="Staff who leave are set Inactive, never deleted. Their work history remains available."
+            <Field label="Department" required>
+              <Select
+                value={form.department}
+                onChange={set("department")}
+                required
               >
-                <Select
-                  value={form.status}
-                  onChange={set("status")}
+                {DEPARTMENTS.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Role" required hint="Cleaner, Front Desk, Chef...">
+              <Input
+                value={form.role}
+                onChange={set("role")}
+                required
+                maxLength={50}
+                placeholder="Enter job role"
+              />
+            </Field>
+
+            <Field label="Joining date" required>
+              <Input
+                type="date"
+                value={form.joining_date}
+                onChange={set("joining_date")}
+                required
+              />
+            </Field>
+
+            <Field label="Salary" hint="Leave blank if not applicable.">
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.salary}
+                onChange={set("salary")}
+                placeholder="Enter salary"
+              />
+            </Field>
+
+            {!isNew && (
+              <div className="sm:col-span-2">
+                <Field
+                  label="Employment status"
+                  hint="Staff who leave are set Inactive, never deleted. Their work history remains available."
                 >
-                  <option value="Active">Active</option>
-                  <option value="Inactive">Inactive</option>
-                </Select>
-              </Field>
-            </div>
-          )}
+                  <Select
+                    value={form.status}
+                    onChange={set("status")}
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </Select>
+                </Field>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Deactivation information */}
         {!isNew && (
-          <div className="
-    rounded-xl border border-amber-200 bg-amber-50 p-4
-    dark:border-amber-400/25 dark:bg-amber-400/10
-  ">
-            <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400">
-                <RefreshCw size={19} />
-              </div>
+          <div
+            className="flex items-start gap-3 rounded-xl border p-4"
+            style={{
+              borderColor: "color-mix(in srgb, #d97706 28%, var(--border))",
+              background: "color-mix(in srgb, #d97706 9%, var(--surface))",
+            }}
+          >
+            <div
+              className="mt-0.5 shrink-0"
+              style={{ color: "#d97706" }}
+            >
+              <RefreshCw size={19} />
+            </div>
 
-              <p className="
-        text-[13px] leading-relaxed
-        text-amber-800 dark:text-amber-200
-      ">
-                Employees should not be deleted. Set their status to
-                Inactive when they leave. Their previous work records
-                will remain available.
+            <div>
+              <p className="text-[13px] font-semibold text-(--text-primary)">
+                Employee record protection
+              </p>
+              <p className="mt-1 text-[13px] leading-relaxed text-(--text-secondary)">
+                Employees should not be deleted. Set their status to Inactive
+                when they leave. Their previous work records will remain
+                available.
               </p>
             </div>
           </div>
         )}
 
-        <button
-          type="submit"
-          className="hidden"
-          aria-hidden="true"
-        />
+        <button type="submit" className="hidden" aria-hidden="true" />
       </form>
     </Modal>
   );

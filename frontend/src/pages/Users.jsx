@@ -1,14 +1,12 @@
-
 /**
- * §26  User accounts.
+ * §26 User accounts.
  *
  * Managers can SEE accounts; only an Admin can change a role or disable one.
  * That split is enforced by the server - this screen simply does not offer the
  * buttons, so nobody discovers the rule by being refused.
  *
  * Two guards worth knowing about, both server-side: you cannot change your own
- * role, and the last active Admin cannot be demoted or disabled. Otherwise a
- * single click could leave a hotel with nobody able to administer it.
+ * role, and the last active Admin cannot be demoted or disabled.
  */
 import { useState } from "react";
 import { useResource, useMutation } from "../hooks/useResource.js";
@@ -16,6 +14,7 @@ import { useAuth } from "../context/useAuth.js";
 import { dateTime } from "../lib/format.js";
 import Spinner from "../components/Spinner.jsx";
 import ErrorBanner from "../components/ErrorBanner.jsx";
+
 import {
   Badge,
   Button,
@@ -27,7 +26,20 @@ import {
   Table,
 } from "../components/ui.jsx";
 
-import { ShieldCheck, Plus, Mail, ShieldAlert } from "lucide-react";
+import {
+  ShieldCheck,
+  Plus,
+  Mail,
+  ShieldAlert,
+  Users,
+  UserCheck,
+  UserRound,
+  Pencil,
+  LockKeyhole,
+  UserPlus,
+  Clock3,
+  Shield,
+} from "lucide-react";
 
 const ROLES = [
   "Admin",
@@ -38,7 +50,61 @@ const ROLES = [
   "Accountant",
 ];
 
-export default function Users() {
+function BrandIcon({ children, size = "h-11 w-11" }) {
+  return (
+    <div
+      className={`flex ${size} shrink-0 items-center justify-center rounded-xl border`}
+      style={{
+        backgroundColor:
+          "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
+        color: "var(--hotel-primary)",
+        borderColor:
+          "color-mix(in srgb, var(--hotel-primary) 16%, var(--border))",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function OverviewCard({
+  title,
+  value,
+  description,
+  icon,
+  loading,
+  variant = "brand",
+}) {
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[15px] font-medium text-(--text-secondary)">
+            {title}
+          </p>
+
+          <p className="mt-2 text-[30px] font-bold leading-none tracking-tight text-(--text-primary) tabular-nums">
+            {loading ? "—" : value}
+          </p>
+
+          <p className="mt-2 text-[13px] text-(--text-muted)">
+            {description}
+          </p>
+        </div>
+
+        {variant === "success" ? (
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400">
+            {icon}
+          </div>
+        ) : (
+          <BrandIcon size="h-12 w-12">{icon}</BrandIcon>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+export default function UsersScreen() {
   const { user, role } = useAuth();
   const isAdmin = role === "Admin";
 
@@ -47,31 +113,39 @@ export default function Users() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
 
+  const accounts = users.data ?? [];
+  const activeAccounts = accounts.filter(
+    (u) => u.status === "Active",
+  ).length;
+
   const columns = [
     {
       key: "full_name",
       header: "Name",
       nowrap: true,
       render: (u) => (
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-3">
           <span
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-semibold"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-[15px] font-bold"
             style={{
-              backgroundColor: "color-mix(in srgb, var(--hotel-accent) 13%, var(--surface))",
+              backgroundColor:
+                "color-mix(in srgb, var(--hotel-accent) 13%, var(--surface))",
               color: "var(--hotel-primary)",
-              borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
+              borderColor:
+                "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
             }}
           >
             {u.full_name?.charAt(0)?.toUpperCase() || "U"}
           </span>
 
           <span className="min-w-0">
-            <span className="block font-medium text-(--text-primary)">
+            <span className="block font-semibold text-[15px] text-(--text-primary)">
               {u.full_name}
             </span>
 
             {u.user_id === user.user_id && (
-              <span className="mt-0.5 block text-xs text-(--text-secondary)">
+              <span className="mt-1 inline-flex items-center gap-1 text-[13px] font-medium text-(--hotel-primary)">
+                <UserCheck size={13} />
                 Your account
               </span>
             )}
@@ -84,7 +158,9 @@ export default function Users() {
       header: "Email",
       nowrap: true,
       render: (u) => (
-        <span className="text-(--text-secondary)">{u.email}</span>
+        <span className="text-[14px] text-(--text-secondary)">
+          {u.email}
+        </span>
       ),
     },
     {
@@ -102,7 +178,8 @@ export default function Users() {
       header: "Last signed in",
       nowrap: true,
       render: (u) => (
-        <span className="text-sm text-(--text-secondary)">
+        <span className="inline-flex items-center gap-2 text-[14px] text-(--text-secondary)">
+          <Clock3 size={15} className="shrink-0 text-(--text-muted)" />
           {dateTime(u.last_login_at)}
         </span>
       ),
@@ -119,7 +196,10 @@ export default function Users() {
             variant="ghost"
             onClick={() => setEditing(u)}
           >
-            Edit
+            <span className="flex items-center gap-1.5">
+              <Pencil size={14} />
+              Edit
+            </span>
           </Button>
         ) : null,
     },
@@ -128,178 +208,165 @@ export default function Users() {
   return (
     <div className="space-y-6">
 
-      <div className="relative overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
+      {/* Page header */}
+      <section className="relative isolate overflow-hidden rounded-2xl border border-(--border) bg-(--surface) p-5 shadow-(--shadow-card) sm:p-6">
         <div
-          className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full blur-3xl"
-          style={{ background: "var(--hotel-accent)", opacity: 0.16 }}
+          className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-accent)",
+            opacity: 0.16,
+          }}
+        />
+
+        <div
+          className="pointer-events-none absolute -bottom-24 right-1/4 h-44 w-44 rounded-full blur-3xl"
+          style={{
+            background: "var(--hotel-primary)",
+            opacity: 0.07,
+          }}
         />
 
         <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-4">
-            <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border"
-              style={{
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 14%, var(--surface))",
-                color: "var(--hotel-primary)",
-                borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
-              }}
-            >
-              <ShieldCheck className="h-7 w-7" />
-            </div>
+          <div className="flex min-w-0 items-start gap-4">
+            <BrandIcon size="h-14 w-14 rounded-2xl">
+              <ShieldCheck size={27} strokeWidth={1.8} />
+            </BrandIcon>
 
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-(--text-secondary)">
-                Access & Security
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[13px] font-bold uppercase tracking-[0.16em] text-(--text-secondary)">
+                  Access & Security
+                </p>
 
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--text-primary)">
+                <span
+                  className="rounded-full border px-2.5 py-1 text-[11px] font-semibold"
+                  style={{
+                    color: "var(--hotel-primary)",
+                    borderColor:
+                      "color-mix(in srgb, var(--hotel-primary) 22%, var(--border))",
+                    backgroundColor:
+                      "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
+                  }}
+                >
+                  USER MANAGEMENT
+                </span>
+              </div>
+
+              <h1 className="mt-1.5 text-[28px] font-bold leading-tight tracking-tight text-(--text-primary) sm:text-[32px]">
                 User accounts
               </h1>
 
-              <p className="mt-1 max-w-xl text-sm sm:text-[15px] leading-6 text-(--text-secondary)">
-                Manage who can sign in and what they are allowed to do.
+              <p className="mt-2 max-w-xl text-[15px] leading-6 text-(--text-secondary)">
+                Manage team access, account roles and security permissions
+                from one place.
               </p>
             </div>
           </div>
 
           {isAdmin && (
-            <Button onClick={() => setCreating(true)}>
-              <span className="flex items-center text-white gap-2">
-                <Plus className="h-4 w-4" />
-                Add account
-              </span>
-            </Button>
+            <div className="shrink-0">
+              <Button onClick={() => setCreating(true)}>
+                <span className="flex items-center gap-2 text-white">
+                  <Plus size={17} strokeWidth={2.2} />
+                  Add account
+                </span>
+              </Button>
+            </div>
           )}
         </div>
-      </div>
-
+      </section>
 
       {/* Account overview */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card>
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-11 w-11 items-center justify-center rounded-xl border"
-              style={{
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 12%, var(--surface))",
-                color: "var(--hotel-primary)",
-                borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
-              }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                className="h-5 w-5"
-                aria-hidden="true"
-              >
-                <path
-                  d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m16 0v-2a4 4 0 0 0-3-3.87M14 3.13a4 4 0 0 1 0 7.75M14 11H8a4 4 0 1 1 0-8h4a4 4 0 0 1 2 7.46"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
+      <section className="grid gap-4 sm:grid-cols-2">
+        <OverviewCard
+          title="Total accounts"
+          value={accounts.length}
+          description="All registered team members"
+          loading={users.loading}
+          icon={<Users size={23} strokeWidth={1.8} />}
+        />
 
-            <div>
-              <p className="text-sm text-(--text-secondary)">Total accounts</p>
-              <p className="text-2xl font-semibold tracking-tight text-(--text-primary)">
-                {users.loading ? "—" : (users.data ?? []).length}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                className="h-5 w-5"
-                aria-hidden="true"
-              >
-                <path
-                  d="M20 7 10 17l-5-5"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                />
-              </svg>
-            </div>
-
-            <div>
-              <p className="text-sm text-(--text-secondary)">Active accounts</p>
-              <p className="text-2xl font-semibold tracking-tight text-(--text-primary)">
-                {users.loading
-                  ? "—"
-                  : (users.data ?? []).filter((u) => u.status === "Active").length}
-              </p>
-            </div>
-          </div>
-        </Card>
-      </div>
+        <OverviewCard
+          title="Active accounts"
+          value={activeAccounts}
+          description="Accounts currently enabled"
+          loading={users.loading}
+          variant="success"
+          icon={<UserCheck size={23} strokeWidth={1.8} />}
+        />
+      </section>
 
       {/* Accounts table */}
       <Card
-        title="Accounts"
-        subtitle="All registered users and their access permissions."
+        title="Team accounts"
+        subtitle="View registered users, their assigned roles and account status."
       >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <BrandIcon size="h-9 w-9 rounded-lg">
+              <UserRound size={18} />
+            </BrandIcon>
+
+            <div>
+              <p className="text-[14px] font-semibold text-(--text-primary)">
+                Registered members
+              </p>
+              <p className="text-[12px] text-(--text-muted)">
+                {users.loading
+                  ? "Loading account records..."
+                  : `${accounts.length} account${accounts.length === 1 ? "" : "s"} found`}
+              </p>
+            </div>
+          </div>
+
+          {isAdmin && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[12px] font-medium text-(--text-secondary)">
+              <Shield size={13} />
+              Admin controls enabled
+            </span>
+          )}
+        </div>
+
         <ErrorBanner
           message={users.error}
           onRetry={users.reload}
         />
 
         {users.loading ? (
-          <div className="flex min-h-48 items-center justify-center">
+          <div className="flex min-h-52 items-center justify-center">
             <Spinner label="Loading accounts..." />
           </div>
         ) : (
           <Table
             columns={columns}
-            rows={users.data ?? []}
+            rows={accounts}
             keyOf={(u) => u.user_id}
-            empty="No accounts."
+            empty="No accounts found."
           />
         )}
       </Card>
 
+      {/* Manager access information */}
       {!isAdmin && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-          <span className="mt-0.5 text-amber-600" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="h-5 w-5"
-            >
-              <path
-                d="M12 9v4m0 4h.01M10.3 3.86 2.6 17.2A2 2 0 0 0 4.33 20h15.34a2 2 0 0 0 1.73-2.8L13.7 3.86a2 2 0 0 0-3.4 0Z"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-400/25 dark:bg-amber-400/10">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-400/10 dark:text-amber-400">
+            <LockKeyhole size={18} />
+          </div>
 
           <div>
-            <p className="text-sm font-semibold text-amber-900">
+            <p className="text-[15px] font-semibold text-amber-900 dark:text-amber-300">
               Admin access required
             </p>
-            <p className="mt-1 text-sm text-amber-800">
-              Only an Admin can create accounts or change user roles and status.
+
+            <p className="mt-1 text-[13px] leading-5 text-amber-800 dark:text-amber-200">
+              You can view all registered accounts, but only an Admin can
+              create accounts or change user roles and status.
             </p>
           </div>
         </div>
       )}
 
+      {/* Create account modal */}
       {creating && (
         <CreateForm
           onClose={() => setCreating(false)}
@@ -310,6 +377,7 @@ export default function Users() {
         />
       )}
 
+      {/* Edit account modal */}
       {editing && (
         <EditForm
           account={editing}
@@ -324,6 +392,10 @@ export default function Users() {
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Create account                                                             */
+/* -------------------------------------------------------------------------- */
 
 function CreateForm({ onClose, onSaved }) {
   const { run, busy, error } = useMutation();
@@ -371,82 +443,97 @@ function CreateForm({ onClose, onSaved }) {
       <form onSubmit={submit} className="space-y-5">
         <ErrorBanner message={error} />
 
+        {/* Modal introduction */}
         <div
-          className="rounded-xl border p-4"
+          className="relative overflow-hidden rounded-xl border p-4"
           style={{
-            borderColor: "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
-            backgroundColor: "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
+            borderColor:
+              "color-mix(in srgb, var(--hotel-accent) 28%, var(--border))",
+            backgroundColor:
+              "color-mix(in srgb, var(--hotel-accent) 9%, var(--surface))",
           }}
         >
-          <p className="text-[15px] font-semibold text-(--hotel-primary)">
-            New user details
-          </p>
-          <p className="mt-1 text-[13px] leading-5 text-(--text-secondary)">
-            Create login credentials and assign the appropriate access role.
-          </p>
+          <div className="flex items-start gap-3">
+            <BrandIcon size="h-10 w-10 rounded-lg">
+              <UserPlus size={19} />
+            </BrandIcon>
+
+            <div className="min-w-0">
+              <p className="text-base font-semibold text-(--hotel-primary)">
+                New user details
+              </p>
+
+              <p className="mt-1 text-[13px] leading-5 text-(--text-secondary)">
+                Create login credentials and assign the appropriate access
+                role to this team member.
+              </p>
+            </div>
+          </div>
         </div>
 
-        <Field label="Full name" required>
-          <Input
-            value={form.full_name}
-            onChange={set("full_name")}
-            required
-            maxLength={100}
-            placeholder="Enter full name"
-          />
-        </Field>
+        <div className="space-y-4">
+          <Field label="Full name" required>
+            <Input
+              value={form.full_name}
+              onChange={set("full_name")}
+              required
+              maxLength={100}
+              placeholder="Enter full name"
+            />
+          </Field>
 
-        <Field
-          label="Email"
-          required
-          hint="This is what they sign in with."
-        >
-          <Input
-            type="email"
-            value={form.email}
-            onChange={set("email")}
+          <Field
+            label="Email"
             required
-            placeholder="name@example.com"
-          />
-        </Field>
-
-        <Field
-          label="Password"
-          required
-          hint="At least 8 characters. Length does more for security than symbols do."
-          error={
-            form.password && form.password.length < 8
-              ? "Too short. Use at least 8 characters."
-              : undefined
-          }
-        >
-          <Input
-            type="password"
-            value={form.password}
-            onChange={set("password")}
-            required
-            minLength={8}
-            autoComplete="new-password"
-            placeholder="Create a password"
-          />
-        </Field>
-
-        <Field
-          label="Role"
-          required
-          hint="The role determines which parts of HMS this user can access."
-        >
-          <Select
-            value={form.role}
-            onChange={set("role")}
+            hint="This is what they sign in with."
           >
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </Select>
-        </Field>
+            <Input
+              type="email"
+              value={form.email}
+              onChange={set("email")}
+              required
+              placeholder="name@example.com"
+            />
+          </Field>
+
+          <Field
+            label="Password"
+            required
+            hint="At least 8 characters. Length does more for security than symbols do."
+            error={
+              form.password && form.password.length < 8
+                ? "Too short. Use at least 8 characters."
+                : undefined
+            }
+          >
+            <Input
+              type="password"
+              value={form.password}
+              onChange={set("password")}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              placeholder="Create a password"
+            />
+          </Field>
+
+          <Field
+            label="Role"
+            required
+            hint="The role determines which parts of HMS this user can access."
+          >
+            <Select
+              value={form.role}
+              onChange={set("role")}
+            >
+              {ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
 
         <button
           type="submit"
@@ -457,6 +544,10 @@ function CreateForm({ onClose, onSaved }) {
     </Modal>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Edit account                                                               */
+/* -------------------------------------------------------------------------- */
 
 function EditForm({ account, isSelf, onClose, onSaved }) {
   const { run, busy, error } = useMutation();
@@ -484,7 +575,6 @@ function EditForm({ account, isSelf, onClose, onSaved }) {
   }
 
   return (
-
     <Modal
       open
       title="Edit user account"
@@ -507,30 +597,23 @@ function EditForm({ account, isSelf, onClose, onSaved }) {
       <div className="space-y-5">
         <ErrorBanner message={error} />
 
-        {/* Account email */}
+        {/* Account identity */}
         <div className="rounded-2xl border border-(--border) bg-(--surface-muted) p-4">
-          <div className="flex items-start gap-3">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
-              style={{
-                backgroundColor: "color-mix(in srgb, var(--hotel-accent) 13%, var(--surface))",
-                color: "var(--hotel-primary)",
-                borderColor: "color-mix(in srgb, var(--hotel-accent) 25%, var(--border))",
-              }}
-            >
-              <Mail className="h-5 w-5" />
-            </div>
+          <div className="flex items-center gap-3">
+            <BrandIcon size="h-11 w-11 rounded-xl">
+              <Mail size={20} />
+            </BrandIcon>
 
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold uppercase tracking-wider text-(--text-muted)">
+              <p className="text-[13px] font-semibold uppercase tracking-wider text-(--text-muted)">
                 Account email
               </p>
 
-              <p className="mt-1 break-all text-sm font-semibold text-(--text-primary)">
+              <p className="mt-1 break-all text-[15px] font-semibold text-(--text-primary)">
                 {account.email}
               </p>
 
-              <p className="mt-1 text-xs text-(--text-secondary)">
+              <p className="mt-1 text-[13px] text-(--text-secondary)">
                 Login email cannot be changed from this screen.
               </p>
             </div>
@@ -597,10 +680,12 @@ function EditForm({ account, isSelf, onClose, onSaved }) {
           </Select>
         </Field>
 
-        {/* Account access warning - original yellow colors preserved */}
+        {/* Account access warning */}
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-400/25 dark:bg-amber-400/10">
-          <div className="flex items-start gap-2.5">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-400/10 dark:text-amber-400">
+              <ShieldAlert size={19} />
+            </div>
 
             <div>
               <p className="text-[15px] font-semibold text-amber-900 dark:text-amber-300">
@@ -608,8 +693,8 @@ function EditForm({ account, isSelf, onClose, onSaved }) {
               </p>
 
               <p className="mt-1 text-[13px] leading-5 text-amber-800 dark:text-amber-200">
-                Disabling takes effect immediately - any token that account is
-                already holding stops working on its next request.
+                Disabling takes effect immediately - any token that account
+                is already holding stops working on its next request.
               </p>
             </div>
           </div>
